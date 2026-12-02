@@ -21,8 +21,7 @@ import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.wallet.trust.ReaderAuthenticationConfigBuilder
 
 /**
- * Configures Wallet Core's reader authentication with [enforcement], so that the presentation flow
- * and Wallet Core apply the same rule.
+ * Configures Wallet Core's reader authentication with the presentation flow's [enforcement].
  *
  * @param enforcement the enforcement from `WalletCoreConfig.readerAuthenticationEnforcement`.
  */
@@ -37,10 +36,10 @@ internal fun ReaderAuthenticationConfigBuilder.setEnforcement(
 }
 
 /**
- * Whether Wallet Core would answer this request with no data under [enforcement]: an empty mdoc
- * response, or a refused OpenID4VP response, whatever the user shares. It applies Wallet Core's
- * own rule, on every transport: a request is trusted when its trust metadata is set, and carries
- * reader authentication when it names a requester identity.
+ * Whether the request must be refused before consent under [enforcement]. With
+ * [ReaderAuthenticationEnforcement.ENFORCE_IF_PRESENT], if the reader sends authentication,
+ * the app blocks requests it cannot trust as a whole. For mdoc this includes requests
+ * with trusted signatures on only some document requests and no trusted `readerAuthAll`.
  *
  * @param enforcement the configured reader authentication enforcement.
  * @return true when the request must be refused before the consent screen.

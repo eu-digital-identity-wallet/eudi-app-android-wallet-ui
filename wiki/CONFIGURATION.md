@@ -47,8 +47,8 @@ interface WalletCoreConfig {
     // 8. Registration-certificate checking, read once per process from the Settings switch.
     val isRegistrationCheckEnabled: Boolean
 
-    // 9. Reader authentication enforcement, passed to Wallet Core and read by the presentation
-    //    flow to block, before consent, a request Wallet Core would answer with no data.
+    // 9. Reader authentication enforcement, passed to Wallet Core and used by the app's
+    //    pre-consent reader gate.
     val readerAuthenticationEnforcement: ReaderAuthenticationEnforcement
 
     // 10. How long a factory reset waits for background work and document operations;
@@ -133,6 +133,9 @@ overridden by a flavor when needed.
    flavor in the corresponding `WalletCoreConfigImpl`. The `order` property controls how issuers are
    displayed in the add-document flow.
 
+   With the default ETSI proof profile, an issuer configuration that uses key attestation needs
+   a Nonce Endpoint that returns a `c_nonce`.
+
 2. Wallet Provider Host
 
    The Wallet Provider Host is configured via the `walletProviderHost` property:
@@ -207,10 +210,8 @@ overridden by a flavor when needed.
             }
         }
         configureReaderAuthentication {
-            // readerAuthenticationEnforcement (ENFORCE_IF_PRESENT in both flavors) admits readers
-            // that send no reader auth but refuses one whose reader auth does not verify (an
-            // untrusted chain or an invalid signature); the presentation flow reads the same value
-            // to block that reader before consent.
+            // Both flavors use ENFORCE_IF_PRESENT. If the reader authenticates, the app requires
+            // trust for the whole request before consent.
             setEnforcement(readerAuthenticationEnforcement)
         }
         // the verifier half of the same switch
@@ -287,6 +288,11 @@ overridden by a flavor when needed.
    `trustedCertificates(...)` when your deployment needs explicit reader trust anchors, which take
    precedence over the shared trusted-list configuration for reader authentication, and verify the
    selected trust source with your deployment's readers.
+
+   Both reference flavors show "Presentation blocked" for an mdoc request signed only with
+   an untrusted reader certificate. The wallet also shows this sheet if any reader signature
+   fails verification, under every reader authentication policy. This applies to proximity
+   and ISO mdoc over the Digital Credential API.
 
    Configure trust for registration certificates separately from reader authentication. Use the
    registration-certificate list in `configureEtsiTrust`, or supply explicit trust through
@@ -522,7 +528,7 @@ complete production process, see [GO_LIVE.md](GO_LIVE.md).
 | Wallet Provider host                       | `walletProviderHost` in `WalletCoreConfigImpl.kt`                                                                                         | HTTPS base URL for the production wallet provider/attestation service.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | OpenID4VCI redirect URI                    | `BuildConfig.ISSUE_AUTHORIZATION_DEEPLINK` from build-logic placeholders                                                                  | A registered URI accepted by the issuer and handled only by the wallet app.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | OpenID4VP schemes                          | `AndroidLibraryConventionPlugin.kt` and `EudiWalletConfig.configureOpenId4Vp`                                                             | Schemes and client ID schemes approved for the ecosystem. Keep the manifest, `BuildConfig`, and Wallet Core config aligned.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Reader/verifier trust anchors              | `configureReaderAuthentication { ... }` and `readerAuthenticationEnforcement` in `WalletCoreConfigImpl.kt`                                | Use the central ETSI trust source or explicitly supply approved reader trust anchors. `readerAuthenticationEnforcement` sets the policy for Wallet Core and the presentation flow alike: the reference flavors use `ENFORCE_IF_PRESENT`, which admits readers that send no reader authentication once the user accepts the warning and blocks a reader whose authentication is not trusted before the consent screen; `ALWAYS_REQUIRE` blocks both. Choose the authentication policy for your deployment and verify missing, invalid and trusted reader-authentication cases; see [GO_LIVE.md](GO_LIVE.md#etsi-trusted-lists-lote). |
+| Reader/verifier trust anchors              | `configureReaderAuthentication { ... }` and `readerAuthenticationEnforcement` in `WalletCoreConfigImpl.kt`                                | Use the central ETSI trust source or supply approved reader trust anchors. With `ENFORCE_IF_PRESENT`, the app requires trust for the whole mdoc request when reader authentication is present. Requests without reader authentication can reach consent with a warning. `ALWAYS_REQUIRE` also blocks those requests. Verify missing, partial and untrusted reader authentication. See [GO_LIVE.md](GO_LIVE.md#etsi-trusted-lists-lote). |
 | ETSI trusted lists (LoTE)                  | `configureEtsiTrust { ... }` in `WalletCoreConfigImpl.kt`                                                                                 | Use production LoTE URLs, including the registration-certificate list (`wrprcProviders`). Remove `relaxCertificateProfiles()` and `pkixRevocationPolicy(PkixRevocationPolicy.Disabled)`; select an explicit production revocation policy, for example `PkixRevocationPolicy.CRLPriority` (CRL first, OCSP as fallback), so that a library default does not change it, and do not use `SoftFail`, which accepts a chain whose CRL cannot be fetched. Provide HTTPS revocation endpoints: every certificate below its list entry must give its CRL distribution points and OCSP address as `https://` URLs, since the wallet refuses cleartext and a certificate that gives only `http://` addresses always fails. Review credential classifications, issuer and status-list trust policies (the reference flavors use `INFORM` for status lists; use `ENFORCE` in production), the list signer (`loteSignerTrustAnchors`: your scheme operator's list-signing certificate, or a CA that issues only list-signing certificates) and cache settings. See [GO_LIVE.md](GO_LIVE.md#etsi-trusted-lists-lote). |
 | Registration-certificate checking          | The *Check Registration Certificates* setting, feeding `configureIssuerRegistrationPolicy(...)` and `configureWrpRegistrationPolicy(...)` | **Ships off; turn it on for production.** One setting drives both policies. On, a verified in-scope registration certificate becomes a precondition for storing any document, and verifiers' registrations are shown and warned about — so confirm every production issuer and verifier is on the `wrprcProviders` list before release. Decide too whether the switch should remain user-visible in a production build.                                                                                                              |
 | Document key settings                      | `configureDocumentKeyCreation(...)`                                                                                                       | For LoA High PID and other high-assurance EAA/QEAA credentials, require strong user authentication and hardware-backed key protection unless an approved remote high-assurance key protection design replaces local key use. Use `0.seconds` only when one prompt per key use is acceptable; for batch issuing, a short approved window such as `10.seconds` may be needed.                                                                                                                                                          |

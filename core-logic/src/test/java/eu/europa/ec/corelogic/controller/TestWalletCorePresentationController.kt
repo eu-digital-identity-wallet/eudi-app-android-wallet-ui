@@ -25,6 +25,7 @@ import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.iso18013.transfer.response.Response
 import eu.europa.ec.eudi.iso18013.transfer.response.ResponseResult
 import eu.europa.ec.eudi.wallet.EudiWallet
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -47,6 +48,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import org.multipaz.crypto.SignatureVerificationException
 import org.multipaz.crypto.X509CertChain
 import org.multipaz.request.Iso18013RequesterIdentity
 import org.multipaz.request.Requester
@@ -158,6 +160,71 @@ class TestWalletCorePresentationController {
     }
 
     @Test
+    fun `Given an invalid signature, When proximity receives it, Then consent is blocked`() {
+        // Given
+        val failure = RequestProcessor.ProcessedRequest.Failure(
+            error = SignatureVerificationException("Reader authentication failed")
+        )
+
+        // When
+        val state = receiveEach(failure).single()
+
+        // Then
+        assertEquals(TransferEventPartialState.VerifierNotTrusted, state)
+        assertEquals(false, controller.verifierIsFullyVerified)
+    }
+
+    @Test
+    fun `Given an invalid reader signature, When DC API wraps it, Then consent is blocked`() {
+        // Given
+        controller.setConfig(PresentationControllerConfig.DcApi("initiator", startIntent = mock()))
+        val failure = RequestProcessor.ProcessedRequest.Failure(
+            error = DCAPIException(
+                message = "Could not process device request",
+                cause = SignatureVerificationException("Reader authentication failed"),
+            )
+        )
+
+        // When
+        val states = receiveEach(
+            processedRequest(hasReaderAuthentication = true, isReaderTrusted = true),
+            failure,
+        )
+        controller.updateRequestedDocuments(emptyList())
+        val sent = runBlocking { controller.sendRequestedDocuments() }
+
+        // Then
+        assertTrue(states[0] is TransferEventPartialState.RequestReceived)
+        assertEquals(TransferEventPartialState.VerifierNotTrusted, states[1])
+        assertNull(controller.verifierName)
+        assertEquals(false, controller.verifierIsFullyVerified)
+        assertTrue(sent is SendRequestedDocumentsPartialState.Failure)
+        verify(eudiWallet, never()).sendResponse(any())
+    }
+
+    @Test
+    fun `Given a trusted request, When the next fails, Then the first cannot be sent`() {
+        // Given
+        val error = "Reader authentication failed"
+        val states = receiveEach(
+            processedRequest(hasReaderAuthentication = true, isReaderTrusted = true),
+            RequestProcessor.ProcessedRequest.Failure(error = IllegalStateException(error)),
+        )
+        controller.updateRequestedDocuments(emptyList())
+
+        // When
+        val sent = runBlocking { controller.sendRequestedDocuments() }
+
+        // Then
+        assertTrue(states[0] is TransferEventPartialState.RequestReceived)
+        assertEquals(TransferEventPartialState.Error(error), states[1])
+        assertNull(controller.verifierName)
+        assertEquals(false, controller.verifierIsFullyVerified)
+        assertTrue(sent is SendRequestedDocumentsPartialState.Failure)
+        verify(eudiWallet, never()).sendResponse(any())
+    }
+
+    @Test
     fun `Given a refused request, When an allowed request follows in the session, Then the allowed one is sent`() {
         // Given
         val states = receiveEach(
@@ -182,7 +249,7 @@ class TestWalletCorePresentationController {
      * per test: the events replay their last two states to a new collector.
      */
     private fun receiveEach(
-        vararg requests: RequestProcessor.ProcessedRequest.Success,
+        vararg requests: RequestProcessor.ProcessedRequest,
     ): List<TransferEventPartialState> = runBlocking {
         val states = Channel<TransferEventPartialState>(capacity = Channel.UNLIMITED)
         val collector = launch(Dispatchers.Default) {

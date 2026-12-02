@@ -188,7 +188,7 @@ class TestReaderAuthenticationExtensions {
     }
 
     @Test
-    fun `Given every enforcement and reader, When Wallet Core builds the mdoc response, Then it sends no data exactly when the request is refused`() =
+    fun `Given mdoc, When Core responds, Then an error with no data matches app refusal`() =
         runBlocking {
             for (enforcement in ReaderAuthenticationEnforcement.entries) {
                 for (hasReaderAuthentication in listOf(true, false)) {
@@ -224,6 +224,34 @@ class TestReaderAuthenticationExtensions {
             }
         }
 
+    @Test
+    fun `Given partial reader trust, When checked, Then the app refuses`() =
+        runBlocking {
+            // Given
+            val enforcement = ReaderAuthenticationEnforcement.ENFORCE_IF_PRESENT
+            val request = deviceRequest(
+                enforcement = enforcement,
+                hasReaderAuthentication = true,
+                isReaderTrusted = false,
+                readerAuthFailed = false,
+            )
+
+            // When
+            val refused = request.isRefusedByReaderAuthentication(enforcement)
+            val response = request
+                .generateResponse(selection = CredentialSelection(matches = emptyList()))
+                .toKotlinResult()
+                .getOrThrow()
+                .response as DeviceResponse
+
+            // Then
+            assertTrue(refused)
+            assertEquals(
+                Constants.DEVICE_RESPONSE_STATUS_OK,
+                Cbor.decode(response.deviceResponseBytes)["status"].asNumber,
+            )
+        }
+
     /**
      * A request as Wallet Core's mdoc processor builds it, held to the Wallet Core policy that
      * [enforcement] configures, so that its own response decides what the reader receives.
@@ -232,6 +260,7 @@ class TestReaderAuthenticationExtensions {
         enforcement: ReaderAuthenticationEnforcement,
         hasReaderAuthentication: Boolean,
         isReaderTrusted: Boolean,
+        readerAuthFailed: Boolean = hasReaderAuthentication && !isReaderTrusted,
     ): ProcessedDeviceRequest = ProcessedDeviceRequest(
         documentManager = mock(),
         sessionTranscript = byteArrayOf(),
@@ -239,13 +268,14 @@ class TestReaderAuthenticationExtensions {
         requester = Requester(requesterIdentities = identities(hasReaderAuthentication)),
         trustMetadata = if (isReaderTrusted) TrustMetadata(displayName = "Reader") else null,
         readerAuthPolicy = when (enforcement) {
-            ReaderAuthenticationEnforcement.DO_NOT_ENFORCE -> ReaderAuthPolicy.DoNotEnforce
+            ReaderAuthenticationEnforcement.DO_NOT_ENFORCE -> ReaderAuthPolicy.DoNotEnforce()
             ReaderAuthenticationEnforcement.ENFORCE_IF_PRESENT ->
                 ReaderAuthPolicy.EnforceIfPresent(readerTrustStore = mock<ReaderTrustStore>())
 
             ReaderAuthenticationEnforcement.ALWAYS_REQUIRE ->
                 ReaderAuthPolicy.AlwaysRequire(readerTrustStore = mock<ReaderTrustStore>())
         },
+        readerAuthFailed = readerAuthFailed,
     )
 
     /** The requester identities of a request: one when it carried reader authentication. */
