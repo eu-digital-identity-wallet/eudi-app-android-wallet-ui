@@ -36,9 +36,10 @@ internal fun ReaderAuthenticationConfigBuilder.setEnforcement(
 }
 
 /**
- * Whether the request must be refused before consent under [enforcement]. With enforcement if
- * present, authentication requires trust for the whole request. For mdoc this also blocks a
- * request with trusted signatures on only some document requests and no trusted `readerAuthAll`.
+ * Whether the request must be refused before consent under [enforcement]. With
+ * [ReaderAuthenticationEnforcement.ENFORCE_IF_PRESENT], if the reader sends authentication,
+ * the app blocks requests it cannot trust as a whole. For mdoc this includes requests
+ * with trusted signatures on only some document requests and no trusted `readerAuthAll`.
  *
  * @param enforcement the configured reader authentication enforcement.
  * @return true when the request must be refused before the consent screen.

@@ -25,6 +25,7 @@ import eu.europa.ec.businesslogic.extension.toUri
 import eu.europa.ec.corelogic.config.WalletCoreConfig
 import eu.europa.ec.corelogic.di.WalletCoreScope
 import eu.europa.ec.corelogic.di.getOrCreateKoinScope
+import eu.europa.ec.corelogic.extension.hasInvalidReaderSignature
 import eu.europa.ec.corelogic.extension.isRefusedByReaderAuthentication
 import eu.europa.ec.corelogic.extension.toClaimPath
 import eu.europa.ec.corelogic.extension.toRegistrationStatusDomain
@@ -648,7 +649,7 @@ class WalletCorePresentationControllerImpl(
             markRequestRefused()
             // OpenID4VP over the DC-API delivers the untrusted-verifier rejection as a
             // ProcessedRequest.Failure, which getOrThrow() surfaces here
-            if (throwable.isUntrustedVerifierRejection()) {
+            if (throwable.hasInvalidReaderSignature() || throwable.isUntrustedVerifierRejection()) {
                 TransferEventPartialState.VerifierNotTrusted
             } else {
                 TransferEventPartialState.Error(

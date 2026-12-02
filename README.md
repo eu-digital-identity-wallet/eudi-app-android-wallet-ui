@@ -278,8 +278,9 @@ Wallet removes its documents from the picker and declines such requests.
    registration-certificate checking is enabled, and "Share" stays disabled until you acknowledge
    it. When a request carries reader authentication, the wallet requires trust for the whole
    request before showing consent. Without a trusted signature covering the whole request,
-   individual signatures on only some document requests are insufficient. An invalid signature
-   fails processing before consent.
+   individual signatures on only some document requests are insufficient. The wallet shows
+   "Presentation blocked" for a request signed only with an untrusted reader certificate.
+   It also shows this sheet if any reader signature fails verification.
    If the request includes your portrait, a notice says that it can be used as biometric data. The
    portrait is selected like the other attributes; while it stays selected, "Share" first asks you
    to confirm on a "Share your portrait?" sheet.

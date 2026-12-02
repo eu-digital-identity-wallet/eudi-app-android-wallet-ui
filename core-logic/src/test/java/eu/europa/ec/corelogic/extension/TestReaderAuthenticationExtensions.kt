@@ -188,7 +188,7 @@ class TestReaderAuthenticationExtensions {
     }
 
     @Test
-    fun `Given one reader, When Core responds, Then it agrees with the app`() =
+    fun `Given mdoc, When Core responds, Then an error with no data matches app refusal`() =
         runBlocking {
             for (enforcement in ReaderAuthenticationEnforcement.entries) {
                 for (hasReaderAuthentication in listOf(true, false)) {

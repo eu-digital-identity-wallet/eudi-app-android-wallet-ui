@@ -22,11 +22,18 @@ import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadataError
 import eu.europa.ec.eudi.openid4vci.CredentialOfferRequestError
 import eu.europa.ec.eudi.openid4vci.CredentialOfferRequestException
 import eu.europa.ec.eudi.wallet.trust.IssuerNotTrustedException
+import org.multipaz.crypto.SignatureVerificationException
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateExpiredException
 import java.security.cert.CertificateNotYetValidException
 
 private const val INVALID_TRANSACTION_ID = "invalid_transaction_id"
+
+/**
+ * Whether mdoc reader signature verification failed, directly or through a DC API wrapper.
+ */
+internal fun Throwable.hasInvalidReaderSignature(): Boolean =
+    generateSequence(this) { it.cause }.any { it is SignatureVerificationException }
 
 /**
  * Which trust layer refused the issuer behind this failure, or null when the failure is not about

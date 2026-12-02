@@ -289,6 +289,11 @@ overridden by a flavor when needed.
    precedence over the shared trusted-list configuration for reader authentication, and verify the
    selected trust source with your deployment's readers.
 
+   Both reference flavors show "Presentation blocked" for an mdoc request signed only with
+   an untrusted reader certificate. The wallet also shows this sheet if any reader signature
+   fails verification, under every reader authentication policy. This applies to proximity
+   and ISO mdoc over the Digital Credential API.
+
    Configure trust for registration certificates separately from reader authentication. Use the
    registration-certificate list in `configureEtsiTrust`, or supply explicit trust through
    `configureWrpRegistrationTrust(...)` and `configureIssuerRegistrationTrust(...)`. Configure these

@@ -1023,9 +1023,11 @@ Production requirements for a trusted-list deployment:
   that sends no reader authentication can receive data after the user accepts the warning. When
   authentication is present, the app blocks before consent unless the whole request is trusted.
   Without a trusted `readerAuthAll` signature, signing only some document requests is insufficient.
-  Wallet Core refuses an invalid signature during processing under every policy. `ALWAYS_REQUIRE` also
-  blocks requests without reader authentication. Remote OpenID4VP behaves the same under
-  `ENFORCE_IF_PRESENT` and `ALWAYS_REQUIRE`:
+  Under `ENFORCE_IF_PRESENT` or `ALWAYS_REQUIRE`, the wallet shows "Presentation blocked" for an
+  mdoc request signed only with an untrusted reader certificate. If any reader signature fails
+  verification, the wallet shows this sheet under every policy. `ALWAYS_REQUIRE` also blocks
+  requests without reader authentication.
+  Remote OpenID4VP behaves the same under `ENFORCE_IF_PRESENT` and `ALWAYS_REQUIRE`:
   with the `X509SanDns` and `X509Hash` client-ID schemes a request must be signed, and an untrusted
   one is rejected when it is resolved. A `Preregistered` verifier, if you add that scheme, carries
   no reader authentication: under `ENFORCE_IF_PRESENT` it reaches the consent screen behind the
@@ -1100,12 +1102,12 @@ two directions differently, and the asymmetry is intentional:
   gates sharing behind the same acknowledgement. Access-certificate failures continue to block
   outright where the protocol and the reader-authentication policy allow it (under
   `ENFORCE_IF_PRESENT` or `ALWAYS_REQUIRE`): an untrusted OpenID4VP request is rejected when it is
-  resolved. An mdoc request with an invalid signature fails processing. When an mdoc request
-  carries reader authentication and the whole request cannot be trusted, the app shows
-  "Presentation blocked" before consent. With `ENFORCE_IF_PRESENT`, an mdoc reader, in proximity or over the
-  DC-API, that sends no reader authentication reaches the consent screen behind its own warning that
-  the requester's identity could not be verified, with the same acknowledgement before sharing. This
-  warning does not depend on the registration setting; see Reader authentication under
+  resolved. An mdoc request that fails the reader trust gate shows "Presentation blocked" before
+  consent. A reader signature that fails verification also shows this sheet under every policy.
+  With `ENFORCE_IF_PRESENT`, an mdoc reader, in proximity or over the DC API, that sends no reader
+  authentication reaches the consent screen behind a warning that the requester's identity
+  could not be verified. The user must acknowledge it before sharing. This warning does not depend
+  on the registration setting. See Reader authentication under
   [ETSI Trusted Lists (LoTE)](#etsi-trusted-lists-lote).
 
 The verified indicator requires a trusted access certificate and no failed registration result.
