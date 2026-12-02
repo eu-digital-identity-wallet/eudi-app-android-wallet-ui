@@ -18,15 +18,13 @@ package eu.europa.ec.corelogic.config
 
 /**
  * How presentation requests are held to reader authentication. Wallet Core is configured with it,
- * and the presentation flow reads the same value to refuse, before the consent screen, a request
- * that Wallet Core would answer with no data.
+ * and the presentation flow reads the same value to check whether the request can reach consent.
  */
 enum class ReaderAuthenticationEnforcement {
 
     /**
-     * Wallet Core evaluates no reader trust, so no requester counts as trusted: every mdoc reader
-     * is shown as unverified and receives data once the user accepts the warning, and a signed
-     * OpenID4VP request is rejected when it is resolved, as nothing can vouch for it.
+     * Presentation does not require reader trust at consent. Wallet Core still checks signatures,
+     * evaluates configured trust material and requires trust for signed OpenID4VP requests.
      */
     DO_NOT_ENFORCE,
 

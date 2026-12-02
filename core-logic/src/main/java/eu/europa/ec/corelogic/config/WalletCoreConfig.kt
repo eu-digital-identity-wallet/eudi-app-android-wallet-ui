@@ -63,10 +63,8 @@ interface WalletCoreConfig {
     val isRegistrationCheckEnabled: Boolean
 
     /**
-     * How presentation requests are held to reader authentication. [config] passes it to Wallet
-     * Core's reader authentication, and the presentation flow refuses, with the "Presentation
-     * blocked" sheet, a request that this enforcement would answer with no data, so the user is
-     * never asked to share with it.
+     * The reader authentication policy used by Wallet Core and the app's pre-consent reader gate.
+     * Requests refused by the gate show the "Presentation blocked" sheet.
      */
     val readerAuthenticationEnforcement: ReaderAuthenticationEnforcement
 

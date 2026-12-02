@@ -606,8 +606,16 @@ Production implementation rules:
   selected presentation integration and retain the results in the release evidence.
 * Test custom storage with device lock changes, biometric enrollment changes, app upgrade, app
   reinstall, backup/restore attempts, low-storage conditions, and issuer reissuance.
+* Wallet Core encrypts retained re-issuance and deferred issuance tokens using an app key in Android
+  Keystore. Verify that pending and renewable documents continue to work after an in-place update.
+  A downgrade to a build that expects plaintext records cannot read encrypted records.
 
 ### OpenID4VP Configuration
+
+The default response encryption uses ECDH-ES and prefers A256GCM over A128GCM. Verify that relying
+parties support these defaults for remote presentation and the Digital Credential API. Deployments
+with different agreed algorithms can set `withEncryptionAlgorithms(...)` and
+`withEncryptionMethods(...)` inside `configureOpenId4Vp`.
 
 Current code:
 
@@ -817,8 +825,9 @@ configureDCAPI {
 Production guidance:
 
 * Keep enabled only if your product supports Android Digital Credential API flows.
-* When enabled, at least one supported protocol is mandatory — otherwise `DCAPIConfig` throws
-  `IllegalArgumentException` when the configuration is built, at app start. A request for any protocol not listed is rejected.
+* When enabled, at least one supported protocol is mandatory. Otherwise `DCAPIConfig` throws
+  `IllegalArgumentException` at app start. The wallet processes only the request entry selected
+  by the system picker and rejects the request if that entry is missing or unsupported.
 * Enable only the protocols approved by your ecosystem profile. Do not enable
   `OPENID4VP_V1_UNSIGNED` unless unsigned (unauthenticated) OpenID4VP requests over the DC API are
   explicitly acceptable.
@@ -966,7 +975,9 @@ Production requirements for a trusted-list deployment:
   the second turns off CRL and OCSP checking during chain validation. A certificate a list names
   directly is not checked for revocation in either case. `PkixRevocationPolicy.CRLPriority` checks
   the CRL first, OCSP only when the CRL cannot be fetched, and fails the chain when neither answers;
-  `SoftFail` checks the CRL only and accepts a chain whose CRL cannot be fetched.
+  `SoftFail` checks the CRL only and accepts a chain whose CRL cannot be fetched. With certificate
+  profiles enabled, a legal-person PID Provider or access certificate needs an
+  `organizationIdentifier` in its subject.
 * Provide HTTPS endpoints for the revocation information required by your certificates, in line
   with the app's network-security policy. CRL and OCSP downloads over `http://` are refused like any
   other cleartext request, so every certificate below a list entry, in every chain the wallet
@@ -985,7 +996,7 @@ Production requirements for a trusted-list deployment:
   reports the verdict with it (`issuerTrustResult`). Under both, Wallet Core refuses a credential
   whose issuer signature does not verify with the first certificate of its own `x5c` (SD-JWT VC) or
   x5chain (mdoc), that is not bound to the wallet's key, or, for an mdoc, whose digests or `docType`
-  do not match; an SD-JWT VC without `x5c` is refused.
+  do not match. An SD-JWT VC must carry `x5c` and a string `vct` matching the requested type.
 * Configure the registration-certificate list (`wrprcProviders`) and enable registration checking
   as described in the next section.
 * Status-list trust: Wallet Core checks a status list's signature against the certificate in the
@@ -1002,17 +1013,19 @@ Production requirements for a trusted-list deployment:
   `WalletCoreConfigImpl.readerAuthenticationEnforcement`, and change it only there: the wallet's
   `setEnforcement(...)` extension in `configureReaderAuthentication` maps it to Wallet Core's
   `doNotEnforce()`, `enforceIfPresent()` or `alwaysRequire()`, and the presentation flow reads the
-  same value, so both apply one rule. The reference flavors use `ENFORCE_IF_PRESENT`; use
-  `ALWAYS_REQUIRE` when reader authentication must be mandatory for mdoc presentation. Do not use
-  `DO_NOT_ENFORCE` in production: it trusts no reader, so every mdoc reader, including one whose
-  authentication fails, receives the data once the user accepts the warning, and every signed
-  OpenID4VP request is rejected when it is resolved. Verify missing and failed authentication for
-  proximity, Digital Credential API and remote OpenID4VP flows. A consent warning is not an
-  authentication result. With `ENFORCE_IF_PRESENT`, a proximity or Digital Credential API mdoc
-  reader that sends no reader authentication receives the data once the user accepts the warning on
-  the consent screen; a reader whose authentication fails verification gets "Presentation blocked"
-  before the consent screen, because Wallet Core would answer it with no data. `ALWAYS_REQUIRE`
-  blocks both. Remote OpenID4VP behaves the same under `ENFORCE_IF_PRESENT` and `ALWAYS_REQUIRE`:
+  same setting. The reference flavors use `ENFORCE_IF_PRESENT`. Use `ALWAYS_REQUIRE` when reader
+  authentication must be mandatory for mdoc presentation. `DO_NOT_ENFORCE` is a development
+  option that skips the reader trust gate at consent. Wallet Core still checks signatures and
+  evaluates configured trust material. A signed OpenID4VP request using an X.509 client ID still
+  needs a trusted chain.
+  Verify missing and failed authentication for proximity, Digital Credential API and remote
+  OpenID4VP flows. With `ENFORCE_IF_PRESENT`, a proximity or Digital Credential API mdoc reader
+  that sends no reader authentication can receive data after the user accepts the warning. When
+  authentication is present, the app blocks before consent unless the whole request is trusted.
+  Without a trusted `readerAuthAll` signature, signing only some document requests is insufficient.
+  Wallet Core refuses an invalid signature during processing under every policy. `ALWAYS_REQUIRE` also
+  blocks requests without reader authentication. Remote OpenID4VP behaves the same under
+  `ENFORCE_IF_PRESENT` and `ALWAYS_REQUIRE`:
   with the `X509SanDns` and `X509Hash` client-ID schemes a request must be signed, and an untrusted
   one is rejected when it is resolved. A `Preregistered` verifier, if you add that scheme, carries
   no reader authentication: under `ENFORCE_IF_PRESENT` it reaches the consent screen behind the
@@ -1087,9 +1100,9 @@ two directions differently, and the asymmetry is intentional:
   gates sharing behind the same acknowledgement. Access-certificate failures continue to block
   outright where the protocol and the reader-authentication policy allow it (under
   `ENFORCE_IF_PRESENT` or `ALWAYS_REQUIRE`): an untrusted OpenID4VP request is rejected when it is
-  resolved, and a request that the configured `readerAuthenticationEnforcement` would answer with no
-  data, such as an mdoc reader whose authentication fails verification, gets "Presentation blocked"
-  before the consent screen. With `ENFORCE_IF_PRESENT`, an mdoc reader, in proximity or over the
+  resolved. An mdoc request with an invalid signature fails processing. When an mdoc request
+  carries reader authentication and the whole request cannot be trusted, the app shows
+  "Presentation blocked" before consent. With `ENFORCE_IF_PRESENT`, an mdoc reader, in proximity or over the
   DC-API, that sends no reader authentication reaches the consent screen behind its own warning that
   the requester's identity could not be verified, with the same acknowledgement before sharing. This
   warning does not depend on the registration setting; see Reader authentication under
@@ -1206,11 +1219,13 @@ Issuer readiness checklist:
 
 * Issuer uses production TLS certificates.
 * Issuer metadata is valid and cache behavior is defined.
-* Credential configuration IDs are stable.
+* Credential configuration IDs are stable. Keep the format and the `docType` or `vct` stable
+  for re-issuance. Wallet Core refuses a mismatch and keeps the existing document.
 * Credential display metadata is localized.
 * Authorization server redirect URI allowlist includes the production app redirect.
 * Issuer supports expected credential formats, for example MSO mdoc and SD-JWT VC.
-* Issuer supports the expected proof type and key attestation requirements.
+* Issuer supports the expected proof type. For proofs that use key attestation with the default
+  ETSI profile, the issuer serves a Nonce Endpoint and returns a `c_nonce`.
 * Issuer revocation/status metadata is available and tested.
 * Issuer rate limits and abuse controls account for background reissuance.
 

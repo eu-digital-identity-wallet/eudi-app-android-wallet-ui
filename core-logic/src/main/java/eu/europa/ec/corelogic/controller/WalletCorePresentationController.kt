@@ -282,7 +282,7 @@ class WalletCorePresentationControllerImpl(
     override var verifierName: String? = null
 
     /**
-     * Whether the last request received was refused by the reader authentication enforcement;
+     * Whether the last request received was refused or failed processing;
      * [sendRequestedDocuments] then fails, whatever request is still held from earlier in the
      * session.
      */
@@ -606,14 +606,11 @@ class WalletCorePresentationControllerImpl(
      * [TransferEventPartialState.Error]. Wrapped in `runCatching` so a throw (ours or the SDK's)
      * becomes an Error state rather than crashing the listener.
      *
-     * A request that [WalletCoreConfig.readerAuthenticationEnforcement] would answer with no data,
-     * such as an mdoc reader whose authentication fails, is refused here as
-     * [TransferEventPartialState.VerifierNotTrusted] and never reaches the consent screen, where
-     * the user would otherwise accept a warning and share, and the reader would receive nothing. An
-     * mdoc reader that sends no reader authentication, where the enforcement allows it, reaches
-     * consent with no trusted access certificate, behind the warning that its identity could not
-     * be verified. A refused request also marks the session refused, so that a send that has not
-     * started yet fails rather than answering an earlier request of the same session.
+     * The app's reader gate applies [WalletCoreConfig.readerAuthenticationEnforcement] before
+     * consent. A refusal emits [TransferEventPartialState.VerifierNotTrusted] and prevents a send
+     * that has not started yet from answering an earlier request of the same session. An mdoc
+     * reader without authentication, where the policy allows it, reaches consent with a warning
+     * that its identity could not be verified.
      */
     private fun handleRequestReceived(
         result: RequestProcessor.ProcessedRequest,
@@ -625,13 +622,10 @@ class WalletCorePresentationControllerImpl(
                     enforcement = walletCoreConfig.readerAuthenticationEnforcement
                 )
             ) {
-                isRequestRefused = true
-                verifierName = null
-                verifierIsFullyVerified = false
+                markRequestRefused()
                 return@runCatching TransferEventPartialState.VerifierNotTrusted
             }
 
-            isRequestRefused = false
             processedRequest = success
 
             // untrusted OpenID4VP never reaches this success path (rejected at resolution; see
@@ -644,17 +638,17 @@ class WalletCorePresentationControllerImpl(
             val combinationsDomain = success.buildCombinationsDomain()
 
             matchByKey = success.buildMatchByKey()
+            isRequestRefused = false
 
             TransferEventPartialState.RequestReceived(
                 combinationsDomain = combinationsDomain,
                 relyingParty = relyingParty,
             )
         }.getOrElse { throwable ->
+            markRequestRefused()
             // OpenID4VP over the DC-API delivers the untrusted-verifier rejection as a
             // ProcessedRequest.Failure, which getOrThrow() surfaces here
             if (throwable.isUntrustedVerifierRejection()) {
-                verifierName = null
-                verifierIsFullyVerified = false
                 TransferEventPartialState.VerifierNotTrusted
             } else {
                 TransferEventPartialState.Error(
@@ -662,6 +656,12 @@ class WalletCorePresentationControllerImpl(
                 )
             }
         }
+    }
+
+    private fun markRequestRefused() {
+        isRequestRefused = true
+        verifierName = null
+        verifierIsFullyVerified = false
     }
 
     /**

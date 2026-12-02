@@ -158,6 +158,28 @@ class TestWalletCorePresentationController {
     }
 
     @Test
+    fun `Given a trusted request, When the next fails, Then the first cannot be sent`() {
+        // Given
+        val error = "Reader authentication failed"
+        val states = receiveEach(
+            processedRequest(hasReaderAuthentication = true, isReaderTrusted = true),
+            RequestProcessor.ProcessedRequest.Failure(error = IllegalStateException(error)),
+        )
+        controller.updateRequestedDocuments(emptyList())
+
+        // When
+        val sent = runBlocking { controller.sendRequestedDocuments() }
+
+        // Then
+        assertTrue(states[0] is TransferEventPartialState.RequestReceived)
+        assertEquals(TransferEventPartialState.Error(error), states[1])
+        assertNull(controller.verifierName)
+        assertEquals(false, controller.verifierIsFullyVerified)
+        assertTrue(sent is SendRequestedDocumentsPartialState.Failure)
+        verify(eudiWallet, never()).sendResponse(any())
+    }
+
+    @Test
     fun `Given a refused request, When an allowed request follows in the session, Then the allowed one is sent`() {
         // Given
         val states = receiveEach(
@@ -182,7 +204,7 @@ class TestWalletCorePresentationController {
      * per test: the events replay their last two states to a new collector.
      */
     private fun receiveEach(
-        vararg requests: RequestProcessor.ProcessedRequest.Success,
+        vararg requests: RequestProcessor.ProcessedRequest,
     ): List<TransferEventPartialState> = runBlocking {
         val states = Channel<TransferEventPartialState>(capacity = Channel.UNLIMITED)
         val collector = launch(Dispatchers.Default) {
