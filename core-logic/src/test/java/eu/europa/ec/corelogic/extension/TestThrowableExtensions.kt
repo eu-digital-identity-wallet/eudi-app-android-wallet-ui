@@ -33,6 +33,20 @@ import java.security.cert.CertificateNotYetValidException
 
 class TestThrowableExtensions {
 
+    @Test(timeout = 5_000)
+    fun `Given a cause cycle, When checking for an invalid reader signature, Then false`() {
+        // Given
+        val first = IllegalStateException()
+        val second = RuntimeException(first)
+        first.initCause(second)
+
+        // When
+        val hasInvalidSignature = first.hasInvalidReaderSignature()
+
+        // Then
+        assertFalse(hasInvalidSignature)
+    }
+
     //region toUntrustedIssuerReasonOrNull
 
     // Case 1:

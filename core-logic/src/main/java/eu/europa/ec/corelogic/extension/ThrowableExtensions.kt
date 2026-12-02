@@ -26,14 +26,24 @@ import org.multipaz.crypto.SignatureVerificationException
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateExpiredException
 import java.security.cert.CertificateNotYetValidException
+import java.util.Collections
+import java.util.IdentityHashMap
 
 private const val INVALID_TRANSACTION_ID = "invalid_transaction_id"
 
 /**
  * Whether mdoc reader signature verification failed, directly or through a DC API wrapper.
+ * The search stops when it revisits the same throwable.
  */
-internal fun Throwable.hasInvalidReaderSignature(): Boolean =
-    generateSequence(this) { it.cause }.any { it is SignatureVerificationException }
+internal fun Throwable.hasInvalidReaderSignature(): Boolean {
+    val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+    var throwable: Throwable? = this
+    while (throwable != null && visited.add(throwable)) {
+        if (throwable is SignatureVerificationException) return true
+        throwable = throwable.cause
+    }
+    return false
+}
 
 /**
  * Which trust layer refused the issuer behind this failure, or null when the failure is not about
