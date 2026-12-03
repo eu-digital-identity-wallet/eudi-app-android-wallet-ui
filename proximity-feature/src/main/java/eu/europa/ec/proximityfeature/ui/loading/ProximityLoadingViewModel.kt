@@ -50,6 +50,8 @@ class ProximityLoadingViewModel(
 ) : LoadingViewModel() {
 
     private var observationJob: Job? = null
+    private var closeFailedSendJob: Job? = null
+    private var hasProximitySendFailed = false
 
     override fun getHeaderConfig(): ContentHeaderConfig {
         return ContentHeaderConfig(
@@ -83,19 +85,11 @@ class ProximityLoadingViewModel(
             interactor.setScopeId(presentationScopeId)
 
             interactor.observeResponse().collect { response ->
+                if (hasProximitySendFailed) return@collect
                 when (response) {
                     is ProximityLoadingObserveResponsePartialState.Failure -> {
-                        setState {
-                            copy(
-                                error = ContentErrorConfig(
-                                    onRetry = { setEvent(Event.DoWork(context)) },
-                                    errorSubTitle = response.error,
-                                    onCancel = {
-                                        setEvent(Event.DismissError)
-                                        doNavigation(NavigationType.PopTo(getPreviousScreen()))
-                                    }
-                                )
-                            )
+                        showFailure(response.error, response.isProximitySendFailure) {
+                            setEvent(Event.DoWork(context))
                         }
                     }
 
@@ -134,23 +128,42 @@ class ProximityLoadingViewModel(
                 }
 
                 is ProximityLoadingSendRequestedDocumentPartialState.Failure -> {
-                    setState {
-                        copy(
-                            error = ContentErrorConfig(
-                                onRetry = { setEvent(event) },
-                                errorSubTitle = result.error,
-                                onCancel = {
-                                    setEvent(Event.DismissError)
-                                    doNavigation(
-                                        NavigationType.PopTo(
-                                            getPreviousScreen()
-                                        )
-                                    )
-                                }
-                            )
-                        )
-                    }
+                    showFailure(result.error, result.isProximitySendFailure) { setEvent(event) }
                 }
+            }
+        }
+    }
+
+    private fun showFailure(error: String, isProximitySendFailure: Boolean, onRetry: () -> Unit) {
+        if (hasProximitySendFailed) return
+        hasProximitySendFailed = isProximitySendFailure
+        setState {
+            copy(
+                error = ContentErrorConfig(
+                    errorSubTitle = error,
+                    onRetry = if (isProximitySendFailure) null else onRetry,
+                    onCancel = {
+                        if (isProximitySendFailure) {
+                            closeFailedSend()
+                        } else {
+                            setEvent(Event.DismissError)
+                            doNavigation(NavigationType.PopTo(getPreviousScreen()))
+                        }
+                    }
+                )
+            )
+        }
+    }
+
+    private fun closeFailedSend() {
+        if (closeFailedSendJob != null) return
+        observationJob?.cancel()
+        closeFailedSendJob = viewModelScope.launch {
+            val initiatorRoute = interactor.initiatorRoute
+            interactor.stopProximityPresentation()
+            setState { copy(error = null) }
+            setEffect {
+                Effect.Navigation.PopBackStackUpTo(screenRoute = initiatorRoute, inclusive = false)
             }
         }
     }
