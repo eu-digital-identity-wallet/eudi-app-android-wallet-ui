@@ -3092,6 +3092,8 @@ Before release candidate approval, test:
 * Relayed OpenID4VP request and response handling.
 * Proximity QR/BLE, including leaving the app and turning the screen off on the QR screen: the
   session stops and the screen closes.
+* Proximity: if the wallet reports a Bluetooth send failure, the error offers only Close. Close ends
+  the session and returns to the screen where proximity started. The user can then start a new presentation.
 * NFC engagement, if supported.
 * Relayed proximity engagement where feasible.
 * RQES signing.

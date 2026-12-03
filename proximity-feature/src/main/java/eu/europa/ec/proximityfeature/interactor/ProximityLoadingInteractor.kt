@@ -35,17 +35,27 @@ sealed class ProximityLoadingObserveResponsePartialState {
         val authenticationData: List<AuthenticationDataDomain>,
     ) : ProximityLoadingObserveResponsePartialState()
 
-    data class Failure(val error: String) : ProximityLoadingObserveResponsePartialState()
+    data class Failure(
+        val error: String,
+        val isProximitySendFailure: Boolean = false,
+    ) : ProximityLoadingObserveResponsePartialState()
+
     data object Success : ProximityLoadingObserveResponsePartialState()
     data object RequestReadyToBeSent : ProximityLoadingObserveResponsePartialState()
 }
 
 sealed class ProximityLoadingSendRequestedDocumentPartialState {
-    data class Failure(val error: String) : ProximityLoadingSendRequestedDocumentPartialState()
+    data class Failure(
+        val error: String,
+        val isProximitySendFailure: Boolean = false,
+    ) : ProximityLoadingSendRequestedDocumentPartialState()
+
     data object Success : ProximityLoadingSendRequestedDocumentPartialState()
 }
 
 interface ProximityLoadingInteractor : ScopedPresentationInteractor {
+    val initiatorRoute: String
+    suspend fun stopProximityPresentation()
     fun observeResponse(): Flow<ProximityLoadingObserveResponsePartialState>
     suspend fun sendRequestedDocuments(): ProximityLoadingSendRequestedDocumentPartialState
     fun handleUserAuthentication(
@@ -62,11 +72,19 @@ class ProximityLoadingInteractorImpl(
 ) : ProximityLoadingInteractor,
     ScopedPresentationInteractorDelegate(walletCorePresentationController) {
 
+    override val initiatorRoute: String
+        get() = walletCorePresentationController.initiatorRoute
+
+    override suspend fun stopProximityPresentation() {
+        walletCorePresentationController.stopProximityPresentation()
+    }
+
     override fun observeResponse(): Flow<ProximityLoadingObserveResponsePartialState> =
         walletCorePresentationController.observeSentDocumentsRequest().mapNotNull { response ->
             when (response) {
                 is WalletCorePartialState.Failure -> ProximityLoadingObserveResponsePartialState.Failure(
-                    error = response.error
+                    error = response.error,
+                    isProximitySendFailure = response.isProximitySendFailure,
                 )
 
                 is WalletCorePartialState.Redirect,
@@ -115,7 +133,8 @@ class ProximityLoadingInteractorImpl(
         return when (val result = walletCorePresentationController.sendRequestedDocuments()) {
             is SendRequestedDocumentsPartialState.RequestSent -> ProximityLoadingSendRequestedDocumentPartialState.Success
             is SendRequestedDocumentsPartialState.Failure -> ProximityLoadingSendRequestedDocumentPartialState.Failure(
-                result.error
+                error = result.error,
+                isProximitySendFailure = result.isProximitySendFailure,
             )
         }
     }

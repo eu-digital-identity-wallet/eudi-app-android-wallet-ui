@@ -29,6 +29,7 @@ import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -43,6 +44,8 @@ import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.timeout
@@ -242,6 +245,110 @@ class TestWalletCorePresentationController {
         assertEquals(SendRequestedDocumentsPartialState.RequestSent, sent)
         verify(eudiWallet).sendResponse(any())
     }
+
+    @Test
+    fun `Given BLE dispatch started, When transport fails, Then mark the send failed`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            controller.updateRequestedDocuments(emptyList())
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+            val error = "Bluetooth transport closed"
+
+            // When
+            controller.sendRequestedDocuments()
+            listener.firstValue.onTransferEvent(TransferEvent.Error(IllegalStateException(error)))
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Failure(error, isProximitySendFailure = true),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    @Test
+    fun `Given a BLE response is pending, When dispatch throws, Then mark the send failed`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            controller.updateRequestedDocuments(emptyList())
+            val error = "Bluetooth transport closed"
+            doThrow(IllegalStateException(error)).whenever(eudiWallet).sendResponse(any())
+
+            // When
+            val result = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(
+                SendRequestedDocumentsPartialState.Failure(error, isProximitySendFailure = true),
+                result,
+            )
+        }
+
+    @Test
+    fun `Given a BLE response is pending, When generation fails, Then keep the ordinary error`() =
+        runBlocking {
+            // Given
+            val request = processedRequest(hasReaderAuthentication = false)
+            val error = "Could not prepare response"
+            whenever(request.generateResponse(any(), any())).thenThrow(IllegalStateException(error))
+            receiveEach(request)
+            controller.updateRequestedDocuments(emptyList())
+
+            // When
+            val result = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(SendRequestedDocumentsPartialState.Failure(error), result)
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given an earlier BLE send, When another request fails, Then keep the ordinary error`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            controller.updateRequestedDocuments(emptyList())
+            controller.sendRequestedDocuments()
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+            val error = "The reader disconnected"
+
+            // When
+            listener.firstValue.onTransferEvent(
+                TransferEvent.RequestReceived(
+                    processedRequest = processedRequest(hasReaderAuthentication = false),
+                    request = mock<Request>(),
+                )
+            )
+            listener.firstValue.onTransferEvent(TransferEvent.Error(IllegalStateException(error)))
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Failure(error),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    @Test
+    fun `Given an active BLE session, When Close and cleanup stop it, Then stop once`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+
+            // When
+            withTimeout(EVENT_TIMEOUT) { controller.stopProximityPresentation() }
+            controller.stopPresentation()
+            withTimeout(EVENT_TIMEOUT) { controller.stopProximityPresentation() }
+
+            // Then
+            inOrder(eudiWallet) {
+                verify(eudiWallet).removeTransferEventListener(any())
+                verify(eudiWallet).stopProximityPresentation()
+                verifyNoMoreInteractions()
+            }
+        }
 
     /**
      * Starts the presentation events and hands each of [requests], in order, to the listener the

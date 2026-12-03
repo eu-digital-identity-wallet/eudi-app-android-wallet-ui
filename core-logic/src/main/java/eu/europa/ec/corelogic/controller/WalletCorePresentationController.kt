@@ -50,9 +50,11 @@ import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
@@ -64,12 +66,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
 import org.multipaz.presentment.CredentialSelection
 import org.multipaz.securearea.KeyUnlockData
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
 
 sealed class PresentationControllerConfig(val initiatorRoute: String) {
     data class OpenId4VP(val uri: String, val initiator: String) :
@@ -85,7 +89,11 @@ sealed class TransferEventPartialState {
     data object Connected : TransferEventPartialState()
     data object Connecting : TransferEventPartialState()
     data object Disconnected : TransferEventPartialState()
-    data class Error(val error: String) : TransferEventPartialState()
+    data class Error(
+        val error: String,
+        val isProximitySendFailure: Boolean = false,
+    ) : TransferEventPartialState()
+
     data class QrEngagementReady(val qrCode: String) : TransferEventPartialState()
     data class RequestReceived(
         val combinationsDomain: List<PresentationCombinationDomain>,
@@ -110,7 +118,11 @@ sealed class CheckKeyUnlockPartialState {
 }
 
 sealed class SendRequestedDocumentsPartialState {
-    data class Failure(val error: String) : SendRequestedDocumentsPartialState()
+    data class Failure(
+        val error: String,
+        val isProximitySendFailure: Boolean = false,
+    ) : SendRequestedDocumentsPartialState()
+
     data object RequestSent : SendRequestedDocumentsPartialState()
 }
 
@@ -118,7 +130,11 @@ sealed class ResponseReceivedPartialState {
     data object Success : ResponseReceivedPartialState()
     data class Redirect(val uri: URI) : ResponseReceivedPartialState()
     data class Rejected(val redirectUri: URI?) : ResponseReceivedPartialState()
-    data class Failure(val error: String) : ResponseReceivedPartialState()
+    data class Failure(
+        val error: String,
+        val isProximitySendFailure: Boolean = false,
+    ) : ResponseReceivedPartialState()
+
     data class IntentToSend(val intent: Intent) : ResponseReceivedPartialState()
 }
 
@@ -127,7 +143,11 @@ sealed class WalletCorePartialState {
         val authenticationData: List<AuthenticationDataDomain>,
     ) : WalletCorePartialState()
 
-    data class Failure(val error: String) : WalletCorePartialState()
+    data class Failure(
+        val error: String,
+        val isProximitySendFailure: Boolean = false,
+    ) : WalletCorePartialState()
+
     data object Success : WalletCorePartialState()
     data class Redirect(val uri: URI) : WalletCorePartialState()
     data class Rejected(val redirectUri: URI?) : WalletCorePartialState()
@@ -193,6 +213,9 @@ interface WalletCorePresentationController {
      * */
     fun stopPresentation()
 
+    /** Stops the proximity session and waits for teardown before starting another. */
+    suspend fun stopProximityPresentation()
+
     /**
      * Starts QR engagement. This will trigger [events] emission.
      *
@@ -219,7 +242,8 @@ interface WalletCorePresentationController {
 
     /**
      * Build the Wallet Core [CredentialSelection] from [disclosedDocuments] and
-     * dispatch it to the Wallet Core SDK.
+     * dispatch it to the Wallet Core SDK. Proximity transport errors during dispatch are
+     * reported separately from preparation errors, because the session cannot be reused.
      */
     suspend fun sendRequestedDocuments(): SendRequestedDocumentsPartialState
 
@@ -263,6 +287,10 @@ class WalletCorePresentationControllerImpl(
     private val genericErrorMessage = resourceProvider.genericErrorMessage()
 
     private val coroutineScope = CoroutineScope(dispatcher + SupervisorJob())
+    private val stopProximityJob = CoroutineScope(dispatcher).launch(start = CoroutineStart.LAZY) {
+        coroutineScope.coroutineContext.job.cancelAndJoin()
+        eudiWallet.stopProximityPresentation()
+    }
 
     private lateinit var _config: PresentationControllerConfig
 
@@ -288,6 +316,8 @@ class WalletCorePresentationControllerImpl(
      * session.
      */
     private var isRequestRefused: Boolean = false
+
+    private val hasDispatchedProximityResponse = AtomicBoolean(false)
 
     override var verifierIsFullyVerified: Boolean? = null
 
@@ -335,12 +365,14 @@ class WalletCorePresentationControllerImpl(
                         TransferEventPartialState.VerifierNotTrusted
                     } else {
                         TransferEventPartialState.Error(
-                            error = throwable.message.orEmpty().ifEmpty { genericErrorMessage }
+                            error = throwable.message.orEmpty().ifEmpty { genericErrorMessage },
+                            isProximitySendFailure = hasDispatchedProximityResponse.get(),
                         )
                     }
                 )
             },
             onRequestReceived = { result ->
+                hasDispatchedProximityResponse.set(false)
                 trySendBlocking(handleRequestReceived(result))
             },
             onResponseSent = {
@@ -373,7 +405,9 @@ class WalletCorePresentationControllerImpl(
         addListener(eventListenerWrapper)
         awaitClose {
             removeListener(eventListenerWrapper)
-            eudiWallet.stopProximityPresentation()
+            if (requireConfig() !is PresentationControllerConfig.Ble) {
+                eudiWallet.stopProximityPresentation()
+            }
         }
     }.safeAsync {
         TransferEventPartialState.Error(
@@ -457,6 +491,7 @@ class WalletCorePresentationControllerImpl(
         val processed = processedRequest
             ?: return SendRequestedDocumentsPartialState.Failure(error = genericErrorMessage)
 
+        var isProximityDispatch = false
         return runCatching {
             // re-pair each selection domain to its Wallet Core match by (documentId, credentialId, queryId),
             // then keep only the user-confirmed claims; copy() keeps source/transactionData so the
@@ -493,13 +528,19 @@ class WalletCorePresentationControllerImpl(
                 selection = walletCoreSelection,
                 keyUnlockData = keyUnlockData,
             ).toKotlinResult().getOrThrow()
-            eudiWallet.sendResponse(generatedResponse.response)
+            val wallet = eudiWallet
+            isProximityDispatch = requireConfig() is PresentationControllerConfig.Ble
+            if (isProximityDispatch) {
+                hasDispatchedProximityResponse.set(true)
+            }
+            wallet.sendResponse(generatedResponse.response)
             SendRequestedDocumentsPartialState.RequestSent
         }.getOrElse { exception ->
             if (exception is CancellationException) throw exception
 
             SendRequestedDocumentsPartialState.Failure(
-                error = exception.localizedMessage ?: genericErrorMessage
+                error = exception.localizedMessage ?: genericErrorMessage,
+                isProximitySendFailure = isProximityDispatch,
             )
         }
     }
@@ -513,7 +554,10 @@ class WalletCorePresentationControllerImpl(
                     if (response.error == "Peer disconnected without proper session termination") {
                         ResponseReceivedPartialState.Success
                     } else {
-                        ResponseReceivedPartialState.Failure(error = response.error)
+                        ResponseReceivedPartialState.Failure(
+                            error = response.error,
+                            isProximitySendFailure = response.isProximitySendFailure,
+                        )
                     }
                 }
 
@@ -559,7 +603,10 @@ class WalletCorePresentationControllerImpl(
                 }
 
                 is ResponseReceivedPartialState.Failure -> {
-                    WalletCorePartialState.Failure(response.error)
+                    WalletCorePartialState.Failure(
+                        error = response.error,
+                        isProximitySendFailure = response.isProximitySendFailure,
+                    )
                 }
 
                 is ResponseReceivedPartialState.Redirect -> {
@@ -595,10 +642,18 @@ class WalletCorePresentationControllerImpl(
     }
 
     override fun stopPresentation() {
+        if (::_config.isInitialized && _config is PresentationControllerConfig.Ble) {
+            stopProximityJob.start()
+            return
+        }
         coroutineScope.cancel()
         CoroutineScope(dispatcher).launch {
             eudiWallet.stopProximityPresentation()
         }
+    }
+
+    override suspend fun stopProximityPresentation() {
+        stopProximityJob.join()
     }
 
     /**

@@ -286,6 +286,8 @@ Wallet removes its documents from the picker and declines such requests.
    to confirm on a "Share your portrait?" sheet.
 8. Tap "Share".
 9. Enter the PIN you set up during the initial steps.
+   If the wallet reports a Bluetooth send failure, close the error to end the session and
+   return to the screen you started from. Start a new presentation to share again.
 10. Upon successful authentication, tap "Close".
 11. The Verifier will receive the data you chose to share.
 12. You will return to the "Home" tab of the "Dashboard" screen. The flow is now complete.
