@@ -2,7 +2,7 @@
 
 [![License: EUPL 1.2](https://img.shields.io/badge/License-EUPL%201.2-blue.svg)](https://joinup.ec.europa.eu/software/page/eupl)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF.svg?logo=kotlin)](https://kotlinlang.org)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-2026.11.01-4285F4.svg?logo=jetpackcompose)](https://developer.android.com/jetpack/compose)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-2026.12.00-4285F4.svg?logo=jetpackcompose)](https://developer.android.com/jetpack/compose)
 [![Android API](https://img.shields.io/badge/Android%20API-29%2B-3DDC84.svg?logo=android)](https://developer.android.com/about/versions/10)
 [![SonarCloud](https://img.shields.io/badge/SonarCloud-enabled-F3702A.svg?logo=sonarcloud)](https://sonarcloud.io)
 
@@ -23,7 +23,6 @@ the [EUDI Wallet Reference Implementation project description](https://github.co
 * [Release automation](#release-automation)
 * [Package structure](#package-structure)
 * [Demo videos](#demo-videos)
-* [Disclaimer](#disclaimer)
 * [How to contribute](#how-to-contribute)
 * [License](#license)
 
@@ -90,6 +89,8 @@ anchors the signer of the development trusted lists (`loteSignerTrustAnchors`).
 ## Important things to know
 
 The main purpose of the reference implementation is to showcase the ecosystem and act as a technical example of how to integrate and use all of the available components.
+
+Only the latest version of the software will be supported. This project is tested with BrowserStack.
 
 If you're planning to use this application in production, we recommend reviewing the following steps:
 - Configure the application properly by following the guide [here](wiki/CONFIGURATION.md)
@@ -402,20 +403,6 @@ Presentation
 Proximity
 
 [Proximity](https://github.com/user-attachments/assets/63da7498-1b83-4949-a058-ab086584d1c8)
-
-## Disclaimer
-
-The released software is an initial development release version: 
--  The initial development release is an early endeavor reflecting the efforts of a short time-boxed period, and by no means can it be considered the final product.
--  The initial development release may be changed substantially over time and might introduce new features, but also may change or remove existing ones, potentially breaking compatibility with your existing code.
--  The initial development release is limited in functional scope.
--  The initial development release may contain errors or design flaws and other problems that could cause system or other failures and data loss.
--  The initial development release has reduced security, privacy, availability, and reliability standards relative to future releases. This could make the software slower, less reliable, or more vulnerable to attacks than mature software.
--  The initial development release is not yet comprehensively documented. 
--  Users of the software must perform sufficient engineering and additional testing to properly evaluate their application and determine whether any of the open-sourced components are suitable for use in that application.
--  We strongly recommend not putting this version of the software into production use.
--  Only the latest version of the software will be supported
--  This project is tested with BrowserStack.
 
 ## How to contribute
 
