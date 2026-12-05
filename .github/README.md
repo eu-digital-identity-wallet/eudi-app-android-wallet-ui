@@ -58,6 +58,8 @@ Run the unit tests:
 Expected: `BUILD SUCCESSFUL`. Reports: `*/build/reports/tests/testDemoDebugUnitTest/index.html`.
 
 The same two commands run on every push in GitHub Actions (`.github/workflows/grnetlab-ci.yml`).
+There the build adds `--init-script grnetlab/ci/abi-arm64.init.gradle`, so its APK carries
+native code for `arm64-v8a` phones only (about 270 MB smaller; an x86_64 emulator cannot run it).
 
 Common errors:
 - `Java heap space` or the build is killed: less than about 10 GB of RAM is free.

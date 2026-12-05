@@ -1,6 +1,10 @@
 # grnetlab: build and unit tests of the GRNET Wallet Lab fork. Upstream's own workflows
 # (code_coverage.yml, codeql.yml, sonar.yml) are disabled in this fork's Actions settings.
 # Phase 1 switches the build to the grnetlab flavour.
+#
+# The debug APK (arm64-v8a only) of a green run on a grnetlab/* branch is kept for 14 days as
+# the artifact "wallet-apk", when the repository secret DEBUG_KEYSTORE_B64 is set: the debug
+# signing key of the maintainer's PC builds, so a CI build updates an installed PC build.
 name: grnetlab CI
 
 on:
@@ -34,11 +38,38 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6.4.1
 
-      - name: Build the debug APK
-        run: ./gradlew --no-daemon :app:assembleDemoDebug
+      # Android's default debug key location; the Android Gradle Plugin signs debug builds
+      # with it. Without the secret, the plugin makes a new key on this runner and no APK is kept.
+      - name: Debug signing key
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        # "-storepass android" below is Android's public default debug password, not a secret.
+        run: |  # pragma: allowlist secret
+          if [ -z "$DEBUG_KEYSTORE_B64" ]; then
+            echo "No DEBUG_KEYSTORE_B64 secret: a new key of this runner signs the APK; no APK is kept."
+            exit 0
+          fi
+          mkdir -p ~/.android
+          printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > ~/.android/debug.keystore
+          echo "Debug signing key from the secret; certificate fingerprint:"
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep 'SHA256:'
+          echo "HAVE_DEBUG_KEY=1" >> "$GITHUB_ENV"
+
+      - name: Build the debug APK (arm64-v8a)
+        run: ./gradlew --no-daemon --init-script grnetlab/ci/abi-arm64.init.gradle :app:assembleDemoDebug
 
       - name: Unit tests
         run: ./gradlew --no-daemon testDemoDebugUnitTest
+
+      - name: Keep the APK (14 days)
+        if: env.HAVE_DEBUG_KEY == '1' && github.event_name != 'pull_request' && startsWith(github.ref, 'refs/heads/grnetlab/')
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: wallet-apk
+          path: app/build/outputs/apk/demo/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
 
       - name: Test reports
         if: failure()
