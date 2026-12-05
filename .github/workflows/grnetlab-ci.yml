@@ -1,0 +1,49 @@
+# grnetlab: build and unit tests of the GRNET Wallet Lab fork. Upstream's own workflows
+# (code_coverage.yml, codeql.yml, sonar.yml) are disabled in this fork; see
+# grnetlab/docs/DECISIONS.md. Phase 1 switches the build to the grnetlab flavour.
+name: grnetlab CI
+
+on:
+  push:
+    branches: ["grnetlab/**", "feat/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # JDK 17 compiles (the last one listed becomes JAVA_HOME); unit tests use a JDK 21
+      # toolchain (build-logic KotlinAndroid.kt).
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            17
+
+      - uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Build the debug APK
+        run: ./gradlew --no-daemon :app:assembleDemoDebug
+
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDemoDebugUnitTest
+
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: test-reports
+          path: "**/build/reports/tests/"
+          retention-days: 14

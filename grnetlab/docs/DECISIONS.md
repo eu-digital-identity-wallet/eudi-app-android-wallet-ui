@@ -11,3 +11,12 @@ fork's own decisions from Phase 0 on.
 - The only edit to an upstream file in Phase 0: four devbox lines appended to `.gitignore`.
 - `.devbox` has no build, test or run commands: the wallet never builds on the devbox.
 - The fork was created in the browser: the devbox GitHub token is read-only by design.
+
+## 2026-12-05: CI on GitHub Actions
+- Our workflow `grnetlab-ci.yml` runs on pushes to `grnetlab/**` and `feat/**`, on PRs and by
+  hand. Public repos get 4 vCPU / 16 GB runners for free; upstream's build asks for 8 GB.
+- JDK 21 and 17 are installed (upstream compiles for 17 and runs unit tests on a 21 toolchain).
+- Upstream's three workflows are disabled in the fork: `sonar.yml` fails without a SonarCloud
+  token; `codeql.yml` and `code_coverage.yml` are not needed for our checks.
+- Thodoris may move any case to the PC (`build.ps1`); if CI proves unreliable or slow, the PC
+  becomes the main path.

@@ -4,7 +4,8 @@
 - Phase 0 of the plan (`docs/wallet-variant-plan.md` in `eudi-wallet-build`): fork created by
   Thodoris in the browser; cloned on the devbox; branch `grnetlab/2026.12.44` from the upstream
   release tag `Wallet/Demo_Version=2026.12.44-Demo_Build=44` (`267e08b`, wallet-core 1.0.0).
-- Added: devbox project files, `.github/README.md`.
+- Added: devbox project files, `.github/README.md`, CI workflow `grnetlab-ci.yml` (builds
+  `:app:assembleDemoDebug` and runs `testDemoDebugUnitTest`; switches to our flavour in Phase 1).
 - No wallet code changed yet: the branch builds exactly upstream's release.
 
 ## Next
