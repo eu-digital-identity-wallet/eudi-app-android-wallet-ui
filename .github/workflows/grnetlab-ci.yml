@@ -1,6 +1,6 @@
 # grnetlab: build and unit tests of the GRNET Wallet Lab fork. Upstream's own workflows
-# (code_coverage.yml, codeql.yml, sonar.yml) are disabled in this fork; see
-# grnetlab/docs/DECISIONS.md. Phase 1 switches the build to the grnetlab flavour.
+# (code_coverage.yml, codeql.yml, sonar.yml) are disabled in this fork's Actions settings.
+# Phase 1 switches the build to the grnetlab flavour.
 name: grnetlab CI
 
 on:
