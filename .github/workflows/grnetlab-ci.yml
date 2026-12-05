@@ -2,9 +2,10 @@
 # (code_coverage.yml, codeql.yml, sonar.yml) are disabled in this fork's Actions settings.
 # Phase 1 switches the build to the grnetlab flavour.
 #
-# The debug APK (arm64-v8a only) of a green run on a grnetlab/* branch is kept for 14 days as
-# the artifact "wallet-apk", when the repository secret DEBUG_KEYSTORE_B64 is set: the debug
-# signing key of the maintainer's PC builds, so a CI build updates an installed PC build.
+# The debug APK (arm64-v8a only) of a green run on a grnetlab/* or feat/* branch is kept for
+# 14 days as the artifact "wallet-apk", when the repository secret DEBUG_KEYSTORE_B64 is set:
+# the debug signing key of the maintainer's PC builds, so a CI build updates an installed PC
+# build. A feat/* APK lets a change be tried on a phone before it is merged.
 name: grnetlab CI
 
 on:
@@ -62,7 +63,7 @@ jobs:
         run: ./gradlew --no-daemon testDemoDebugUnitTest
 
       - name: Keep the APK (14 days)
-        if: env.HAVE_DEBUG_KEY == '1' && github.event_name != 'pull_request' && startsWith(github.ref, 'refs/heads/grnetlab/')
+        if: env.HAVE_DEBUG_KEY == '1' && github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/heads/grnetlab/') || startsWith(github.ref, 'refs/heads/feat/'))
         uses: actions/upload-artifact@v7.0.2
         with:
           name: wallet-apk
