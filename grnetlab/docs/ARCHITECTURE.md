@@ -142,6 +142,18 @@ FAIL, WAIT (needs the label `ok-to-merge`) or SKIP. SKIP means the check did not
 counts as PASS. It reads only git objects, so it can check a pull request without running its
 code; its tests (`grnetlab/tools/test_guard.py`) prove each check refuses a deliberate violation.
 
+Claude Code sessions in this repository run hooks (`.claude/settings.json`,
+`.claude/hooks/grnetlab_hooks.py`, see `--help`) that apply the same rules while the code is
+written, from the guard's own definitions: before an edit they ask before an upstream file not on
+the hook list is changed and show the rules for the area (check files do not ask: their pull
+request waits for `ok-to-merge`); after an edit of our Kotlin they run G4, G5 and detekt on that
+file; before a push they require the report of the read-only reviewer agent
+(`.claude/agents/grnetlab-reviewer.md`) for the commit being pushed; before Claude stops on a
+`feat/` or `port/` branch they run the guard (without G7). They help; CI still decides. Besides the
+`CLAUDE.md` stub, the hooks are the only part of the repository that knows about the maintainer's
+private notes (`grnetlab/notes/`, linked and gitignored): they check that the link is there and
+compare commit times, and never read the notes' content.
+
 ## Definition of Done
 A change is done when:
 - CI is green: build, unit tests, and every guard check PASS;

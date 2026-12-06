@@ -33,3 +33,8 @@ and `grnetlab/docs/adr/` before changing code.
   `di/`. Libraries we add go in `grnetlab/gradle/grnetlab.versions.toml`, never upstream's catalog.
 - S1 detekt (`grnetlab/quality/`) passes on our Kotlin; no compiler warnings in our modules.
 - Check a library API in its source at the pinned version, not from memory.
+
+## Hooks
+`.claude/settings.json` runs `.claude/hooks/grnetlab_hooks.py` (`--help`). A refusal or a
+question from a hook is a rule, not a fault: follow it or stop and ask. Before every push, run
+the `grnetlab-reviewer` agent and save its report where the push hook says.
