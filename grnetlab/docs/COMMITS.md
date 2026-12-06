@@ -47,7 +47,7 @@ Patch: <slug>
 ### Lines at the end
 | Line | On | Meaning |
 | --- | --- | --- |
-| `Patch: <slug>` | every commit | stable id of the change; survives every rebase, unlike the commit id. Lowercase words with hyphens, unique in the series |
+| `Patch: <slug>` | every commit | stable id of the change; survives every rebase, unlike the commit id. Lowercase words with hyphens. A later fix to the same change reuses its id; the next port folds them into one commit |
 | `Hook: H<n>` | `hook:` commits | which hook of `upstream-paths.toml` |
 | `Upstream-Status: <text>` | `hook:` commits | `ours only`, `offered upstream <link>`, `accepted upstream <link>` |
 | `Origin: <link>` | derived features | the pull request or commit the feature was studied from |

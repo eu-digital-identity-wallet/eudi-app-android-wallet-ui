@@ -98,7 +98,7 @@ Hook rules (check G1):
 [`upstream-paths.toml`](../upstream-paths.toml) is the single list of where our work meets
 upstream:
 - `base_tag`, `base_commit_id`: the upstream release under our series;
-- `[own]`: our files outside `grnetlab/` and `app/src/grnetlab/`;
+- `[own]`: our own paths, our folders included;
 - `[[hook]]` and `[[edit]]`: the only upstream files we may change, with budgets (a hook that
   spans several files has one entry per file);
 - `[[watch]]`: upstream files and folders our work depends on, with their git object id at the
@@ -137,8 +137,10 @@ Our code is stricter than some upstream code (rule G5): constructor injection on
 | A4 | Our Koin graph resolves with upstream's real module list; we replace only the expected bindings | composition tests | Phase 1 |
 | T1 | A test per hook; a test per profile that builds its final wallet configuration | unit tests | Phase 1 / 3 |
 
-The guard prints one line per check: PASS, FAIL or SKIP. SKIP means the check did not run; it
-never counts as PASS.
+The guard (`python3 grnetlab/tools/guard.py`, see `--help`) prints one line per check: PASS,
+FAIL, WAIT (needs the label `ok-to-merge`) or SKIP. SKIP means the check did not run; it never
+counts as PASS. It reads only git objects, so it can check a pull request without running its
+code; its tests (`grnetlab/tools/test_guard.py`) prove each check refuses a deliberate violation.
 
 ## Definition of Done
 A change is done when:
