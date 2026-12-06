@@ -6,10 +6,13 @@
 base_tag = "Wallet/Demo_Version=2026.12.44-Demo_Build=44"
 base_commit_id = "267e08b9a32ccaa69b60fce26d29c7dd1722db31"
 
-# Our own files outside grnetlab/ and app/src/grnetlab/. None of them exists upstream; if
-# upstream ever adds one, the guard reports it at the next port.
+# Our own paths: our folders, and our files outside them. None of them exists upstream; if
+# upstream ever adds one, the guard reports it. `*` stops at `/`, `**` crosses folders.
 [own]
 paths = [
+  "grnetlab/**",
+  "app/src/grnetlab/**",
+  "app/src/testGrnetlab/**",
   ".devbox",
   ".pre-commit-config.yaml",
   ".secrets.baseline",
