@@ -12,6 +12,8 @@ Upstream's own documentation is unchanged: [README.md](../README.md) and [wiki/]
 - Branch `grnetlab/2026.12.44` is upstream's release `2026.12.44` (tag
   `Wallet/Demo_Version=2026.12.44-Demo_Build=44`) with no wallet code changed yet. It builds and
   behaves exactly like upstream's `demo` flavour.
+- The safeguards come first (2026-12): every change arrives by pull request with checks; see
+  "How changes get in" below.
 - Planned, not built yet: an own flavour `grnetlab` (app ID `gr.grnet.eudiwallet.lab`, name
   "GRNET Wallet Lab") that installs beside the official app, and named profiles (Upstream demo,
   Upstream dev, APTITUDE, WE BUILD, Lab) chosen in a setup screen.
@@ -21,10 +23,19 @@ Upstream's own documentation is unchanged: [README.md](../README.md) and [wiki/]
 | --- | --- |
 | `main` | Mirror of upstream `main`, unchanged |
 | `grnetlab/<release>` | One upstream release tag plus our short series of commits; a new branch for each upstream release, made by rebasing the series onto it. Old branches stay. |
-| `feat/<topic>` | Work in progress, merged into the current `grnetlab/<release>` by rebase |
+| `feat/<topic>` | Work in progress, merged into the current `grnetlab/<release>` by pull request (rebase) |
 
 Our changes are always `git log --oneline <upstream tag>..grnetlab/<release>`. Everything of
-ours lives in `grnetlab/`, `app/src/grnetlab/` and a few small marked changes in upstream files.
+ours lives in `grnetlab/`, `app/src/grnetlab/` and a few small marked changes in upstream files,
+listed in [grnetlab/upstream-paths.toml](../grnetlab/upstream-paths.toml).
+
+## How changes get in
+- Every change is a pull request into the current `grnetlab/<release>`; nobody pushes there
+  directly (a GitHub ruleset refuses it). Required checks: build, unit tests, and the guard.
+- Commit and pull request rules: [grnetlab/docs/COMMITS.md](../grnetlab/docs/COMMITS.md).
+- Architecture, rules and the checks that enforce them:
+  [grnetlab/docs/ARCHITECTURE.md](../grnetlab/docs/ARCHITECTURE.md); decisions:
+  [grnetlab/docs/adr/](../grnetlab/docs/adr/).
 
 ## Build it yourself
 You need:
