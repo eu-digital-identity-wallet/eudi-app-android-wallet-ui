@@ -1,0 +1,144 @@
+# Where our work meets upstream's code. Read by the guard (grnetlab/tools/guard, Phase 0.5) and
+# by the port routine (Phase 2). Format and rules: grnetlab/docs/ARCHITECTURE.md, "Upstream
+# paths". Changing this file is a change to the checks: the PR waits for `ok-to-merge`.
+
+# The upstream release our series sits on. The port routine rewrites both lines.
+base_tag = "Wallet/Demo_Version=2026.12.44-Demo_Build=44"
+base_commit_id = "267e08b9a32ccaa69b60fce26d29c7dd1722db31"
+
+# Our own files outside grnetlab/ and app/src/grnetlab/. None of them exists upstream; if
+# upstream ever adds one, the guard reports it at the next port.
+[own]
+paths = [
+  ".devbox",
+  ".pre-commit-config.yaml",
+  ".secrets.baseline",
+  "CLAUDE.md",
+  ".github/README.md",
+  ".github/workflows/grnetlab-*.yml",
+  ".claude/**",
+]
+
+# Hooks: the only planned changes to upstream code (plan v5, section 2.3). A hook is added
+# lines only, next to `anchor`, each changed block marked `grnetlab:H<n>`. `budget` is the most
+# lines the hook may add or change in that file; it is raised only through an ADR. `status`:
+# planned | in (in the series).
+[[hook]]
+id = "H1"
+path = "settings.gradle.kts"
+anchor = 'rootProject.name = "EUDI Wallet"'
+budget = 2
+status = "planned"
+upstream_status = "ours only"
+
+[[hook]]
+id = "H2"
+path = "app/build.gradle.kts"
+budget = 2
+status = "planned"
+upstream_status = "ours only"
+
+[[hook]]
+id = "H3"
+path = "assembly-logic/src/main/java/eu/europa/ec/assemblylogic/di/AssemblyModule.kt"
+budget = 0  # set when the hook is written (Phase 1), through an ADR
+status = "planned"
+upstream_status = "offer upstream after one release"
+
+[[hook]]
+id = "H4"
+path = "assembly-logic/src/main/java/eu/europa/ec/assemblylogic/ui/MainActivity.kt"
+budget = 0  # set in Phase 3
+status = "planned"
+upstream_status = "offer upstream after one release"
+
+[[hook]]
+id = "H5"
+path = "dashboard-feature/src/main/java/eu/europa/ec/dashboardfeature/interactor/SettingsInteractor.kt"
+budget = 0  # set in Phase 3; about 10 lines planned
+status = "planned"
+upstream_status = "offer upstream after one release"
+
+# Upstream files we change that are not code hooks.
+[[edit]]
+path = ".gitignore"
+budget = 8  # the devbox lines at the end, and the newline upstream's last line lacks
+why = "devbox standard ignores: .env, CLAUDE.local.md, .claude/settings.local.json, .claude/worktrees/"
+
+# Watched paths: upstream code our work depends on, with its git object id at base_commit_id.
+# When an id changes at a port, the port cannot finish until a commit acknowledges it (and
+# updates our copy or wrapper if needed). Folders are compared by tree id.
+[[watch]]
+path = "core-logic/src/main/java/eu/europa/ec/corelogic/config/WalletCoreConfig.kt"
+id = "ea5462bd601037ecf8800001f53a68621d0cdc42"
+ours = "our wallet configuration wraps it by delegation; a new setting passes through with its demo value"
+
+[[watch]]
+path = "core-logic/src/main/java/eu/europa/ec/corelogic/di/LogicCoreModule.kt"
+id = "0eb88ef92be89d7095ca27a0242a92fb809c1e2e"
+ours = "we call provideWalletCoreConfig and replace the WalletCoreConfig binding"
+
+[[watch]]
+path = "core-logic/src/demo"
+id = "542b7a250c8b04c0defa4e804407191ecf1a70ac"
+ours = "the 'Upstream demo' profile and the trust settings our profiles restate"
+
+[[watch]]
+path = "core-logic/src/dev"
+id = "fa7239a478b3d459b0eb7976c189a8e2d6032d6c"
+ours = "the 'Upstream dev' profile copies these values"
+
+[[watch]]
+path = "business-logic/src/demo"
+id = "71dfb9ac9596c3e5b471e0642a09ce370427d6ab"
+ours = "ConfigLogic values our profiles inherit"
+
+[[watch]]
+path = "business-logic/src/dev"
+id = "961395bd4bf253e60c9a1d37ae320774bc812287"
+ours = "the 'Upstream dev' profile copies the signing service endpoint"
+
+[[watch]]
+path = "core-logic/src/main/java/eu/europa/ec/corelogic/controller/WalletCoreResetController.kt"
+id = "e84f8511e4cea627469d2cc88d1a7d3a1a71f8d6"
+ours = "the profile switch runs upstream's reset"
+
+[[watch]]
+path = "ui-logic/src/main/java/eu/europa/ec/uilogic/config/ConfigUILogicImpl.kt"
+id = "a9c037bbe1fa3ba84749bc9e267420d12d97a314"
+ours = "our setup screen joins the protected-screen list by wrapping it"
+
+[[watch]]
+path = "assembly-logic/src/main/AndroidManifest.xml"
+id = "838def3b4e5793cfd3b26f1e868cad6e400b4506"
+ours = "our manifest replaces the app name; link schemes shared with the official app"
+
+[[watch]]
+path = "dashboard-feature/src/main/java/eu/europa/ec/dashboardfeature/di/FeatureDashboardModule.kt"
+id = "314afb45cdde35fa69c4e0a1b8c481b963e237cf"
+ours = "H5: our module wraps provideSettingsInteractor"
+
+[[watch]]
+path = "build-logic/convention/src/main/kotlin/AndroidLibraryConventionPlugin.kt"
+id = "92177cd6e101c64e50c743d125ed8158ad35c2c2"
+ours = "ADR-0002: adds :common-feature to modules it does not know; our adapters keep it unused"
+
+[[watch]]
+path = "build-logic/convention/src/main/kotlin/JvmLibraryConventionPlugin.kt"
+id = "ae1222ea2645fd07455d6033c8c495161c6312b6"
+ours = "ADR-0002: the recipe of our core modules"
+
+[[watch]]
+path = "build-logic/convention/src/main/kotlin/AndroidFeatureConventionPlugin.kt"
+id = "c36f2c0d16ef279e0dccd2f5a8951847415060c1"
+ours = "ADR-0002: the recipe of our screen modules"
+
+[[watch]]
+path = "build-logic/convention/src/main/kotlin/project/convention/logic/KotlinAndroid.kt"
+id = "abf5fae4f26d460f2bb1447b2a5872f7ff8eea81"
+ours = "ADR-0002: SDK levels and Java version our modules inherit"
+
+[[watch]]
+path = "build-logic/convention/src/main/kotlin/project/convention/logic/config/LibraryPluginConfig.kt"
+id = "6a76d0453f6faba1dd327be6ff7bcc2b255e59cd"
+ours = "ADR-0002: the list of upstream logic modules that decides the :common-feature dependency"
