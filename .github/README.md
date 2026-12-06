@@ -35,7 +35,8 @@ listed in [grnetlab/upstream-paths.toml](../grnetlab/upstream-paths.toml).
 - Commit and pull request rules: [grnetlab/docs/COMMITS.md](../grnetlab/docs/COMMITS.md).
 - Run the guard on your branch before pushing (Python 3.11 or newer, no build needed):
   `python3 grnetlab/tools/guard.py`; `--help` explains each result. Its tests:
-  `python3 -m unittest grnetlab/tools/test_guard.py`.
+  `python3 -m unittest grnetlab/tools/test_guard.py`. detekt on our Kotlin (Java 17 or newer):
+  `grnetlab/tools/detekt.sh`, see `--help`.
 - Architecture, rules and the checks that enforce them:
   [grnetlab/docs/ARCHITECTURE.md](../grnetlab/docs/ARCHITECTURE.md); decisions:
   [grnetlab/docs/adr/](../grnetlab/docs/adr/).

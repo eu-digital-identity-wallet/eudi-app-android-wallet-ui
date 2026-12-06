@@ -1,0 +1,70 @@
+# detekt configuration for our Kotlin (check S1), on top of detekt's defaults
+# (grnetlab/tools/detekt.sh uses --build-upon-default-config). Only what differs is listed.
+#
+# How it was set (2026-12-06, detekt 2.0.0-alpha.7): detekt's defaults with the ktlint rules
+# were run on 262 of upstream's main source files (core-, business-, ui-logic, dashboard-feature).
+# Our rule is to follow upstream's style, so ktlint formatting rules that upstream's code breaks
+# by the hundreds are off here; rules it breaks only now and then stay on, and so do all of
+# detekt's quality rules (complexity, size, magic numbers, potential bugs). Changing this file
+# is a change to the checks: the pull request waits for the label ok-to-merge.
+
+ktlint:
+  # Kotlin's official coding conventions, as upstream's code follows them.
+  code_style: 'intellij_idea'
+  # Upstream does not use trailing commas consistently (1503 and 208 findings).
+  TrailingCommaOnCallSite:
+    active: false
+  TrailingCommaOnDeclarationSite:
+    active: false
+  # Upstream wraps signatures and argument lists the IDE's way, not ktlint's (659, 432, 100).
+  FunctionSignature:
+    active: false
+  ClassSignature:
+    active: false
+  ArgumentListWrapping:
+    active: false
+  # Upstream writes block bodies (184).
+  FunctionExpressionBody:
+    active: false
+  # Upstream does not separate when-conditions with blank lines (70).
+  BlankLineBetweenWhenConditions:
+    active: false
+  # Line length is detekt's MaxLineLength (120), not ktlint's second copy of it.
+  MaximumLineLength:
+    active: false
+
+naming:
+  FunctionNaming:
+    # Compose functions are named like classes (upstream: 274 findings without this).
+    ignoreAnnotated: ['Composable']
+
+complexity:
+  LongParameterList:
+    ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    ignoreAnnotated: ['Composable', 'Preview']
+  UnusedPrivateFunction:
+    ignoreAnnotated: ['Preview']
+  # Rule G5 of ARCHITECTURE.md, also checked by the guard: constructor injection only, no global
+  # coroutine scope, no blocking bridges in our main code.
+  ForbiddenImport:
+    active: true
+    forbiddenImports:
+      - value: 'kotlinx.coroutines.runBlocking'
+        reason: 'G5: no blocking bridges in our code; use suspend functions'
+      - value: 'kotlinx.coroutines.GlobalScope'
+        reason: 'G5: no global coroutine scope; use a scope with a lifecycle'
+      - value: 'org.koin.core.component.KoinComponent'
+        reason: 'G5: constructor injection only'
+      - value: 'org.koin.core.component.inject'
+        reason: 'G5: constructor injection only'
+      - value: 'org.koin.mp.KoinPlatform'
+        reason: 'G5: no service locator'
+      - value: 'org.koin.core.context.GlobalContext'
+        reason: 'G5: no service locator'
+
+coroutines:
+  GlobalCoroutineUsage:
+    active: true

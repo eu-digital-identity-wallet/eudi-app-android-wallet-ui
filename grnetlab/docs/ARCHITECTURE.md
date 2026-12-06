@@ -130,7 +130,7 @@ Our code is stricter than some upstream code (rule G5): constructor injection on
 | G6 | Changed code comes with changed or new tests | guard | Phase 0.5 |
 | G7 | No secrets | pre-commit hooks, in CI on our paths | Phase 0.5 |
 | G8 | The three kinds of change that wait for `ok-to-merge` | guard | Phase 0.5 |
-| S1 | detekt (with its ktlint rules) on our Kotlin; no compiler warnings in our modules | detekt, compiler | Phase 0.5 / 1 |
+| S1 | detekt (with its ktlint rules) on our Kotlin; no compiler warnings in our modules | `grnetlab/tools/detekt.sh` (configuration `grnetlab/quality/detekt.yml`), compiler | Phase 0.5 / 1 |
 | A1 | Core modules depend on no Android, upstream or wallet-core code | compiler, dependency check | Phase 1 |
 | A2 | Adapters never import upstream screen code | guard | Phase 1 |
 | A3 | Dependency directions and `when (profile)` only in wiring | dependency check, Konsist tests | Phase 1 |

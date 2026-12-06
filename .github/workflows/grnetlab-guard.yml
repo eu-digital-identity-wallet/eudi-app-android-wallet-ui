@@ -1,6 +1,7 @@
-# grnetlab: the guard on the pull request's own code, for quick feedback, plus the guard's own
-# tests and the secrets check (G7). A pull request can change this file, so it is not the
-# required check: grnetlab-guard-base.yml runs the base branch's guard and is.
+# grnetlab: the guard on the pull request's own code, plus the guard's own tests, the secrets
+# check (G7) and detekt (S1). Its job guard-pr is a required check together with guard-base
+# (grnetlab-guard-base.yml): a pull request could weaken this file in its own copy, but any
+# change to it waits for the label ok-to-merge in the base branch's run (G8).
 # Rules and results: grnetlab/docs/ARCHITECTURE.md, "Checks".
 name: grnetlab guard (PR)
 
@@ -43,3 +44,19 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: python3 grnetlab/tools/guard.py --base "$BASE_SHA" --labels "$LABELS" --summary "$GITHUB_STEP_SUMMARY"
+
+      # S1: detekt on our Kotlin (grnetlab/tools/detekt.sh downloads the pinned jars and checks
+      # their SHA-256; the cache keeps them between runs).
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/grnetlab-detekt
+          key: grnetlab-detekt-${{ hashFiles('grnetlab/tools/detekt.sh') }}
+
+      - name: detekt (S1)
+        shell: bash  # with pipefail, so tee cannot hide a failure
+        run: grnetlab/tools/detekt.sh | tee -a "$GITHUB_STEP_SUMMARY"
