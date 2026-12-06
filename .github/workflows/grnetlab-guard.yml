@@ -1,0 +1,45 @@
+# grnetlab: the guard on the pull request's own code, for quick feedback, plus the guard's own
+# tests and the secrets check (G7). A pull request can change this file, so it is not the
+# required check: grnetlab-guard-base.yml runs the base branch's guard and is.
+# Rules and results: grnetlab/docs/ARCHITECTURE.md, "Checks".
+name: grnetlab guard (PR)
+
+on:
+  pull_request:
+    branches: ["grnetlab/**"]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The pull request's own last commit, not GitHub's trial merge (G2 refuses merge commits).
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Guard tests
+        run: python3 -m unittest grnetlab/tools/test_guard.py -v
+
+      - name: pre-commit (for G7)
+        run: python3 -m pip install --quiet "pre-commit==4.7.0"
+
+      - name: Guard
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: python3 grnetlab/tools/guard.py --base "$BASE_SHA" --labels "$LABELS" --summary "$GITHUB_STEP_SUMMARY"

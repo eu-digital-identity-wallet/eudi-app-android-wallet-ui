@@ -1,0 +1,57 @@
+# grnetlab: the required guard. It runs the guard as the BASE branch has it, so a pull request
+# cannot weaken the check that judges it (plan v5, Phase 0.5 step 4).
+#
+# Safety: pull_request_target runs with this repository's context, so this workflow never runs
+# code from the pull request. It checks out the base branch only, fetches the pull request's
+# commits as git objects, and the guard reads them as data (git diff, git show; G7, the only
+# check that reads files, skips here). Read-only token, no secrets, no credentials kept.
+# Any change to this file waits for the label ok-to-merge (G8).
+#
+# GitHub runs a pull_request_target workflow as the base branch has it: it starts with the first
+# pull request whose base already contains this file and the guard. The job name guard-base is
+# the required check in the grnetlab/* ruleset.
+name: grnetlab guard (base)
+
+on:
+  pull_request_target:
+    branches: ["grnetlab/**"]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard-base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the base branch (never the pull request)
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Fetch the pull request's commits as data
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          git fetch --no-tags "$REPO_URL" "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+          test "$(git rev-parse refs/remotes/pr/head)" = "$HEAD_SHA"
+
+      - name: Guard (base branch's rules, labels count)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: python3 grnetlab/tools/guard.py --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$LABELS" --ci --summary "$GITHUB_STEP_SUMMARY"
