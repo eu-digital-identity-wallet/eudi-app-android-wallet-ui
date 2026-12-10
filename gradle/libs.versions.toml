@@ -1,6 +1,6 @@
 [versions]
 # Kotlin
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinxCoroutines = "1.11.0"
 kotlinxSerializationJson = "1.13.0"
 ksp = "2.3.15"
