@@ -16,7 +16,6 @@
 
 package eu.europa.ec.corelogic.config
 
-import eu.europa.ec.businesslogic.config.openId4VpSchemes
 import eu.europa.ec.corelogic.BuildConfig
 import eu.europa.ec.corelogic.extension.getX509CertificateFromRaw
 import eu.europa.ec.corelogic.extension.setEnforcement

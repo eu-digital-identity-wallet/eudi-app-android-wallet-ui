@@ -14,9 +14,9 @@
  * governing permissions and limitations under the Licence.
  */
 
-package eu.europa.ec.businesslogic.config
+package eu.europa.ec.corelogic.config
 
-import eu.europa.ec.businesslogic.BuildConfig
+import eu.europa.ec.corelogic.BuildConfig
 
 /**
  * The custom schemes on which the wallet accepts OpenID4VP presentation requests.

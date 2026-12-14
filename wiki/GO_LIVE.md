@@ -102,7 +102,7 @@ The application is a modular Android project. Important modules for production a
 | `app`                        | Application ID, signing, release build type, baseline profile packaging.                                                               |
 | `assembly-logic`             | Android application class, manifest, permissions, activities, deep links, NFC service, app name.                                       |
 | `core-logic`                 | Wallet Core integration, issuer configuration, wallet provider, trust stores, document issuance, presentation, revocation, reissuance. |
-| `business-logic`             | Global app config, RQES config, OpenID4VP scheme list, logging, encrypted preference storage, crypto helpers.                          |
+| `business-logic`             | Global app config, RQES config, logging, encrypted preference storage, crypto helpers.                                                 |
 | `authentication-logic`       | PIN and biometric storage providers and controllers, PIN throttle/lockout, authentication configuration.                               |
 | `storage-logic`              | SQLCipher-backed Room database and local transaction/revocation storage.                                                               |
 | `network-logic`              | Ktor client, its timeouts and response-size limit (`NetworkConfig`), logging level, wallet attestation repository.                     |
@@ -645,7 +645,7 @@ Production meaning:
 | `ClientIdScheme.X509SanDns` | Verifier client identity is bound to a DNS name in an X.509 certificate. | Use when verifier certificates and trust anchors are managed and audited. |
 | `ClientIdScheme.X509Hash` | Verifier identity is bound to a certificate hash. | Use when the verifier ecosystem requires hash-based certificate binding. |
 | `ClientIdScheme.Preregistered` | Verifiers are explicitly configured in the wallet. | Use for closed pilots or controlled ecosystems. Add production verifier API URL, legal name, and client ID. |
-| `withSchemes` | URI schemes the app accepts for OpenID4VP: `openId4VpSchemes` in business-logic, which the deep-link router also reads. | Keep only schemes required by your supported protocols and profiles, and keep `eu-eaap` (see [Deep Links And Redirect URIs](#deep-links-and-redirect-uris)). |
+| `withSchemes` | URI schemes the app accepts for OpenID4VP: `openId4VpSchemes` in core-logic, which the deep-link router also reads. | Keep only schemes required by your supported protocols and profiles, and keep `eu-eaap` (see [Deep Links And Redirect URIs](#deep-links-and-redirect-uris)). |
 | `withFormats` | Credential formats and algorithms supported in presentation. | Keep only formats and algorithms your issuers and verifiers support and that are approved by your security profile. |
 | `withTransactionDataTypes` | Signing transaction-data types accepted with a presentation request. | Keep QES approval and QES request enabled when supporting these flows; see [Transaction data configuration](CONFIGURATION.md#transaction-data-configuration). |
 
@@ -1781,7 +1781,7 @@ When changing or adding a scheme, update all of these:
 * Manifest placeholders in `AndroidLibraryConventionPlugin.kt`.
 * Intent filters in `assembly-logic/src/main/AndroidManifest.xml`.
 * `DeepLinkType` in `ui-logic/src/main/java/eu/europa/ec/uilogic/navigation/helper/DeepLinkAction.kt`;
-  for an OpenID4VP scheme, `openId4VpSchemes` in the business-logic module's `config` package instead.
+  for an OpenID4VP scheme, `openId4VpSchemes` in the core-logic module's `config` package instead.
   `DeepLinkType.OPENID4VP` and Wallet Core's `configureOpenId4Vp { withSchemes(...) }` in both
   flavors read that list, and Wallet Core rejects a link whose scheme is missing from it.
 * Issuer, verifier, and QTSP client registration.
@@ -3080,7 +3080,7 @@ Before release candidate approval, test:
   re-issuance checks again.
 * Successful factory reset: background checks stay stopped until the next login and dashboard visit.
 * Re-issue refused for a revoked or suspended document.
-* Same-device OpenID4VP presentation.
+* Same-device OpenID4VP presentation on each registered scheme, including `eu-eaap`.
 * Cross-device presentation.
 * Remote presentation rejection with and without a redirect. Confirm that **Close** and Android Back
   both exit to the initiating screen, including when the presentation starts during issuance. When a

@@ -17,7 +17,7 @@
 package eu.europa.ec.uilogic.navigation.helper
 
 import android.net.Uri
-import eu.europa.ec.businesslogic.config.openId4VpSchemes
+import eu.europa.ec.corelogic.config.openId4VpSchemes
 import eu.europa.ec.uilogic.BuildConfig
 
 data class DeepLinkAction(
