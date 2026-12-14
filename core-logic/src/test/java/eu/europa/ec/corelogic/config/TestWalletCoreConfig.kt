@@ -16,14 +16,22 @@
 
 package eu.europa.ec.corelogic.config
 
+import eu.europa.ec.corelogic.BuildConfig
 import eu.europa.ec.corelogic.model.DocumentCategory
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.toDocumentCategory
+import eu.europa.ec.corelogic.provider.RegistrationCheckProvider
+import eu.europa.ec.resourceslogic.provider.ResourceProviderImpl
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.Mockito
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
+@RunWith(RobolectricTestRunner::class)
 class TestWalletCoreConfig {
 
     private val config: WalletCoreConfig = mock(defaultAnswer = Mockito.CALLS_REAL_METHODS)
@@ -39,5 +47,31 @@ class TestWalletCoreConfig {
 
         // Then
         assertEquals(DocumentCategory.Health, category)
+    }
+
+    /** Wallet Core refuses a presentation link whose scheme its OpenID4VP configuration lacks. */
+    @Test
+    fun `Given the presentation schemes the wallet registers, When the Wallet Core configuration is built, Then OpenID4VP accepts exactly those schemes`() {
+        // Given
+        val registered = setOf(
+            BuildConfig.OPENID4VP_SCHEME,
+            BuildConfig.EUDI_OPENID4VP_SCHEME,
+            BuildConfig.MDOC_OPENID4VP_SCHEME,
+            BuildConfig.HAIP_OPENID4VP_SCHEME,
+            BuildConfig.EU_EAAP_OPENID4VP_SCHEME
+        )
+        val registrationCheckProvider: RegistrationCheckProvider = mock {
+            on { isEnabled() } doReturn false
+        }
+        val walletCoreConfig = WalletCoreConfigImpl(
+            registrationCheckProvider = registrationCheckProvider,
+            resourceProvider = ResourceProviderImpl(RuntimeEnvironment.getApplication())
+        )
+
+        // When
+        val accepted = walletCoreConfig.config.openId4VpConfig?.schemes.orEmpty().toSet()
+
+        // Then
+        assertEquals(registered, accepted)
     }
 }

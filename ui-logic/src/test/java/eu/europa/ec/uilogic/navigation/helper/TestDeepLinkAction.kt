@@ -32,6 +32,10 @@ class TestDeepLinkAction {
         assertEquals(DeepLinkType.OPENID4VP, DeepLinkType.parse(BuildConfig.MDOC_OPENID4VP_SCHEME))
         assertEquals(DeepLinkType.OPENID4VP, DeepLinkType.parse(BuildConfig.HAIP_OPENID4VP_SCHEME))
         assertEquals(
+            DeepLinkType.OPENID4VP,
+            DeepLinkType.parse(BuildConfig.EU_EAAP_OPENID4VP_SCHEME)
+        )
+        assertEquals(
             DeepLinkType.CREDENTIAL_OFFER,
             DeepLinkType.parse(BuildConfig.CREDENTIAL_OFFER_SCHEME)
         )
@@ -54,6 +58,13 @@ class TestDeepLinkAction {
                 BuildConfig.RQES_PATH
             )
         )
+    }
+
+    /** ETSI TS 119 472-2 requires an EUDI Wallet to accept presentation requests on this scheme. */
+    @Test
+    fun `Given the eu-eaap scheme, When parsed, Then it starts a presentation`() {
+        // Then
+        assertEquals(DeepLinkType.OPENID4VP, DeepLinkType.parse("eu-eaap"))
     }
 
     @Test

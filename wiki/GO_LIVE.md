@@ -632,7 +632,8 @@ configureOpenId4Vp {
             BuildConfig.OPENID4VP_SCHEME,
             BuildConfig.EUDI_OPENID4VP_SCHEME,
             BuildConfig.MDOC_OPENID4VP_SCHEME,
-            BuildConfig.HAIP_OPENID4VP_SCHEME
+            BuildConfig.HAIP_OPENID4VP_SCHEME,
+            BuildConfig.EU_EAAP_OPENID4VP_SCHEME
         )
     )
     withFormats(
@@ -652,7 +653,7 @@ Production meaning:
 | `ClientIdScheme.X509SanDns` | Verifier client identity is bound to a DNS name in an X.509 certificate. | Use when verifier certificates and trust anchors are managed and audited. |
 | `ClientIdScheme.X509Hash` | Verifier identity is bound to a certificate hash. | Use when the verifier ecosystem requires hash-based certificate binding. |
 | `ClientIdScheme.Preregistered` | Verifiers are explicitly configured in the wallet. | Use for closed pilots or controlled ecosystems. Add production verifier API URL, legal name, and client ID. |
-| `withSchemes` | URI schemes the app accepts for OpenID4VP. | Keep only schemes required by your supported protocols and profiles. |
+| `withSchemes` | URI schemes the app accepts for OpenID4VP. | Keep only schemes required by your supported protocols and profiles, and keep `eu-eaap` (see [Deep Links And Redirect URIs](#deep-links-and-redirect-uris)). |
 | `withFormats` | Credential formats and algorithms supported in presentation. | Keep only formats and algorithms your issuers and verifiers support and that are approved by your security profile. |
 | `withTransactionDataTypes` | Signing transaction-data types accepted with a presentation request. | Keep QES approval and QES request enabled when supporting these flows; see [Transaction data configuration](CONFIGURATION.md#transaction-data-configuration). |
 
@@ -1690,7 +1691,7 @@ Current schemes include:
 | Purpose | Current scheme |
 | --- | --- |
 | Internal wallet navigation | None. Screens are reached by route inside the app: no internal scheme is declared or exported, and no navigation-graph destination registers a deep link |
-| OpenID4VP | `openid4vp`, `eudi-openid4vp`, `mdoc-openid4vp`, `haip-vp` |
+| OpenID4VP | `openid4vp`, `eudi-openid4vp`, `mdoc-openid4vp`, `haip-vp`, `eu-eaap` |
 | Credential offers | `openid-credential-offer`, `haip-vci` |
 | OpenID4VCI authorization redirect | `eu.europa.ec.euidi://authorization` |
 | RQES OAuth redirect | `rqes://oauth/callback` |
@@ -1736,6 +1737,11 @@ Production concerns:
 Production rules:
 
 * Keep only schemes required by your supported protocols.
+* Keep `eu-eaap`. Clause 6.4.1 of ETSI TS 119 472-2 V1.2.1 requires an EUDI Wallet to support this
+  custom scheme for its OpenID4VP authorization endpoint, and Commission Implementing Regulation (EU)
+  2024/2982, as amended by Commission Implementing Regulation (EU) 2026/1731, makes that clause
+  binding on wallet providers. Every EUDI Wallet registers it, so another wallet on the device can
+  receive the same link, as with the other shared schemes.
 * Set `rqesDocRetrievalHost` to the host of your QTSP's document-retrieval links. It drives both the
   manifest filter and the check in `DeepLinkType`.
 * Keep verifier redirects out of the wallet's link handling. If you add `https` App Links to the
@@ -1783,9 +1789,11 @@ When changing or adding a scheme, update all of these:
 * Manifest placeholders in `AndroidLibraryConventionPlugin.kt`.
 * Intent filters in `assembly-logic/src/main/AndroidManifest.xml`.
 * `DeepLinkType` in `ui-logic/src/main/java/eu/europa/ec/uilogic/navigation/helper/DeepLinkAction.kt`.
-* Wallet Core `configureOpenId4Vp { withSchemes(...) }`.
+* For an OpenID4VP scheme, Wallet Core's `configureOpenId4Vp { withSchemes(...) }` in
+  `WalletCoreConfigImpl.kt` of both flavors (`core-logic/src/dev`, `core-logic/src/demo`).
+  Wallet Core rejects a link whose scheme is missing there.
 * Issuer, verifier, and QTSP client registration.
-* Tests for each inbound flow.
+* Tests for each inbound flow, including the expected schemes in `TestWalletCoreConfig`.
 
 ## Manifest And Permissions
 

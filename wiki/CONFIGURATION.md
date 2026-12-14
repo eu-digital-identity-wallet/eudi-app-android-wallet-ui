@@ -580,6 +580,9 @@ val openid4VpHost = "*"
 val haipOpenId4VpScheme = "haip-vp"
 val haipOpenid4VpHost = "*"
 
+val euEaapOpenId4VpScheme = "eu-eaap"
+val euEaapOpenid4VpHost = "*"
+
 val credentialOfferScheme = "openid-credential-offer"
 val credentialOfferHost = "*"
 
@@ -596,6 +599,9 @@ val rqesPath = "/callback"
 val rqesDocRetrievalScheme = "eudi-rqes"
 val rqesDocRetrievalHost = "*"
 ```
+
+Clause 6.4.1 of ETSI TS 119 472-2 V1.2.1 requires an EUDI Wallet to support the custom scheme
+`eu-eaap` for its OpenID4VP authorization endpoint, so keep it when you change the others.
 
 The reference configuration uses broad wildcard hosts for several custom-scheme links. For
 production, restrict hosts and paths where the protocol allows it, register redirect URIs with the
@@ -625,6 +631,9 @@ val openid4VpHost = "*"
 
 val haipOpenId4VpScheme = "haip-vp"
 val haipOpenid4VpHost = "*"
+
+val euEaapOpenId4VpScheme = "eu-eaap"
+val euEaapOpenid4VpHost = "*"
 
 val credentialOfferScheme = "custom-my-offer"
 val credentialOfferHost = "*"
@@ -718,7 +727,8 @@ enum class DeepLinkType(
             BuildConfig.OPENID4VP_SCHEME,
             BuildConfig.EUDI_OPENID4VP_SCHEME,
             BuildConfig.MDOC_OPENID4VP_SCHEME,
-            BuildConfig.HAIP_OPENID4VP_SCHEME
+            BuildConfig.HAIP_OPENID4VP_SCHEME,
+            BuildConfig.EU_EAAP_OPENID4VP_SCHEME
         )
     ),
     CREDENTIAL_OFFER(
@@ -748,19 +758,22 @@ enum class DeepLinkType(
 }
 ```
 
-In the case of an additive change regarding OpenID4VP, you also need to update the *EudiWalletConfig* for each flavor inside the core-logic module.
+In the case of an additive change regarding OpenID4VP, you also need to update `configureOpenId4Vp` in
+`WalletCoreConfigImpl.kt` of each flavor inside the core-logic module, and the expected schemes in
+`TestWalletCoreConfig`. Wallet Core rejects a link whose scheme is missing there.
 
 ```kotlin
 configureOpenId4Vp {
-   withSchemes(
-      listOf(
-         BuildConfig.OPENID4VP_SCHEME,
-         BuildConfig.EUDI_OPENID4VP_SCHEME,
-         BuildConfig.MDOC_OPENID4VP_SCHEME, 
-         BuildConfig.HAIP_OPENID4VP_SCHEME,
-         BuildConfig.YOUR_OWN_OPENID4VP_SCHEME
-      )
-   )
+    withSchemes(
+        listOf(
+            BuildConfig.OPENID4VP_SCHEME,
+            BuildConfig.EUDI_OPENID4VP_SCHEME,
+            BuildConfig.MDOC_OPENID4VP_SCHEME,
+            BuildConfig.HAIP_OPENID4VP_SCHEME,
+            BuildConfig.EU_EAAP_OPENID4VP_SCHEME,
+            BuildConfig.YOUR_OWN_OPENID4VP_SCHEME
+        )
+    )
 }
 ```
 
