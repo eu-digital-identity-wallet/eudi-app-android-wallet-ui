@@ -83,14 +83,7 @@ internal class WalletCoreConfigImpl(
                                 ClientIdScheme.X509Hash
                             )
                         )
-                        withSchemes(
-                            listOf(
-                                BuildConfig.OPENID4VP_SCHEME,
-                                BuildConfig.EUDI_OPENID4VP_SCHEME,
-                                BuildConfig.MDOC_OPENID4VP_SCHEME,
-                                BuildConfig.HAIP_OPENID4VP_SCHEME
-                            )
-                        )
+                        withSchemes(openId4VpSchemes)
                         withFormats(
                             Format.MsoMdoc.ES256, Format.SdJwtVc.ES256
                         )

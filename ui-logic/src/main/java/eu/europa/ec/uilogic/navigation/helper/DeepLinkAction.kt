@@ -17,6 +17,7 @@
 package eu.europa.ec.uilogic.navigation.helper
 
 import android.net.Uri
+import eu.europa.ec.corelogic.config.openId4VpSchemes
 import eu.europa.ec.uilogic.BuildConfig
 
 data class DeepLinkAction(
@@ -32,14 +33,7 @@ enum class DeepLinkType(
     val host: String? = null,
     val path: String? = null
 ) {
-    OPENID4VP(
-        schemas = listOf(
-            BuildConfig.OPENID4VP_SCHEME,
-            BuildConfig.EUDI_OPENID4VP_SCHEME,
-            BuildConfig.MDOC_OPENID4VP_SCHEME,
-            BuildConfig.HAIP_OPENID4VP_SCHEME
-        )
-    ),
+    OPENID4VP(schemas = openId4VpSchemes),
     CREDENTIAL_OFFER(
         schemas = listOf(
             BuildConfig.CREDENTIAL_OFFER_SCHEME,

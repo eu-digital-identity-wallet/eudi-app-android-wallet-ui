@@ -527,7 +527,7 @@ complete production process, see [GO_LIVE.md](GO_LIVE.md).
 | Issuer order                               | `VciConfig(order = ...)`                                                                                                                  | Integer display order in the add-document flow. Use stable ordering for user support and screenshots.                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Wallet Provider host                       | `walletProviderHost` in `WalletCoreConfigImpl.kt`                                                                                         | HTTPS base URL for the production wallet provider/attestation service.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | OpenID4VCI redirect URI                    | `BuildConfig.ISSUE_AUTHORIZATION_DEEPLINK` from build-logic placeholders                                                                  | A registered URI accepted by the issuer and handled only by the wallet app.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| OpenID4VP schemes                          | `AndroidLibraryConventionPlugin.kt` and `EudiWalletConfig.configureOpenId4Vp`                                                             | Schemes and client ID schemes approved for the ecosystem. Keep the manifest, `BuildConfig`, and Wallet Core config aligned.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| OpenID4VP schemes                          | `AndroidLibraryConventionPlugin.kt`, `openId4VpSchemes` and `EudiWalletConfig.configureOpenId4Vp`                                         | Schemes and client ID schemes approved for the ecosystem. Define each presentation scheme in `AndroidLibraryConventionPlugin` (value, `addConfigField`, manifest placeholders), list it in `openId4VpSchemes` (core-logic, `config` package) and give it a manifest intent filter. Keep `eu-eaap`.                                                                                                                                                                                                                                   |
 | Reader/verifier trust anchors              | `configureReaderAuthentication { ... }` and `readerAuthenticationEnforcement` in `WalletCoreConfigImpl.kt`                                | Use the central ETSI trust source or supply approved reader trust anchors. With `ENFORCE_IF_PRESENT`, the app requires trust for the whole mdoc request when reader authentication is present. Requests without reader authentication can reach consent with a warning. `ALWAYS_REQUIRE` also blocks those requests. Verify missing, partial and untrusted reader authentication. See [GO_LIVE.md](GO_LIVE.md#etsi-trusted-lists-lote). |
 | ETSI trusted lists (LoTE)                  | `configureEtsiTrust { ... }` in `WalletCoreConfigImpl.kt`                                                                                 | Use production LoTE URLs, including the registration-certificate list (`wrprcProviders`). Remove `relaxCertificateProfiles()` and `pkixRevocationPolicy(PkixRevocationPolicy.Disabled)`; select an explicit production revocation policy, for example `PkixRevocationPolicy.CRLPriority` (CRL first, OCSP as fallback), so that a library default does not change it, and do not use `SoftFail`, which accepts a chain whose CRL cannot be fetched. Provide HTTPS revocation endpoints: every certificate below its list entry must give its CRL distribution points and OCSP address as `https://` URLs, since the wallet refuses cleartext and a certificate that gives only `http://` addresses always fails. Review credential classifications, issuer and status-list trust policies (the reference flavors use `INFORM` for status lists; use `ENFORCE` in production), the list signer (`loteSignerTrustAnchors`: your scheme operator's list-signing certificate, or a CA that issues only list-signing certificates) and cache settings. See [GO_LIVE.md](GO_LIVE.md#etsi-trusted-lists-lote). |
 | Registration-certificate checking          | The *Check Registration Certificates* setting, feeding `configureIssuerRegistrationPolicy(...)` and `configureWrpRegistrationPolicy(...)` | **Ships off; turn it on for production.** One setting drives both policies. On, a verified in-scope registration certificate becomes a precondition for storing any document, and verifiers' registrations are shown and warned about — so confirm every production issuer and verifier is on the `wrprcProviders` list before release. Decide too whether the switch should remain user-visible in a production build.                                                                                                              |
@@ -580,6 +580,9 @@ val openid4VpHost = "*"
 val haipOpenId4VpScheme = "haip-vp"
 val haipOpenid4VpHost = "*"
 
+val euEaapOpenId4VpScheme = "eu-eaap"
+val euEaapOpenid4VpHost = "*"
+
 val credentialOfferScheme = "openid-credential-offer"
 val credentialOfferHost = "*"
 
@@ -596,6 +599,9 @@ val rqesPath = "/callback"
 val rqesDocRetrievalScheme = "eudi-rqes"
 val rqesDocRetrievalHost = "*"
 ```
+
+Clause 6.4.1 of ETSI TS 119 472-2 V1.2.1 requires an EUDI Wallet to support the custom scheme
+`eu-eaap` for its OpenID4VP authorization endpoint, so keep it when you change the others.
 
 The reference configuration uses broad wildcard hosts for several custom-scheme links. For
 production, restrict hosts and paths where the protocol allows it, register redirect URIs with the
@@ -625,6 +631,9 @@ val openid4VpHost = "*"
 
 val haipOpenId4VpScheme = "haip-vp"
 val haipOpenid4VpHost = "*"
+
+val euEaapOpenId4VpScheme = "eu-eaap"
+val euEaapOpenid4VpHost = "*"
 
 val credentialOfferScheme = "custom-my-offer"
 val credentialOfferHost = "*"
@@ -713,14 +722,7 @@ enum class DeepLinkType(
     val path: String? = null
 ) {
 
-    OPENID4VP(
-        schemas = listOf(
-            BuildConfig.OPENID4VP_SCHEME,
-            BuildConfig.EUDI_OPENID4VP_SCHEME,
-            BuildConfig.MDOC_OPENID4VP_SCHEME,
-            BuildConfig.HAIP_OPENID4VP_SCHEME
-        )
-    ),
+    OPENID4VP(schemas = openId4VpSchemes),
     CREDENTIAL_OFFER(
         schemas = listOf(
             BuildConfig.CREDENTIAL_OFFER_SCHEME,
@@ -748,20 +750,24 @@ enum class DeepLinkType(
 }
 ```
 
-In the case of an additive change regarding OpenID4VP, you also need to update the *EudiWalletConfig* for each flavor inside the core-logic module.
+For an additional OpenID4VP scheme, define its value and host in *AndroidLibraryConventionPlugin*,
+export the scheme with `addConfigField` (for example `YOUR_OWN_OPENID4VP_SCHEME`), add its manifest
+placeholders under `// Manifest placeholders used for OpenId4VP` and give it an intent filter in the
+manifest, as shown above for a credential offer scheme. Then add it to `openId4VpSchemes` in the
+core-logic module's `config` package, not to `DeepLinkType`. `DeepLinkType.OPENID4VP` and
+`configureOpenId4Vp` in each flavor's `WalletCoreConfigImpl` read this list, and Wallet Core
+rejects a link whose scheme is missing from it. Add the scheme to the expected schemes in
+`TestWalletCoreConfig` too.
 
 ```kotlin
-configureOpenId4Vp {
-   withSchemes(
-      listOf(
-         BuildConfig.OPENID4VP_SCHEME,
-         BuildConfig.EUDI_OPENID4VP_SCHEME,
-         BuildConfig.MDOC_OPENID4VP_SCHEME, 
-         BuildConfig.HAIP_OPENID4VP_SCHEME,
-         BuildConfig.YOUR_OWN_OPENID4VP_SCHEME
-      )
-   )
-}
+val openId4VpSchemes: List<String> = listOf(
+    BuildConfig.OPENID4VP_SCHEME,
+    BuildConfig.EUDI_OPENID4VP_SCHEME,
+    BuildConfig.MDOC_OPENID4VP_SCHEME,
+    BuildConfig.HAIP_OPENID4VP_SCHEME,
+    BuildConfig.EU_EAAP_OPENID4VP_SCHEME,
+    BuildConfig.YOUR_OWN_OPENID4VP_SCHEME
+)
 ```
 
 ## Scoped Issuance Document Configuration
