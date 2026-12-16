@@ -28,18 +28,14 @@ import eu.europa.ec.corelogic.controller.DeleteAllDocumentsPartialState
 import eu.europa.ec.corelogic.controller.DeleteDocumentPartialState
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
-import eu.europa.ec.corelogic.model.ClaimDomain
-import eu.europa.ec.corelogic.model.ClaimPathDomain
-import eu.europa.ec.corelogic.model.ClaimType
-import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
-import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
-import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsDomain
 import eu.europa.ec.dashboardfeature.ui.documents.model.DocumentCredentialsInfoUi
-import eu.europa.ec.dashboardfeature.util.mockedBasicMdlDomain
-import eu.europa.ec.dashboardfeature.util.mockedBasicPidDomain
+import eu.europa.ec.dashboardfeature.util.createMdocClaimListItem
+import eu.europa.ec.dashboardfeature.util.mockedBasicMdlUi
+import eu.europa.ec.dashboardfeature.util.mockedBasicPidUi
 import eu.europa.ec.dashboardfeature.util.mockedBookmarkId
+import eu.europa.ec.dashboardfeature.util.mockedFullPidUi
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocData
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
@@ -64,14 +60,16 @@ import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
 import eu.europa.ec.testfeature.util.mockedMdlId
 import eu.europa.ec.testfeature.util.mockedMdocPidNameSpace
 import eu.europa.ec.testfeature.util.mockedNotifyOnAuthenticationFailure
-import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedPlainFailureMessage
+import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
 import eu.europa.ec.testlogic.extension.runFlowTest
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.extension.toFlow
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import eu.europa.ec.uilogic.component.IssuerDetailsCardDataUi
+import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
+import eu.europa.ec.uilogic.config.ConfigUILogic
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -108,6 +106,9 @@ class TestDocumentDetailsInteractor {
     private lateinit var configLogic: ConfigLogic
 
     @Mock
+    private lateinit var configUILogic: ConfigUILogic
+
+    @Mock
     private lateinit var prefKeys: PrefKeys
 
     @Mock
@@ -136,6 +137,7 @@ class TestDocumentDetailsInteractor {
             deviceAuthenticationInteractor = deviceAuthenticationInteractor,
             resourceProvider = resourceProvider,
             configLogic = configLogic,
+            configUILogic = configUILogic,
             prefKeys = prefKeys,
             sessionController = sessionController,
         )
@@ -143,6 +145,7 @@ class TestDocumentDetailsInteractor {
         whenever(resourceProvider.genericErrorMessage()).thenReturn(mockedGenericErrorMessage)
         whenever(resourceProvider.getLocale()).thenReturn(mockedDefaultLocale)
         whenever(configLogic.forcePidActivation).thenReturn(true)
+        whenever(configUILogic.userImageClaimKeys).thenReturn(mockedUserImageClaimKeys)
         runBlocking {
             mockIsDocumentRevoked(isRevoked = false)
             mockGetIssuerTrustVerdictCall(response = IssuerTrustVerdictDomain.NOT_TRUSTED)
@@ -193,15 +196,12 @@ class TestDocumentDetailsInteractor {
             mockIsDocumentRevoked(isRevoked = false)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 assertEquals(
                     DocumentDetailsInteractorPartialState.Success(
                         issuerDetails = issuerDetails,
-                        documentDetailsDomain = mockedBasicPidDomain,
+                        documentDetailsUi = mockedBasicPidUi,
                         documentIsBookmarked = false,
                         documentCredentialsInfoUi = documentCredentialsInfoUi,
                     ),
@@ -228,10 +228,7 @@ class TestDocumentDetailsInteractor {
             mockHasStatusRefreshFailed(hasFailed = true)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 val success = awaitItem() as DocumentDetailsInteractorPartialState.Success
 
@@ -265,10 +262,7 @@ class TestDocumentDetailsInteractor {
             mockHasReIssuanceFailed(hasFailed = true)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = false,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 val success = awaitItem() as DocumentDetailsInteractorPartialState.Success
 
@@ -285,7 +279,7 @@ class TestDocumentDetailsInteractor {
     }
 
     @Test
-    fun `Given a collapsed card and a failed status refresh, When getDocumentDetails is called again, Then the card opens`() {
+    fun `Given both issuer warnings, When getDocumentDetails is called, Then the card opens with both warnings`() {
         coroutineRule.runTest {
             // Given
             mockShowBatchIssuanceCounterPreference(response = true)
@@ -299,16 +293,16 @@ class TestDocumentDetailsInteractor {
             mockRetrieveBookmarkCall(response = false)
             mockIsDocumentRevoked(isRevoked = false)
             mockHasStatusRefreshFailed(hasFailed = true)
+            mockHasReIssuanceFailed(hasFailed = true)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = false,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 val success = awaitItem() as DocumentDetailsInteractorPartialState.Success
 
-                assertEquals(true, success.issuerDetails.isExpanded)
+                assertTrue(success.issuerDetails.isExpanded)
+                assertTrue(success.issuerDetails.hasStatusRefreshFailed)
+                assertTrue(success.issuerDetails.hasReIssuanceFailed)
             }
         }
     }
@@ -330,17 +324,14 @@ class TestDocumentDetailsInteractor {
             mockGetIssuerTrustVerdictCall(response = IssuerTrustVerdictDomain.TRUSTED)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 assertEquals(
                     DocumentDetailsInteractorPartialState.Success(
                         issuerDetails = getMockedIssuerDetailsCardDataUi(
                             issuerTrustVerdict = IssuerTrustVerdictDomain.TRUSTED,
                         ),
-                        documentDetailsDomain = mockedBasicPidDomain,
+                        documentDetailsUi = mockedBasicPidUi,
                         documentIsBookmarked = false,
                         documentCredentialsInfoUi = getMockedDocumentCredentialsInfoUi(
                             resourceProvider = resourceProvider,
@@ -389,15 +380,12 @@ class TestDocumentDetailsInteractor {
             mockIsDocumentRevoked(isRevoked = false)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 assertEquals(
                     DocumentDetailsInteractorPartialState.Success(
                         issuerDetails = issuerDetails,
-                        documentDetailsDomain = mockedBasicPidDomain,
+                        documentDetailsUi = mockedBasicPidUi,
                         documentIsBookmarked = false,
                         documentCredentialsInfoUi = documentCredentialsInfoUi,
                     ),
@@ -444,15 +432,12 @@ class TestDocumentDetailsInteractor {
             mockIsDocumentRevoked(isRevoked = false)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 assertEquals(
                     DocumentDetailsInteractorPartialState.Success(
                         issuerDetails = issuerDetails,
-                        documentDetailsDomain = mockedBasicPidDomain,
+                        documentDetailsUi = mockedBasicPidUi,
                         documentIsBookmarked = true,
                         documentCredentialsInfoUi = documentCredentialsInfoUi,
                     ),
@@ -499,15 +484,12 @@ class TestDocumentDetailsInteractor {
             mockIsDocumentRevoked(isRevoked = false)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedMdlId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedMdlId).runFlowTest {
                 // Then
                 assertEquals(
                     DocumentDetailsInteractorPartialState.Success(
                         issuerDetails = issuerDetails,
-                        documentDetailsDomain = mockedBasicMdlDomain,
+                        documentDetailsUi = mockedBasicMdlUi,
                         documentIsBookmarked = false,
                         documentCredentialsInfoUi = documentCredentialsInfoUi,
                     ),
@@ -532,10 +514,7 @@ class TestDocumentDetailsInteractor {
             mockGetDocumentByIdCall(response = null)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 assertEquals(
                     DocumentDetailsInteractorPartialState.Failure(
@@ -600,34 +579,15 @@ class TestDocumentDetailsInteractor {
             mockIsDocumentRevoked(isRevoked = false)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 assertEquals(
                     DocumentDetailsInteractorPartialState.Success(
                         issuerDetails = issuerDetails,
-                        documentDetailsDomain = DocumentDetailsDomain(
-                            docName = mockedPidDocName,
-                            docId = mockedPidId,
-                            issuerId = "",
-                            documentConfigId = "",
-                            documentIdentifier = DocumentIdentifier.MdocPid,
+                        documentDetailsUi = mockedFullPidUi.copy(
                             documentClaims = listOf(
-                                ClaimDomain.Primitive(
-                                    key = "no_data_item",
-                                    value = "0",
-                                    title = LocalizedLabel("no_data_item"),
-                                    path = ClaimPathDomain.ofPlainKeys(
-                                        names = listOf("no_data_item"),
-                                        type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
-                                    ),
-                                    isRequired = false,
-                                ),
+                                createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "no_data_item", "0"),
                             ),
-                            documentIssuanceDate = mockedFormattedIssuanceDate,
-                            documentExpirationDate = mockedFormattedExpirationDate,
                         ),
                         documentIsBookmarked = false,
                         documentCredentialsInfoUi = documentCredentialsInfoUi,
@@ -654,10 +614,7 @@ class TestDocumentDetailsInteractor {
                 .thenThrow(mockedExceptionWithMessage)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 assertEquals(
                     DocumentDetailsInteractorPartialState.Failure(
@@ -685,10 +642,7 @@ class TestDocumentDetailsInteractor {
                 .thenThrow(mockedExceptionWithNoMessage)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 assertEquals(
                     DocumentDetailsInteractorPartialState.Failure(
@@ -702,31 +656,29 @@ class TestDocumentDetailsInteractor {
 
     /**
      * Case 9:
-     * Same as Case 1 but with wasIssuerDetailsExpanded = true → IssuerDetailsCardDataUi.isExpanded
-     * is true (covers the non-null branch of `wasIssuerDetailsExpanded ?: false`).
-     * prefKeys.getShowBatchIssuanceCounter() returns true.
+     * 1. The stored document is available.
+     * 2. Reading the image claim configuration fails during UI preparation.
+     *
+     * Case 9 Expected Result:
+     * The interactor emits Failure with the exception's message.
      */
     @Test
-    fun `Given Case 9, When getDocumentDetails is called with wasIssuerDetailsExpanded=true, Then issuerDetails#isExpanded is true`() {
+    fun `Given a failure preparing claim rows, When getDocumentDetails is called, Then it emits Failure`() {
         coroutineRule.runTest {
             // Given
-            mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentDetailsStrings(resourceProvider = resourceProvider)
-            val mockedPidWithBasicFields = getMockedPidWithBasicFields()
-            mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
-            mockIsDocumentLowOnCredentialsCall(response = false)
-            mockRetrieveBookmarkCall(response = false)
-            mockIsDocumentRevoked(isRevoked = false)
+            mockGetDocumentByIdCall(response = getMockedPidWithBasicFields())
+            whenever(configUILogic.userImageClaimKeys).thenThrow(mockedExceptionWithMessage)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = true,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
-                val result = awaitItem()
-                kotlin.test.assertTrue(result is DocumentDetailsInteractorPartialState.Success)
-                assertEquals(true, result.issuerDetails.isExpanded)
+                assertEquals(
+                    DocumentDetailsInteractorPartialState.Failure(
+                        error = mockedExceptionWithMessage.localizedMessage!!
+                    ),
+                    awaitItem()
+                )
             }
         }
     }
@@ -749,10 +701,7 @@ class TestDocumentDetailsInteractor {
             mockIsDocumentRevoked(isRevoked = true)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 val result = awaitItem()
                 kotlin.test.assertTrue(result is DocumentDetailsInteractorPartialState.Success)
@@ -783,10 +732,7 @@ class TestDocumentDetailsInteractor {
             mockIsDocumentRevoked(isRevoked = true, isSuspended = true)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 val result = awaitItem()
                 kotlin.test.assertTrue(result is DocumentDetailsInteractorPartialState.Success)
@@ -811,10 +757,7 @@ class TestDocumentDetailsInteractor {
             mockIsDocumentRevoked(isRevoked = false)
 
             // When
-            interactor.getDocumentDetails(
-                documentId = mockedPidId,
-                wasIssuerDetailsExpanded = null,
-            ).runFlowTest {
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
                 // Then
                 val result = awaitItem()
                 assertTrue(result is DocumentDetailsInteractorPartialState.Success)
@@ -844,16 +787,17 @@ class TestDocumentDetailsInteractor {
             mockGetDocumentByIdCall(response = getMockedPidWithLocalizedMetadata())
 
             // When
-            interactor.getDocumentDetails(documentId = mockedPidId, wasIssuerDetailsExpanded = null)
-                .runFlowTest {
-                    // Then
-                    val details = awaitItem() as DocumentDetailsInteractorPartialState.Success
-                    val claims = details.documentDetailsDomain.documentClaims.associateBy { claim -> claim.key }
-                    assertEquals("Ταυτότητα", details.documentDetailsDomain.docName)
-                    assertEquals("Εκδότης", details.issuerDetails.issuerName)
-                    assertEquals("Όνομα", claims.getValue("given_name").title.resolve(locale))
-                    assertEquals("Family name", claims.getValue("family_name").title.resolve(locale))
+            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
+                // Then
+                val details = awaitItem() as DocumentDetailsInteractorPartialState.Success
+                val claims = details.documentDetailsUi.documentClaims.associate { claim ->
+                    claim.header.overlineText to claim.header.mainContentData
                 }
+                assertEquals("Ταυτότητα", details.documentDetailsUi.documentName)
+                assertEquals("Εκδότης", details.issuerDetails.issuerName)
+                assertEquals(ListItemMainContentDataUi.Text("JAN"), claims.getValue("Όνομα"))
+                assertEquals(ListItemMainContentDataUi.Text("ANDERSSON"), claims.getValue("Family name"))
+            }
         }
     }
 

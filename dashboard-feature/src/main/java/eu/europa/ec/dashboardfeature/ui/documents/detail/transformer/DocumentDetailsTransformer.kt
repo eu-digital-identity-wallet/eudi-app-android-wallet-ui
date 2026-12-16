@@ -31,8 +31,6 @@ import eu.europa.ec.dashboardfeature.ui.documents.model.DocumentCredentialsInfoU
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
-import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
-import eu.europa.ec.uilogic.extension.withExpansionStateFrom
 import java.util.Locale
 
 object DocumentDetailsTransformer {
@@ -70,7 +68,6 @@ object DocumentDetailsTransformer {
     fun DocumentDetailsDomain.transformToDocumentDetailsUi(
         userImageClaimKeys: Set<String>,
         locale: Locale,
-        currentClaims: List<ExpandableListItemUi>,
     ): DocumentDetailsUi = DocumentDetailsUi(
         documentId = docId,
         documentName = docName,
@@ -84,7 +81,7 @@ object DocumentDetailsTransformer {
                 userImageClaimKeys = userImageClaimKeys,
                 locale = locale,
             )
-        }.withExpansionStateFrom(currentItems = currentClaims),
+        }
     )
 
     suspend fun createDocumentCredentialsInfoUi(

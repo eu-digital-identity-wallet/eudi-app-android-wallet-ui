@@ -67,6 +67,7 @@ import eu.europa.ec.dashboardfeature.ui.transactions.history.TransactionHistoryV
 import eu.europa.ec.dashboardfeature.ui.transactions.list.TransactionsViewModel
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
+import eu.europa.ec.uilogic.config.ConfigUILogic
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -87,7 +88,7 @@ val featureDashboardModule = module {
     viewModelOf(::DashboardViewModel)
     viewModelOf(::DocumentSignViewModel)
     viewModel { (documentId: DocumentId) ->
-        DocumentDetailsViewModel(get(), get(), get(), get(), documentId)
+        DocumentDetailsViewModel(get(), get(), get(), documentId)
     }
     viewModelOf(::DocumentsViewModel)
     viewModelOf(::HomeViewModel)
@@ -194,6 +195,7 @@ fun provideDocumentDetailsInteractor(
     deviceAuthenticationInteractor: DeviceAuthenticationInteractor,
     resourceProvider: ResourceProvider,
     configLogic: ConfigLogic,
+    configUILogic: ConfigUILogic,
     prefKeys: PrefKeys,
     sessionController: SessionController,
 ): DocumentDetailsInteractor =
@@ -202,6 +204,7 @@ fun provideDocumentDetailsInteractor(
         deviceAuthenticationInteractor,
         resourceProvider,
         configLogic,
+        configUILogic,
         prefKeys,
         sessionController,
     )

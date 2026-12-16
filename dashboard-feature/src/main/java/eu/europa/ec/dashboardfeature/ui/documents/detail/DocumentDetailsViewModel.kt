@@ -29,7 +29,6 @@ import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractorIssuanc
 import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractorPartialState
 import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractorStoreBookmarkPartialState
 import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsUi
-import eu.europa.ec.dashboardfeature.ui.documents.detail.transformer.DocumentDetailsTransformer.transformToDocumentDetailsUi
 import eu.europa.ec.dashboardfeature.ui.documents.model.DocumentCredentialsInfoUi
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.resourceslogic.R
@@ -37,8 +36,8 @@ import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.IssuerDetailsCardDataUi
 import eu.europa.ec.uilogic.component.content.ContentErrorConfig
 import eu.europa.ec.uilogic.component.wrap.BottomSheetTextDataUi
-import eu.europa.ec.uilogic.config.ConfigUILogic
 import eu.europa.ec.uilogic.extension.toggleExpansionState
+import eu.europa.ec.uilogic.extension.withExpansionStateFrom
 import eu.europa.ec.uilogic.mvi.MviViewModel
 import eu.europa.ec.uilogic.mvi.ViewEvent
 import eu.europa.ec.uilogic.mvi.ViewSideEffect
@@ -158,7 +157,6 @@ class DocumentDetailsViewModel(
     private val documentDetailsInteractor: DocumentDetailsInteractor,
     private val uiSerializer: UiSerializer,
     private val resourceProvider: ResourceProvider,
-    private val configUILogic: ConfigUILogic,
     private val documentId: DocumentId,
 ) : MviViewModel<Event, State, Effect>() {
     private var detailsLocale: Locale? = null
@@ -319,57 +317,71 @@ class DocumentDetailsViewModel(
 
     private fun getDocumentDetails(event: Event) {
         loadDetailsJob?.cancel()
-        val locale = resourceProvider.getLocale()
-        detailsLocale = locale
-        setState {
-            copy(
-                isLoading = documentDetailsUi == null,
-                error = null
-            )
+        detailsLocale = resourceProvider.getLocale()
+        val isInitialLoad = viewState.value.documentDetailsUi == null
+        if (isInitialLoad) {
+            setState {
+                copy(
+                    isLoading = true,
+                    error = null
+                )
+            }
         }
 
         loadDetailsJob = viewModelScope.launch {
-            documentDetailsInteractor.getDocumentDetails(
-                documentId = documentId,
-                wasIssuerDetailsExpanded = viewState.value.issuerDetails?.isExpanded
-            ).collect { response ->
-                when (response) {
-                    is DocumentDetailsInteractorPartialState.Success -> {
-                        val documentDetailsUi = response.documentDetailsDomain
-                            .transformToDocumentDetailsUi(
-                                userImageClaimKeys = configUILogic.userImageClaimKeys,
-                                locale = locale,
-                                currentClaims = viewState.value.documentDetailsUi?.documentClaims.orEmpty(),
-                            )
-
-                        setState {
-                            copy(
-                                isLoading = false,
-                                error = null,
-                                documentDetailsUi = documentDetailsUi,
-                                documentCredentialsInfoUi = response.documentCredentialsInfoUi,
-                                title = documentDetailsUi.documentName,
-                                isDocumentBookmarked = response.documentIsBookmarked,
-                                issuerDetails = response.issuerDetails,
-                            )
-                        }
-                    }
-
-                    is DocumentDetailsInteractorPartialState.Failure -> {
-                        detailsLocale = null
-                        setState {
-                            copy(
-                                isLoading = false,
-                                error = ContentErrorConfig(
-                                    onRetry = { setEvent(event) },
-                                    errorSubTitle = response.error,
-                                    onCancel = { setEvent(Event.Pop) }
+            documentDetailsInteractor.getDocumentDetails(documentId = documentId)
+                .collect { response ->
+                    when (response) {
+                        is DocumentDetailsInteractorPartialState.Success -> {
+                            val details = response.documentDetailsUi
+                            setState {
+                                val claims = details.documentClaims.withExpansionStateFrom(
+                                    currentItems = documentDetailsUi?.documentClaims.orEmpty(),
                                 )
-                            )
+                                copy(
+                                    isLoading = if (isInitialLoad) false else isLoading,
+                                    documentDetailsUi = details.copy(documentClaims = claims),
+                                    documentCredentialsInfoUi = response.documentCredentialsInfoUi,
+                                    title = details.documentName,
+                                    isDocumentBookmarked = if (isInitialLoad) {
+                                        response.documentIsBookmarked
+                                    } else {
+                                        isDocumentBookmarked
+                                    },
+                                    issuerDetails = response.issuerDetails.withExpansionStateFrom(
+                                        issuerDetails
+                                    ),
+                                )
+                            }
+                        }
+
+                        is DocumentDetailsInteractorPartialState.Failure -> {
+                            detailsLocale = null
+                            // Keep the loading indicator or error from a concurrent deletion or re-issuance.
+                            val state = viewState.value
+                            if (
+                                !isInitialLoad &&
+                                (state.isLoading || state.error != null)
+                            ) {
+                                return@collect
+                            }
+
+                            setState {
+                                copy(
+                                    isLoading = false,
+                                    error = ContentErrorConfig(
+                                        onRetry = {
+                                            setEvent(Event.DismissError)
+                                            setEvent(event)
+                                        },
+                                        errorSubTitle = response.error,
+                                        onCancel = { setEvent(Event.Pop) }
+                                    )
+                                )
+                            }
                         }
                     }
                 }
-            }
         }
     }
 
@@ -601,6 +613,17 @@ class DocumentDetailsViewModel(
                 }
             }
         }
+    }
+
+    private fun IssuerDetailsCardDataUi.withExpansionStateFrom(
+        current: IssuerDetailsCardDataUi?,
+    ): IssuerDetailsCardDataUi {
+        if (current == null) return this
+
+        // The user may have collapsed the card after seeing an earlier warning.
+        val hasNewFailure = (hasStatusRefreshFailed && !current.hasStatusRefreshFailed)
+                || (hasReIssuanceFailed && !current.hasReIssuanceFailed)
+        return copy(isExpanded = current.isExpanded || hasNewFailure)
     }
 
     private fun toggleIssuerDetailsCardExpansionState() {

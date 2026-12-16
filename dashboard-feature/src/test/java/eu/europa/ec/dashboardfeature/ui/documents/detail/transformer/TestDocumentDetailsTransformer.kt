@@ -33,6 +33,7 @@ import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import eu.europa.ec.uilogic.extension.toggleExpansionState
+import eu.europa.ec.uilogic.extension.withExpansionStateFrom
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,7 +82,7 @@ class TestDocumentDetailsTransformer {
         coroutineRule.runTest {
             // Given
             val mdl = mockedMdlWithFamilyNameAndDrivingPrivileges()
-            val english = transformClaims(mdl, mockedDefaultLocale, emptyList())
+            val english = transformClaims(mdl, mockedDefaultLocale)
             val groups = english.filterIsInstance<ExpandableListItemUi.NestedListItem>()
             val privileges = groups.last()
             val firstEntry = privileges.nestedItems.first() as ExpandableListItemUi.NestedListItem
@@ -91,7 +92,8 @@ class TestDocumentDetailsTransformer {
                 .toggleExpansionState(codes.last().header.itemId)
 
             // When
-            val greek = transformClaims(mdl, Locale.forLanguageTag("el-GR"), expanded)
+            val greek = transformClaims(mdl, Locale.forLanguageTag("el-GR"))
+                .withExpansionStateFrom(currentItems = expanded)
 
             // Then
             val translated = greek.filterIsInstance<ExpandableListItemUi.NestedListItem>()
@@ -153,14 +155,12 @@ class TestDocumentDetailsTransformer {
     private suspend fun transformClaims(
         document: IssuedDocument,
         locale: Locale,
-        currentClaims: List<ExpandableListItemUi>,
     ): List<ExpandableListItemUi> {
         whenever(resourceProvider.getLocale()).thenReturn(locale)
         return transformToDocumentDetailsDomain(document, resourceProvider).getOrThrow()
             .transformToDocumentDetailsUi(
                 userImageClaimKeys = mockedUserImageClaimKeys,
                 locale = locale,
-                currentClaims = currentClaims,
             ).documentClaims
     }
 
