@@ -340,7 +340,7 @@ private fun DashboardSheetContent(
     onEventSent: (event: Event) -> Unit,
 ) {
     when (state.sheetContent) {
-        DashboardBottomSheetContent.DocumentRevocation -> {
+        is DashboardBottomSheetContent.DocumentRevocation -> {
             val languageTags = LocalConfiguration.current.locales.toLanguageTags()
             LaunchedEffect(languageTags) {
                 onEventSent(Event.BottomSheet.DocumentRevocation.LanguageTagsChanged(languageTags))

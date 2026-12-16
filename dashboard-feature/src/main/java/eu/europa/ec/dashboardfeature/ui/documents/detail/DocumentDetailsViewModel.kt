@@ -52,7 +52,6 @@ import eu.europa.ec.uilogic.navigation.helper.hasDeepLink
 import eu.europa.ec.uilogic.serializer.UiSerializer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 data class State(
     val isLoading: Boolean = true,
@@ -159,7 +158,7 @@ class DocumentDetailsViewModel(
     private val resourceProvider: ResourceProvider,
     private val documentId: DocumentId,
 ) : MviViewModel<Event, State, Effect>() {
-    private var detailsLocale: Locale? = null
+    private var detailsLanguageTag: String? = null
     private var loadDetailsJob: Job? = null
 
     override fun setInitialState(): State = State()
@@ -171,7 +170,7 @@ class DocumentDetailsViewModel(
                 if (hasDetails) {
                     handleDeepLink(event.deepLink)
                 }
-                if (!hasDetails || detailsLocale != resourceProvider.getLocale()) {
+                if (!hasDetails || detailsLanguageTag != resourceProvider.getLocale().toLanguageTag()) {
                     getDocumentDetails(event)
                 }
             }
@@ -317,7 +316,7 @@ class DocumentDetailsViewModel(
 
     private fun getDocumentDetails(event: Event) {
         loadDetailsJob?.cancel()
-        detailsLocale = resourceProvider.getLocale()
+        detailsLanguageTag = resourceProvider.getLocale().toLanguageTag()
         val isInitialLoad = viewState.value.documentDetailsUi == null
         if (isInitialLoad) {
             setState {
@@ -356,7 +355,7 @@ class DocumentDetailsViewModel(
                         }
 
                         is DocumentDetailsInteractorPartialState.Failure -> {
-                            detailsLocale = null
+                            detailsLanguageTag = null
                             // Keep the loading indicator or error from a concurrent deletion or re-issuance.
                             val state = viewState.value
                             if (

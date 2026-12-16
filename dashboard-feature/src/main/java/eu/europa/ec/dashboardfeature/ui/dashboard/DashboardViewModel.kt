@@ -255,7 +255,7 @@ class DashboardViewModel(
         val options = state.revokedDocumentOptions
         viewModelScope.launch {
             val names = dashboardInteractor.getLocalizedRevokedDocumentNames(
-                documentIds = options.map { it.event.documentId },
+                documentIds = options.map { option -> option.event.documentId },
                 languageTag = tag,
             )
             val current = viewState.value
@@ -278,12 +278,12 @@ class DashboardViewModel(
     private fun getDocumentRevocationBottomSheetOptions(
         revokedDocumentData: List<RevokedDocumentDataDomain>,
     ): List<ModalOptionUi<Event.BottomSheet.DocumentRevocation.OptionListItemForRevokedDocumentSelected>> {
-        return revokedDocumentData.map {
+        return revokedDocumentData.map { document ->
             ModalOptionUi(
-                title = it.name,
+                title = document.name,
                 trailingIcon = AppIcons.KeyboardArrowRight,
                 event = Event.BottomSheet.DocumentRevocation.OptionListItemForRevokedDocumentSelected(
-                    documentId = it.id
+                    documentId = document.id
                 )
             )
         }
