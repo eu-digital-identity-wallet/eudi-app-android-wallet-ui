@@ -39,7 +39,6 @@ import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Locale
 
 fun extractValueFromDocumentOrEmpty(
     document: IssuedDocument,
@@ -92,14 +91,6 @@ private fun getGenderValue(value: String, resourceProvider: ResourceProvider): S
             value
         }
     }
-
-fun getReadableNameFromIdentifier(
-    claimMetaData: IssuerMetadata.Claim?,
-    userLocale: Locale,
-    fallback: String,
-): String = claimMetaData
-    .localizedLabel(fallback = fallback)
-    .resolve(userLocale)
 
 private fun IssuerMetadata.Claim?.localizedLabel(
     fallback: String,

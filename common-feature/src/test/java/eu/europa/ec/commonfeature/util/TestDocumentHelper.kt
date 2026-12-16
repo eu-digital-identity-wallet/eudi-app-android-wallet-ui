@@ -156,100 +156,6 @@ class TestDocumentHelper {
 
     //endregion
 
-    //region getReadableNameFromIdentifier
-
-    // Case 1:
-    // 1. claimMetaData is null.
-    //
-    // Case 1 Expected Result:
-    // The fallback string.
-    @Test
-    fun `Given Case 1, When getReadableNameFromIdentifier is called, Then Case 1 Expected Result is returned`() {
-        // When
-        val result = getReadableNameFromIdentifier(
-            claimMetaData = null,
-            userLocale = mockedDefaultLocale,
-            fallback = "family_name",
-        )
-
-        // Then
-        assertEquals("family_name", result)
-    }
-
-    // Case 2:
-    // 1. claimMetaData carries a display whose locale language matches the user's.
-    //
-    // Case 2 Expected Result:
-    // That display's name.
-    @Test
-    fun `Given Case 2, When getReadableNameFromIdentifier is called, Then Case 2 Expected Result is returned`() {
-        // Given
-        val claimMetaData = mockedClaimMetaData(
-            mockedClaimDisplay(name = "Family name", locale = Locale.ENGLISH),
-        )
-
-        // When
-        val result = getReadableNameFromIdentifier(
-            claimMetaData = claimMetaData,
-            userLocale = mockedDefaultLocale,
-            fallback = "family_name",
-        )
-
-        // Then
-        assertEquals("Family name", result)
-    }
-
-    // Case 3:
-    // 1. claimMetaData carries only a display whose locale language does NOT match the user's.
-    //
-    // Case 3 Expected Result:
-    // The FIRST display's name, not the fallback string.
-    @Test
-    fun `Given Case 3, When getReadableNameFromIdentifier is called, Then Case 3 Expected Result is returned`() {
-        // Given
-        val claimMetaData = mockedClaimMetaData(
-            mockedClaimDisplay(name = "Επώνυμο", locale = Locale.forLanguageTag("el")),
-        )
-
-        // When
-        val result = getReadableNameFromIdentifier(
-            claimMetaData = claimMetaData,
-            userLocale = mockedDefaultLocale,
-            fallback = "family_name",
-        )
-
-        // Then
-        assertEquals("Επώνυμο", result)
-    }
-
-    // Case 4:
-    // 1. claimMetaData carries displays for SEVERAL locales including the user's, with the
-    //    user's-language entry deliberately listed last.
-    //
-    // Case 4 Expected Result:
-    // The user's-locale name — resolution picks by language, not by list position.
-    @Test
-    fun `Given Case 4, When getReadableNameFromIdentifier is called, Then Case 4 Expected Result is returned`() {
-        // Given
-        val claimMetaData = mockedTranslatedClaimMetaData(
-            englishName = "Family name",
-            "el" to "Επώνυμο",
-            "sv" to "Efternamn",
-        )
-
-        // When
-        val result = getReadableNameFromIdentifier(
-            claimMetaData = claimMetaData,
-            userLocale = mockedDefaultLocale,
-            fallback = "family_name",
-        )
-
-        // Then
-        assertEquals("Family name", result)
-    }
-
-    //endregion
-
     //region createKeyValue
 
     // Case 1:
@@ -1641,6 +1547,45 @@ class TestDocumentHelper {
             ),
             fieldsByPath,
         )
+    }
+
+    /**
+     * Case 12:
+     * 1. The issuer lists Greek before English for the family name.
+     * 2. The given name has only an English translation and the birth place has no metadata.
+     *
+     * Case 12 Expected Result:
+     * Each title resolves to the matching translation, the first published name or the claim key.
+     */
+    @Test
+    fun `Given claims with different translations, When resolving their titles, Then each uses its own fallback`() {
+        // Given
+        val claims = listOf(
+            mockedMdocClaim(
+                dataElementName = "family_name",
+                value = "ANDERSSON",
+                issuerMetadata = mockedTranslatedClaimMetaData("Family name", "el" to "Επώνυμο"),
+            ),
+            mockedMdocClaim(
+                dataElementName = "given_name",
+                value = "JAN",
+                issuerMetadata = mockedTranslatedClaimMetaData(englishName = "Given name"),
+            ),
+            mockedMdocClaim(dataElementName = "birth_place", value = "Stockholm"),
+        )
+
+        // When
+        val titles = transformPathsToDomainClaims(
+            paths = claims.map { claim -> mdocPath(claim.dataElementName) },
+            claims = claims,
+            resourceProvider = resourceProvider,
+        ).associate { claim -> claim.key to claim.title }
+
+        // Then
+        assertEquals("Family name", titles.getValue("family_name").resolve(mockedDefaultLocale))
+        assertEquals("Επώνυμο", titles.getValue("family_name").resolve(Locale.FRENCH))
+        assertEquals("Given name", titles.getValue("given_name").resolve(mockedDefaultLocale))
+        assertEquals("birth_place", titles.getValue("birth_place").resolve(mockedDefaultLocale))
     }
 
     //endregion

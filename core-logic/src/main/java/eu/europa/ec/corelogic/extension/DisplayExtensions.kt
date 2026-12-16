@@ -22,32 +22,6 @@ import eu.europa.ec.eudi.openid4vci.CredentialMetadata
 import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import java.util.Locale
 
-/**
- * Retrieves the localized claim name from a list of claim displays.
- *
- * This function searches through a list of [IssuerMetadata.Claim.Display] objects
- * to find the name that best matches the user's locale. If an exact
- * match is not found, it falls back to the provided [fallback] string.
- *
- * @param userLocale The user's locale to match against.
- * @param fallback The fallback string to use if no match is found.
- * @return The localized claim name as a string, or the [fallback] string if no
- * matching locale is found.
- *
- * @see getLocalizedString
- */
-fun List<IssuerMetadata.Claim.Display>?.getLocalizedClaimName(
-    userLocale: Locale,
-    fallback: String,
-): String {
-    return this.getLocalizedString(
-        userLocale = userLocale,
-        localeExtractor = { it.locale },
-        stringExtractor = { it.name },
-        fallback = fallback,
-    )
-}
-
 /** Keeps the issuer's display names in the order used for language fallback. */
 internal fun CredentialMetadata?.toLocalizedLabel(fallback: String): LocalizedLabel =
     LocalizedLabel(
@@ -60,7 +34,8 @@ internal fun CredentialMetadata?.toLocalizedLabel(fallback: String): LocalizedLa
         }
     )
 
-internal fun IssuerMetadata.toLocalizedLabel(fallback: String): LocalizedLabel =
+/** Keeps the document names in issuer order, with [fallback] as the stored name. */
+fun IssuerMetadata.toLocalizedLabel(fallback: String): LocalizedLabel =
     LocalizedLabel(
         fallback = fallback,
         translations = display.map { entry ->

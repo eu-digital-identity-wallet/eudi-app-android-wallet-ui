@@ -27,6 +27,7 @@ import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
 import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
 import eu.europa.ec.corelogic.extension.toClaimPaths
+import eu.europa.ec.corelogic.extension.toLocalizedLabel
 import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimItemId
 import eu.europa.ec.corelogic.model.ClaimPathDomain
@@ -155,15 +156,9 @@ object RequestTransformer {
         if (domainClaims.isEmpty()) return null
 
         return DocumentPayloadDomain(
-            docName = LocalizedLabel(
-                fallback = storageDocument.name,
-                translations = storageDocument.issuerMetadata?.display.orEmpty().map { display ->
-                    LocalizedLabel.Translation(
-                        locale = display.locale,
-                        text = display.name
-                    )
-                }
-            ),
+            docName = storageDocument.issuerMetadata
+                ?.toLocalizedLabel(fallback = storageDocument.name)
+                ?: LocalizedLabel(storageDocument.name),
             docId = storageDocument.id,
             docFormatDomain = DocumentFormatDomain.getFormat(format = storageDocument.format),
             docClaimsDomain = domainClaims,
