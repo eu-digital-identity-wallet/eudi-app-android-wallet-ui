@@ -16,6 +16,7 @@
 
 package eu.europa.ec.commonfeature.config
 
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.uilogic.config.ConfigNavigation
 import eu.europa.ec.uilogic.serializer.UiSerializable
@@ -23,16 +24,14 @@ import eu.europa.ec.uilogic.serializer.UiSerializableParser
 import kotlinx.serialization.Serializable
 
 /**
- * The issuance success screen: the documents in [documentIds] were issued, and those named in
- * [notIssuedDocuments] were requested but not added. That covers the documents the issuer did not
- * issue and those refused because their issuer could not be trusted, which is why it is not named
- * after Wallet Core's `nonIssuedDocuments`, which holds only the first kind.
+ * [documentIds] identifies the issued documents. [notIssuedDocuments] retains the names of
+ * failed and trust-blocked documents so the warning can follow language changes.
  */
 @Serializable
 data class IssuanceSuccessUiConfig(
     val documentIds: List<DocumentId>,
     val onSuccessNavigation: ConfigNavigation,
-    val notIssuedDocuments: List<String> = emptyList(),
+    val notIssuedDocuments: List<LocalizedLabel> = emptyList(),
 ) : UiSerializable {
 
     companion object Parser : UiSerializableParser {

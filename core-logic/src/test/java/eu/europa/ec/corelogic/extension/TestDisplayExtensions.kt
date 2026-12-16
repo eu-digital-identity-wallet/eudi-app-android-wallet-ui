@@ -18,8 +18,11 @@ package eu.europa.ec.corelogic.extension
 
 import eu.europa.ec.eudi.openid4vci.CredentialMetadata
 import eu.europa.ec.eudi.openid4vci.Display
+import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
 import java.util.Locale
 
 class TestDisplayExtensions {
@@ -69,6 +72,30 @@ class TestDisplayExtensions {
 
         // Then
         assertEquals("mdl", label.resolve(Locale.ENGLISH))
+    }
+
+    // Case 3:
+    // 1. Metadata from user authentication contains two titles and a different stored name.
+    //
+    // Case 3 Expected Result:
+    // Both translations survive, in issuer order, alongside the original fallback.
+    @Test
+    fun `Given metadata from authentication, When a label is created, Then all document names are retained`() {
+        // Given
+        val metadata = mock<IssuerMetadata> {
+            on { display } doReturn listOf(
+                IssuerMetadata.Display(name = "Card", locale = Locale.ENGLISH),
+                IssuerMetadata.Display(name = "Κάρτα", locale = Locale.forLanguageTag("el")),
+            )
+        }
+
+        // When
+        val label = metadata.toLocalizedLabel(fallback = "stored")
+
+        // Then
+        assertEquals("stored", label.fallback)
+        assertEquals("Κάρτα", label.resolve(Locale.forLanguageTag("el-GR")))
+        assertEquals("Card", label.resolve(Locale.FRENCH))
     }
 
     //endregion

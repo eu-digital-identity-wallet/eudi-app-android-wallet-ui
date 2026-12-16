@@ -19,6 +19,7 @@ package eu.europa.ec.corelogic.extension
 import eu.europa.ec.businesslogic.extension.getLocalizedString
 import eu.europa.ec.businesslogic.extension.getLocalizedValue
 import eu.europa.ec.corelogic.model.DocumentIdentifier
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.toDocumentIdentifier
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
@@ -67,9 +68,10 @@ fun Offer.OfferedDocument.getName(locale: Locale): String? {
 /**
  * Core reports a failed document's stored name and mdoc type. Several configurations can
  * share that name, especially for SD-JWT where the failure carries no credential type.
+ * Keep translations only when one configuration matches the failure.
  */
-internal fun Offer?.getFailedDocumentName(docType: String, storedName: String, locale: Locale): String {
-    val documents = this?.offeredDocuments ?: return storedName
+internal fun Offer?.getFailedDocumentName(docType: String, storedName: String): LocalizedLabel {
+    val documents = this?.offeredDocuments ?: return LocalizedLabel(storedName)
     val hasMatchingMdoc = documents.any { offered ->
         (offered.documentFormat as? MsoMdocFormat)?.docType == docType
     }
@@ -83,5 +85,5 @@ internal fun Offer?.getFailedDocumentName(docType: String, storedName: String, l
         val firstName = offered.configuration.credentialMetadata?.display?.firstOrNull()?.name
         (firstName ?: formatName) == storedName
     }
-    return offeredDocument?.getName(locale) ?: storedName
+    return offeredDocument?.configuration?.credentialMetadata.toLocalizedLabel(fallback = storedName)
 }

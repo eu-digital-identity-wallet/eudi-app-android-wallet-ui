@@ -22,6 +22,7 @@ import eu.europa.ec.authenticationlogic.secure.SecurePin
 import eu.europa.ec.businesslogic.extension.ifEmptyOrNull
 import eu.europa.ec.commonfeature.config.IssuanceSuccessUiConfig
 import eu.europa.ec.commonfeature.config.OfferCodeUiConfig
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.issuancefeature.di.getOrCreateCredentialOfferScope
 import eu.europa.ec.issuancefeature.interactor.DocumentOfferInteractor
@@ -86,7 +87,7 @@ sealed class DocumentOfferCodeBottomSheetContent {
 
     data class PartialSuccessWithUntrustedIssuer(
         val issuedDocumentIds: List<DocumentId>,
-        val notIssuedDocuments: List<String>,
+        val notIssuedDocuments: List<LocalizedLabel>,
     ) : DocumentOfferCodeBottomSheetContent()
 }
 
@@ -305,7 +306,7 @@ class DocumentOfferCodeViewModel(
     private fun goToDocumentIssuanceSuccessScreen(
         documentIds: List<DocumentId>,
         onSuccessNavigation: ConfigNavigation,
-        notIssuedDocuments: List<String> = emptyList(),
+        notIssuedDocuments: List<LocalizedLabel> = emptyList(),
     ) {
         setEffect {
             Effect.Navigation.SwitchScreen(

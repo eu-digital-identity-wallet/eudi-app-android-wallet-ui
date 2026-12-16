@@ -28,6 +28,7 @@ import eu.europa.ec.commonfeature.config.PresentationMode
 import eu.europa.ec.commonfeature.config.RequestUriConfig
 import eu.europa.ec.commonfeature.ui.request.model.RelyingPartyHeaderUi
 import eu.europa.ec.corelogic.model.IssuerRegistrationDomain
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.issuancefeature.di.getOrCreateCredentialOfferScope
 import eu.europa.ec.issuancefeature.di.getOrNullCredentialOfferScope
@@ -129,7 +130,7 @@ sealed class DocumentOfferBottomSheetContent {
 
     data class PartialSuccessWithUntrustedIssuer(
         val issuedDocumentIds: List<DocumentId>,
-        val notIssuedDocuments: List<String>,
+        val notIssuedDocuments: List<LocalizedLabel>,
     ) : DocumentOfferBottomSheetContent()
 }
 
@@ -537,7 +538,7 @@ class DocumentOfferViewModel(
     private fun goToDocumentIssuanceSuccessScreen(
         documentIds: List<DocumentId>,
         onSuccessNavigation: ConfigNavigation,
-        notIssuedDocuments: List<String> = emptyList(),
+        notIssuedDocuments: List<LocalizedLabel> = emptyList(),
     ) {
         setEffect {
             Effect.Navigation.SwitchScreen(

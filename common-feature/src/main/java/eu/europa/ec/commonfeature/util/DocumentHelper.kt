@@ -110,7 +110,7 @@ private fun IssuerMetadata.Claim?.localizedLabel(
         translations = this?.display.orEmpty().map { display ->
             LocalizedLabel.Translation(
                 locale = display.locale,
-                text = display.name?.plus(suffix),
+                text = display.name?.plus(suffix)
             )
         }
     )

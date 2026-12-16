@@ -33,6 +33,7 @@ import eu.europa.ec.corelogic.extension.documentIdentifier
 import eu.europa.ec.corelogic.extension.getIssuerName
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.IssuerRegistrationDomain
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.eudi.openid4vci.TxCodeInputMode
 import eu.europa.ec.eudi.wallet.document.DocumentId
@@ -83,7 +84,7 @@ sealed class IssueDocumentsInteractorPartialState {
      */
     data class Success(
         val documentIds: List<DocumentId>,
-        val notIssuedDocuments: List<String> = emptyList(),
+        val notIssuedDocuments: List<LocalizedLabel> = emptyList(),
     ) : IssueDocumentsInteractorPartialState()
 
     /**
@@ -92,7 +93,7 @@ sealed class IssueDocumentsInteractorPartialState {
      */
     data class PartialSuccessWithUntrustedIssuer(
         val issuedDocumentIds: List<DocumentId>,
-        val notIssuedDocuments: List<String>,
+        val notIssuedDocuments: List<LocalizedLabel>,
     ) : IssueDocumentsInteractorPartialState()
 
     data class DeferredSuccess(

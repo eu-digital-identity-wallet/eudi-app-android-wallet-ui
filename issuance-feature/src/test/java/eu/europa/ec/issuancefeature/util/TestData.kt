@@ -28,6 +28,7 @@ import eu.europa.ec.eudi.openid4vci.TxCodeInputMode
 import eu.europa.ec.eudi.wallet.document.NameSpace
 import eu.europa.ec.issuancefeature.ui.add.model.AddDocumentUi
 import eu.europa.ec.testfeature.util.mockedAgeVerificationDocName
+import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedMdlDocName
 import eu.europa.ec.testfeature.util.mockedMdocAgeVerificationFormat
 import eu.europa.ec.testfeature.util.mockedMdocMdlFormat
@@ -47,6 +48,7 @@ import eu.europa.ec.uilogic.config.ConfigNavigation
 import eu.europa.ec.uilogic.config.NavigationType
 import eu.europa.ec.uilogic.navigation.DashboardScreens
 import eu.europa.ec.uilogic.navigation.IssuanceScreens
+import java.util.Locale
 
 internal const val mockedOfferedDocumentName = "Offered Document"
 internal const val mockedOfferedDocumentDocType = "mocked_offered_document_doc_type"
@@ -66,6 +68,18 @@ internal const val mockedIssuerId = "issuerId"
 internal const val mockedIssuerOrder = 0
 
 private const val mockedConfigIssuerId = "configurationId"
+
+internal const val mockedGreekMdlName = "Άδεια οδήγησης"
+internal val mockedMdlLabel = mockedLocalizedName(english = mockedMdlDocName, greek = mockedGreekMdlName)
+internal val mockedPhotoIdLabel = LocalizedLabel(mockedPhotoIdDocName)
+
+internal fun mockedLocalizedName(english: String, greek: String): LocalizedLabel = LocalizedLabel(
+    fallback = english,
+    translations = listOf(
+        LocalizedLabel.Translation(locale = mockedDefaultLocale, text = english),
+        LocalizedLabel.Translation(locale = Locale.forLanguageTag("el"), text = greek),
+    ),
+)
 
 internal val mockedPidOptionItemUi = AddDocumentUi(
     credentialIssuerId = mockedIssuerId,

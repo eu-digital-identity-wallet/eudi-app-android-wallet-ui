@@ -20,6 +20,7 @@ import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.VciConfig
 import eu.europa.ec.corelogic.config.WalletCoreConfig
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.util.mockedDeferredConfig
 import eu.europa.ec.corelogic.util.mockedDocumentOperationState
 import eu.europa.ec.corelogic.worker.WalletWorkScheduler
@@ -95,7 +96,6 @@ import org.mockito.kotlin.whenever
 import java.net.URL
 import java.net.URLEncoder
 import java.security.cert.CertificateExpiredException
-import java.util.Locale
 
 class TestWalletCoreDocumentsController {
 
@@ -606,7 +606,7 @@ class TestWalletCoreDocumentsController {
             assertEquals(
                 IssueDocumentsPartialState.PartialSuccess(
                     documentIds = listOf(pid.id),
-                    nonIssuedDocuments = mapOf(failedMdl.id to failedMdl.name),
+                    nonIssuedDocuments = mapOf(failedMdl.id to LocalizedLabel(failedMdl.name)),
                 ),
                 result
             )
@@ -640,8 +640,8 @@ class TestWalletCoreDocumentsController {
                 IssueDocumentsPartialState.PartialSuccess(
                     documentIds = listOf(pid.id),
                     nonIssuedDocuments = mapOf(
-                        photoId.id to photoId.name,
-                        failedCard.id to failedCard.name,
+                        photoId.id to LocalizedLabel(photoId.name),
+                        failedCard.id to LocalizedLabel(failedCard.name),
                     ),
                 ),
                 result
@@ -681,10 +681,10 @@ class TestWalletCoreDocumentsController {
                 IssueDocumentsPartialState.PartialSuccessWithUntrustedIssuer(
                     issuedDocumentIds = listOf(pid.id),
                     untrustedDocuments = mapOf(
-                        failedMdl.id to failedMdl.name,
-                        otherMdl.id to otherMdl.name,
+                        failedMdl.id to LocalizedLabel(failedMdl.name),
+                        otherMdl.id to LocalizedLabel(otherMdl.name),
                     ),
-                    nonIssuedDocuments = mapOf(failedCard.id to failedCard.name),
+                    nonIssuedDocuments = mapOf(failedCard.id to LocalizedLabel(failedCard.name)),
                 ),
                 result
             )
@@ -1100,7 +1100,6 @@ class TestWalletCoreDocumentsController {
 
     private fun mockPartialIssuance(vararg failures: IssueEvent.DocumentFailed) {
         givenTwoIssuers()
-        whenever(resourceProvider.getLocale()).thenReturn(Locale.ENGLISH)
         doAnswer { invocation ->
             val onIssueEvent = invocation.getArgument<OpenId4VciManager.OnIssueEvent>(4)
             onIssueEvent(IssueEvent.Started(total = failures.size + 1))

@@ -29,7 +29,6 @@ import eu.europa.ec.corelogic.di.getOrCreateKoinScope
 import eu.europa.ec.corelogic.extension.documentIdentifier
 import eu.europa.ec.corelogic.extension.getFailedDocumentName
 import eu.europa.ec.corelogic.extension.getIssuerLogo
-import eu.europa.ec.corelogic.extension.getLocalizedDocumentName
 import eu.europa.ec.corelogic.extension.isDeferredTrustVerdict
 import eu.europa.ec.corelogic.extension.isUnknownDeferredTransaction
 import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
@@ -46,6 +45,7 @@ import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.FormatType
 import eu.europa.ec.corelogic.model.IssuerRegistrationDomain
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.ScopedDocumentDomain
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.corelogic.model.isBlockedForIssuance
@@ -136,7 +136,7 @@ sealed class IssueDocumentsPartialState {
 
     data class PartialSuccess(
         val documentIds: List<DocumentId>,
-        val nonIssuedDocuments: Map<DocumentId, String>,
+        val nonIssuedDocuments: Map<DocumentId, LocalizedLabel>,
     ) : IssueDocumentsPartialState()
 
     /**
@@ -146,8 +146,8 @@ sealed class IssueDocumentsPartialState {
      */
     data class PartialSuccessWithUntrustedIssuer(
         val issuedDocumentIds: List<DocumentId>,
-        val untrustedDocuments: Map<DocumentId, String>,
-        val nonIssuedDocuments: Map<DocumentId, String>,
+        val untrustedDocuments: Map<DocumentId, LocalizedLabel>,
+        val nonIssuedDocuments: Map<DocumentId, LocalizedLabel>,
     ) : IssueDocumentsPartialState()
 
     data class Failure(val errorMessage: String) : IssueDocumentsPartialState()
@@ -1349,11 +1349,11 @@ class WalletCoreDocumentsControllerImpl(
         var totalDocumentsToBeIssued = 0
         val issuanceStart = coroutineContext[IssuanceStart]
         // Core deletes failed documents before notifying us. Keep the offer and any metadata
-        // exposed during user authentication to resolve their display names.
+        // exposed during user authentication so Success can resolve names in the current language.
         var offer: Offer? = null
         val metadataByDocumentId = mutableMapOf<DocumentId, IssuerMetadata>()
-        val untrustedDocuments: MutableMap<DocumentId, String> = mutableMapOf()
-        val nonIssuedDocuments: MutableMap<DocumentId, String> = mutableMapOf()
+        val untrustedDocuments: MutableMap<DocumentId, LocalizedLabel> = mutableMapOf()
+        val nonIssuedDocuments: MutableMap<DocumentId, LocalizedLabel> = mutableMapOf()
         val deferredDocuments: MutableMap<DocumentId, FormatType> = mutableMapOf()
         val issuedDocuments: MutableMap<DocumentId, FormatType> = mutableMapOf()
         val issuerTrustWrites: MutableList<Job> = mutableListOf()
@@ -1362,13 +1362,11 @@ class WalletCoreDocumentsControllerImpl(
         val listener = OpenId4VciManager.OnIssueEvent { event ->
             when (event) {
                 is IssueEvent.DocumentFailed -> {
-                    val locale = resourceProvider.getLocale()
                     val name = metadataByDocumentId[event.documentId]
-                        ?.getLocalizedDocumentName(userLocale = locale, fallback = event.name)
+                        ?.toLocalizedLabel(fallback = event.name)
                         ?: offer.getFailedDocumentName(
                             docType = event.docType,
                             storedName = event.name,
-                            locale = locale,
                         )
                     if (event.cause.toUntrustedIssuerReasonOrNull() != null) {
                         untrustedDocuments[event.documentId] = name

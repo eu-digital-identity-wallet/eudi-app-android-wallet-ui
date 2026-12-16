@@ -26,6 +26,7 @@ import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.extension.toClaimPaths
 import eu.europa.ec.corelogic.extension.toIssuerVerificationTextResId
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
@@ -65,7 +66,7 @@ interface DocumentIssuanceSuccessInteractor {
      */
     fun getUiItems(
         documentIds: List<DocumentId>,
-        notIssuedDocuments: List<String> = emptyList(),
+        notIssuedDocuments: List<LocalizedLabel> = emptyList(),
     ): Flow<DocumentIssuanceSuccessInteractorGetUiItemsPartialState>
 }
 
@@ -81,7 +82,7 @@ class DocumentIssuanceSuccessInteractorImpl(
 
     override fun getUiItems(
         documentIds: List<DocumentId>,
-        notIssuedDocuments: List<String>,
+        notIssuedDocuments: List<LocalizedLabel>,
     ): Flow<DocumentIssuanceSuccessInteractorGetUiItemsPartialState> {
         return flow {
 
@@ -191,10 +192,12 @@ class DocumentIssuanceSuccessInteractorImpl(
                     documentsUi = documentsUi,
                     headerConfig = headerConfig,
                     bannerText = resourceProvider.getString(R.string.issuance_success_banner_text),
-                    warningText = notIssuedDocuments.takeIf { it.isNotEmpty() }?.let { names ->
+                    warningText = if (notIssuedDocuments.isEmpty()) null else {
                         resourceProvider.getString(
                             R.string.issuance_success_not_issued_text,
-                            names.joinToString(separator = ", "),
+                            notIssuedDocuments.joinToString(separator = ", ") { name ->
+                                name.resolve(userLocale)
+                            },
                         )
                     },
                 )

@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.extension
 
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.openid4vci.CredentialConfiguration
 import eu.europa.ec.eudi.openid4vci.CredentialConfigurationIdentifier
 import eu.europa.ec.eudi.openid4vci.CredentialMetadata
@@ -49,10 +50,11 @@ class TestOfferExtensions {
         )
 
         // When
-        val name = offer.getFailedDocumentName("employee", "Card", Locale.forLanguageTag("el-GR"))
+        val name = offer.getFailedDocumentName("employee", "Card")
 
         // Then
-        assertEquals("Κάρτα προσωπικού", name)
+        assertEquals("Card", name.resolve(Locale.ENGLISH))
+        assertEquals("Κάρτα προσωπικού", name.resolve(Locale.forLanguageTag("el-GR")))
     }
 
     /**
@@ -69,10 +71,11 @@ class TestOfferExtensions {
         )
 
         // When
-        val name = offer.getFailedDocumentName("Not mso_mdoc format", "Card", Locale.forLanguageTag("el"))
+        val name = offer.getFailedDocumentName("Not mso_mdoc format", "Card")
 
         // Then
-        assertEquals("Φοιτητική κάρτα", name)
+        assertEquals("Φοιτητική κάρτα", name.resolve(Locale.forLanguageTag("el")))
+        assertEquals("Card", name.resolve(Locale.FRENCH))
     }
 
     /**
@@ -88,15 +91,14 @@ class TestOfferExtensions {
             SdJwtVcCredential(type = "urn:student", credentialMetadata = cardMetadata("Φοιτητική κάρτα")),
             SdJwtVcCredential(type = "urn:employee", credentialMetadata = cardMetadata("Κάρτα προσωπικού")),
         )
-        val locale = Locale.forLanguageTag("el")
 
         // When
-        val ambiguousName = offer.getFailedDocumentName("Not mso_mdoc format", "Card", locale)
-        val unknownName = offer.getFailedDocumentName("Not mso_mdoc format", "Unknown", locale)
+        val ambiguousName = offer.getFailedDocumentName("Not mso_mdoc format", "Card")
+        val unknownName = offer.getFailedDocumentName("Not mso_mdoc format", "Unknown")
 
         // Then
-        assertEquals("Card", ambiguousName)
-        assertEquals("Unknown", unknownName)
+        assertEquals(LocalizedLabel("Card"), ambiguousName)
+        assertEquals(LocalizedLabel("Unknown"), unknownName)
     }
 
     //endregion

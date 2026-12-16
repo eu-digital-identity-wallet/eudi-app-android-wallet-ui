@@ -17,6 +17,8 @@
 package eu.europa.ec.corelogic.model
 
 import eu.europa.ec.businesslogic.extension.getLocalizedString
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.Serializable
 import java.util.Locale
 
 /**
@@ -25,6 +27,7 @@ import java.util.Locale
  * @property fallback Name to use when [resolve] cannot find text in [translations].
  * @property translations Names in the order supplied by the issuer.
  */
+@Serializable
 data class LocalizedLabel(
     val fallback: String,
     val translations: List<Translation>,
@@ -35,8 +38,9 @@ data class LocalizedLabel(
         translations = emptyList(),
     )
 
+    @Serializable
     data class Translation(
-        val locale: Locale?,
+        @Contextual val locale: Locale?,
         val text: String?,
     )
 

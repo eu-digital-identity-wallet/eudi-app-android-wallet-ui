@@ -23,6 +23,7 @@ import eu.europa.ec.businesslogic.extension.decodeFromBase64ToString
 import eu.europa.ec.businesslogic.extension.encodeToBase64
 import eu.europa.ec.uilogic.navigation.Screen
 import eu.europa.ec.uilogic.serializer.kserializer.ColorSerializer
+import eu.europa.ec.uilogic.serializer.kserializer.LocaleSerializer
 import eu.europa.ec.uilogic.serializer.kserializer.ScreenSerializer
 import eu.europa.ec.uilogic.serializer.kserializer.TextAlignSerializer
 import eu.europa.ec.uilogic.serializer.kserializer.TextOverflowSerializer
@@ -32,6 +33,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.serializer
 import java.net.URI
+import java.util.Locale
 
 /**
  * Shared [Json] used by [UiSerializerImpl] for every [UiSerializable] config.
@@ -39,7 +41,7 @@ import java.net.URI
  * Configured to:
  *  - tolerate older payloads that contain unknown keys (`ignoreUnknownKeys`),
  *  - always emit defaulted fields so downstream readers see a stable schema,
- *  - and resolve Compose / `java.net` types via the contextual serializers below.
+ *  - and resolve types such as [Locale] and [URI] via the contextual serializers below.
  */
 internal val UiJson: Json = Json {
     ignoreUnknownKeys = true
@@ -47,6 +49,7 @@ internal val UiJson: Json = Json {
     classDiscriminator = "type"
     serializersModule = SerializersModule {
         contextual(Color::class, ColorSerializer)
+        contextual(Locale::class, LocaleSerializer)
         contextual(Screen::class, ScreenSerializer)
         contextual(URI::class, UriSerializer)
         contextual(TextAlign::class, TextAlignSerializer)

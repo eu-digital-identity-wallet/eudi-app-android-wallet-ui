@@ -35,7 +35,10 @@ import eu.europa.ec.issuancefeature.util.mockedCombinedPid
 import eu.europa.ec.issuancefeature.util.mockedConfigNavigationTypePopToScreen
 import eu.europa.ec.issuancefeature.util.mockedConfigNavigationTypePush
 import eu.europa.ec.issuancefeature.util.mockedIssuerId
+import eu.europa.ec.issuancefeature.util.mockedLocalizedName
+import eu.europa.ec.issuancefeature.util.mockedMdlLabel
 import eu.europa.ec.issuancefeature.util.mockedMdlOptionItemUi
+import eu.europa.ec.issuancefeature.util.mockedPhotoIdLabel
 import eu.europa.ec.issuancefeature.util.mockedPhotoIdOptionItemUi
 import eu.europa.ec.issuancefeature.util.mockedPidOptionItemUi
 import eu.europa.ec.issuancefeature.util.mockedPrimaryButtonText
@@ -51,13 +54,11 @@ import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
 import eu.europa.ec.testfeature.util.mockedIssuerIdentifier
-import eu.europa.ec.testfeature.util.mockedMdlDocName
 import eu.europa.ec.testfeature.util.mockedMdlId
 import eu.europa.ec.testfeature.util.mockedMdocAgeVerificationDocType
 import eu.europa.ec.testfeature.util.mockedMdocMdlFormat
 import eu.europa.ec.testfeature.util.mockedMdocPidFormat
 import eu.europa.ec.testfeature.util.mockedNotifyOnAuthenticationFailure
-import eu.europa.ec.testfeature.util.mockedPhotoIdDocName
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedPlainFailureMessage
 import eu.europa.ec.testfeature.util.mockedSdJwtPidVct
@@ -84,7 +85,6 @@ import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import java.util.Locale
 
 class TestAddDocumentInteractor {
 
@@ -509,18 +509,18 @@ class TestAddDocumentInteractor {
             val secondIssuer = "https://second.example"
             val pid = mockedScopedDocuments.single { document -> document.isPid }.copy(
                 credentialIssuerId = firstIssuer,
-                name = localizedName(english = "Personal ID", greek = "Ταυτότητα"),
+                name = mockedLocalizedName(english = "Personal ID", greek = "Ταυτότητα"),
             )
             val age = pid.copy(
                 isPid = false,
                 formatType = mockedMdocAgeVerificationDocType,
                 configurationId = "age",
-                name = localizedName(english = "Age verification", greek = "Επαλήθευση ηλικίας"),
+                name = mockedLocalizedName(english = "Age verification", greek = "Επαλήθευση ηλικίας"),
             )
             val licence = age.copy(
                 formatType = mockedMdocMdlFormat.docType,
                 configurationId = "mdl",
-                name = localizedName(english = "Driving licence", greek = "Άδεια οδήγησης"),
+                name = mockedLocalizedName(english = "Driving licence", greek = "Άδεια οδήγησης"),
             )
             val otherIssuerAge = age.copy(
                 credentialIssuerId = secondIssuer,
@@ -807,7 +807,7 @@ class TestAddDocumentInteractor {
             ).thenReturn(
                 IssueDocumentsPartialState.PartialSuccess(
                     documentIds = listOf(mockedPidId),
-                    nonIssuedDocuments = mapOf(mockedMdlId to mockedMdlDocName),
+                    nonIssuedDocuments = mapOf(mockedMdlId to mockedMdlLabel),
                 ).toFlow()
             )
 
@@ -821,7 +821,7 @@ class TestAddDocumentInteractor {
                 assertEquals(
                     AddDocumentInteractorIssueDocumentsPartialState.Success(
                         documentIds = listOf(mockedPidId),
-                        notIssuedDocuments = listOf(mockedMdlDocName),
+                        notIssuedDocuments = listOf(mockedMdlLabel),
                     ),
                     awaitItem()
                 )
@@ -842,8 +842,8 @@ class TestAddDocumentInteractor {
             ).thenReturn(
                 IssueDocumentsPartialState.PartialSuccessWithUntrustedIssuer(
                     issuedDocumentIds = listOf(mockedPidId),
-                    untrustedDocuments = mapOf(mockedMdlId to mockedMdlDocName),
-                    nonIssuedDocuments = mapOf("failed-photo-id" to mockedPhotoIdDocName),
+                    untrustedDocuments = mapOf(mockedMdlId to mockedMdlLabel),
+                    nonIssuedDocuments = mapOf("failed-photo-id" to mockedPhotoIdLabel),
                 ).toFlow()
             )
 
@@ -857,7 +857,7 @@ class TestAddDocumentInteractor {
                 assertEquals(
                     AddDocumentInteractorIssueDocumentsPartialState.Success(
                         documentIds = listOf(mockedPidId),
-                        notIssuedDocuments = listOf(mockedMdlDocName, mockedPhotoIdDocName),
+                        notIssuedDocuments = listOf(mockedMdlLabel, mockedPhotoIdLabel),
                     ),
                     awaitItem()
                 )
@@ -1276,14 +1276,6 @@ class TestAddDocumentInteractor {
     //endregion
 
     //region helper functions
-    private fun localizedName(english: String, greek: String): LocalizedLabel = LocalizedLabel(
-        fallback = english,
-        translations = listOf(
-            LocalizedLabel.Translation(locale = mockedDefaultLocale, text = english),
-            LocalizedLabel.Translation(locale = Locale.forLanguageTag("el"), text = greek),
-        ),
-    )
-
     private fun List<AddDocumentUi>.titles(): List<String> = map { option ->
         (option.itemData.mainContentData as ListItemMainContentDataUi.Text).text
     }

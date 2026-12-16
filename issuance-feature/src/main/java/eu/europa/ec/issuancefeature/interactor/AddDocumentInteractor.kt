@@ -66,7 +66,7 @@ sealed class AddDocumentInteractorIssueDocumentsPartialState {
      */
     data class Success(
         val documentIds: List<DocumentId>,
-        val notIssuedDocuments: List<String> = emptyList(),
+        val notIssuedDocuments: List<LocalizedLabel> = emptyList(),
     ) : AddDocumentInteractorIssueDocumentsPartialState()
 
     data object DeferredSuccess : AddDocumentInteractorIssueDocumentsPartialState()
@@ -261,7 +261,7 @@ class AddDocumentInteractorImpl(
         ).collect { state ->
 
             val successIds: MutableList<String> = mutableListOf()
-            val notIssued: MutableList<String> = mutableListOf()
+            val notIssued: MutableList<LocalizedLabel> = mutableListOf()
             var isDeferred = false
             var issuerNotTrustedReason: UntrustedIssuerReasonDomain? = null
             var error: String? = null

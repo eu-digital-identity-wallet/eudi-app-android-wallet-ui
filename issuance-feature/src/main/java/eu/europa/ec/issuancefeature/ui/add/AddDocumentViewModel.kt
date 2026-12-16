@@ -29,6 +29,7 @@ import eu.europa.ec.commonfeature.config.QrScanFlow
 import eu.europa.ec.commonfeature.config.QrScanUiConfig
 import eu.europa.ec.commonfeature.config.RequestUriConfig
 import eu.europa.ec.corelogic.controller.IssuanceMethod
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.issuancefeature.interactor.AddDocumentInteractor
 import eu.europa.ec.issuancefeature.interactor.AddDocumentInteractorIssueDocumentsPartialState
 import eu.europa.ec.issuancefeature.interactor.AddDocumentInteractorScopedPartialState
@@ -470,7 +471,7 @@ class AddDocumentViewModel(
 
     private fun navigateToDocumentIssuanceSuccessScreen(
         documentIds: List<String>,
-        notIssuedDocuments: List<String>,
+        notIssuedDocuments: List<LocalizedLabel>,
     ) {
         val onSuccessNavigation = when (viewState.value.issuanceConfig.flowType) {
             is IssuanceFlowType.NoDocument -> ConfigNavigation(

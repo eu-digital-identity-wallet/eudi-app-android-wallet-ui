@@ -53,8 +53,22 @@ internal fun CredentialMetadata?.toLocalizedLabel(fallback: String): LocalizedLa
     LocalizedLabel(
         fallback = fallback,
         translations = this?.display.orEmpty().map { display ->
-            LocalizedLabel.Translation(locale = display.locale, text = display.name)
-        },
+            LocalizedLabel.Translation(
+                locale = display.locale,
+                text = display.name
+            )
+        }
+    )
+
+internal fun IssuerMetadata.toLocalizedLabel(fallback: String): LocalizedLabel =
+    LocalizedLabel(
+        fallback = fallback,
+        translations = display.map { entry ->
+            LocalizedLabel.Translation(
+                locale = entry.locale,
+                text = entry.name
+            )
+        }
     )
 
 /**

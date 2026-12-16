@@ -43,8 +43,11 @@ import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.issue.openid4vci.Offer
 import eu.europa.ec.issuancefeature.ui.offer.model.DocumentOfferUi
 import eu.europa.ec.issuancefeature.util.mockedConfigNavigationTypePop
+import eu.europa.ec.issuancefeature.util.mockedGreekMdlName
 import eu.europa.ec.issuancefeature.util.mockedInvalidCodeFormatMessage
 import eu.europa.ec.issuancefeature.util.mockedIssuanceErrorMessage
+import eu.europa.ec.issuancefeature.util.mockedLocalizedName
+import eu.europa.ec.issuancefeature.util.mockedMdlLabel
 import eu.europa.ec.issuancefeature.util.mockedOfferTxCodeFourDigits
 import eu.europa.ec.issuancefeature.util.mockedOfferedDocumentDocType
 import eu.europa.ec.issuancefeature.util.mockedOfferedDocumentName
@@ -1328,8 +1331,8 @@ class TestDocumentOfferInteractor {
                 event = IssueDocumentsPartialState.PartialSuccess(
                     documentIds = listOf(mockedSdJwtPidId),
                     nonIssuedDocuments = mapOf(
-                        mockedPidId to mockedPidDocName,
-                        mockedMdlId to mockedMdlDocName,
+                        mockedPidId to mockedPidLabel,
+                        mockedMdlId to mockedMdlLabel,
                     ),
                 )
             )
@@ -1343,7 +1346,7 @@ class TestDocumentOfferInteractor {
             ).runFlowTest {
                 val expectedResult = IssueDocumentsInteractorPartialState.Success(
                     documentIds = listOf(mockedSdJwtPidId),
-                    notIssuedDocuments = listOf(mockedPidDocName, mockedMdlDocName),
+                    notIssuedDocuments = listOf(mockedPidLabel, mockedMdlLabel),
                 )
 
                 // Then
@@ -1364,7 +1367,7 @@ class TestDocumentOfferInteractor {
                 offerUri = mockedUriPath1,
                 event = IssueDocumentsPartialState.PartialSuccess(
                     documentIds = listOf(mockedPidId),
-                    nonIssuedDocuments = mapOf(mockedMdlId to mockedMdlDocName),
+                    nonIssuedDocuments = mapOf(mockedMdlId to mockedMdlLabel),
                 )
             )
 
@@ -1377,7 +1380,7 @@ class TestDocumentOfferInteractor {
             ).runFlowTest {
                 val expectedResult = IssueDocumentsInteractorPartialState.Success(
                     documentIds = listOf(mockedPidId),
-                    notIssuedDocuments = listOf(mockedMdlDocName),
+                    notIssuedDocuments = listOf(mockedMdlLabel),
                 )
 
                 // Then
@@ -1530,8 +1533,8 @@ class TestDocumentOfferInteractor {
                 offerUri = mockedUriPath1,
                 event = IssueDocumentsPartialState.PartialSuccessWithUntrustedIssuer(
                     issuedDocumentIds = listOf(mockedSdJwtPidId),
-                    untrustedDocuments = mapOf(mockedPidId to mockedPidDocName),
-                    nonIssuedDocuments = mapOf(mockedMdlId to mockedMdlDocName),
+                    untrustedDocuments = mapOf(mockedPidId to mockedPidLabel),
+                    nonIssuedDocuments = mapOf(mockedMdlId to mockedMdlLabel),
                 )
             )
 
@@ -1546,7 +1549,7 @@ class TestDocumentOfferInteractor {
                 assertEquals(
                     IssueDocumentsInteractorPartialState.PartialSuccessWithUntrustedIssuer(
                         issuedDocumentIds = listOf(mockedSdJwtPidId),
-                        notIssuedDocuments = listOf(mockedPidDocName, mockedMdlDocName),
+                        notIssuedDocuments = listOf(mockedPidLabel, mockedMdlLabel),
                     ),
                     awaitItem()
                 )
@@ -1603,8 +1606,8 @@ class TestDocumentOfferInteractor {
                 event = IssueDocumentsPartialState.PartialSuccess(
                     documentIds = listOf(mockedMdlId),
                     nonIssuedDocuments = mapOf(
-                        mockedPidId to mockedPidDocName,
-                        mockedSdJwtPidId to mockedPidDocName,
+                        mockedPidId to mockedPidLabel,
+                        mockedSdJwtPidId to mockedPidLabel,
                     ),
                 )
             )
@@ -1620,7 +1623,7 @@ class TestDocumentOfferInteractor {
                 assertEquals(
                     IssueDocumentsInteractorPartialState.Success(
                         documentIds = listOf(mockedMdlId),
-                        notIssuedDocuments = listOf(mockedPidDocName, mockedPidDocName),
+                        notIssuedDocuments = listOf(mockedPidLabel, mockedPidLabel),
                     ),
                     awaitItem()
                 )
@@ -1890,7 +1893,7 @@ class TestDocumentOfferInteractor {
     private val mockedGreekLocale = Locale.forLanguageTag("el-GR")
     private val mockedGreekIssuerName = "Εκδότης"
     private val mockedGreekPidName = "Ταυτότητα"
-    private val mockedGreekMdlName = "Άδεια οδήγησης"
+    private val mockedPidLabel = mockedLocalizedName(english = mockedPidDocName, greek = mockedGreekPidName)
 
     private val mockedOfferedDocumentsList = listOf(
         mockOfferedDocument()
