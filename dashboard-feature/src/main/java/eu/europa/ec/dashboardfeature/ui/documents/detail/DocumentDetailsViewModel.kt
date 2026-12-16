@@ -339,6 +339,7 @@ class DocumentDetailsViewModel(
                             .transformToDocumentDetailsUi(
                                 userImageClaimKeys = configUILogic.userImageClaimKeys,
                                 locale = locale,
+                                currentClaims = viewState.value.documentDetailsUi?.documentClaims.orEmpty(),
                             )
 
                         setState {

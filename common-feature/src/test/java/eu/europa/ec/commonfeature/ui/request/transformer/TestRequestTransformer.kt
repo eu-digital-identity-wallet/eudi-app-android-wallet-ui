@@ -48,7 +48,9 @@ import eu.europa.ec.testfeature.util.getMockedMdlWithBasicFields
 import eu.europa.ec.testfeature.util.getMockedPidWithBasicFields
 import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.getMockedSdJwtFullPid
+import eu.europa.ec.testfeature.util.mockedClaimMetadata
 import eu.europa.ec.testfeature.util.mockedMdlId
+import eu.europa.ec.testfeature.util.mockedMdlWithDrivingPrivileges
 import eu.europa.ec.testfeature.util.mockedMdocClaim
 import eu.europa.ec.testfeature.util.mockedMdocMdlDocType
 import eu.europa.ec.testfeature.util.mockedMdocMdlNameSpace
@@ -2514,41 +2516,6 @@ class TestRequestTransformer {
         transactionData = emptyList(),
     )
 
-    private suspend fun mockedMdlWithDrivingPrivileges(): IssuedDocument {
-        val namespace = mockedMdocMdlNameSpace
-        val claims = listOf(
-            mockedMdocClaim(
-                dataElementName = "driving_privileges",
-                nameSpace = namespace,
-                value = listOf(
-                    mapOf(
-                        "vehicle_category_code" to "B",
-                        "codes" to listOf(mapOf("code" to "78"), mapOf("code" to "S02")),
-                    ),
-                    mapOf("vehicle_category_code" to "A", "codes" to listOf(mapOf("code" to "S03"))),
-                ),
-                issuerMetadata = mockedClaimMetadata(
-                    path = listOf(namespace, "driving_privileges"),
-                    english = "Driving privileges",
-                    greek = "Κατηγορίες",
-                ),
-            ),
-            mockedMdocClaim(
-                dataElementName = "address",
-                nameSpace = namespace,
-                value = mapOf("city" to "Athens"),
-                issuerMetadata = mockedClaimMetadata(
-                    path = listOf(namespace, "address"),
-                    english = "Address",
-                    greek = "Τόπος κατοικίας",
-                ),
-            ),
-        )
-        val data = mock<MsoMdocData>()
-        whenever(data.claims).thenReturn(claims)
-        return getMockedMdlWithBasicFields().copy(data = data)
-    }
-
     private fun RequestDataUi.redraw(languageTags: String, claimsAreSelectable: Boolean): RequestDataUi =
         RequestTransformer.updateLocalizedNames(
             request = this,
@@ -2556,14 +2523,6 @@ class TestRequestTransformer {
             claimsAreSelectable = claimsAreSelectable,
             userImageClaimKeys = mockedUserImageClaimKeys,
         )
-
-    private fun mockedClaimMetadata(path: List<String>, english: String, greek: String) = IssuerMetadata.Claim(
-        path = path,
-        display = listOf(
-            IssuerMetadata.Claim.Display(name = english, locale = Locale.ENGLISH),
-            IssuerMetadata.Claim.Display(name = greek, locale = Locale.forLanguageTag("el")),
-        ),
-    )
 
     private fun mockTransactionSectionDependencies() {
         mockTransactionDataStrings(resourceProvider = resourceProvider)

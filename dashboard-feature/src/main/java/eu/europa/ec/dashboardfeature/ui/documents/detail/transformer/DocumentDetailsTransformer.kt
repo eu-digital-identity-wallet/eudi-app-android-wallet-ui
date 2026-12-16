@@ -31,6 +31,7 @@ import eu.europa.ec.dashboardfeature.ui.documents.model.DocumentCredentialsInfoU
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
+import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import java.util.Locale
 
 object DocumentDetailsTransformer {
@@ -68,24 +69,22 @@ object DocumentDetailsTransformer {
     fun DocumentDetailsDomain.transformToDocumentDetailsUi(
         userImageClaimKeys: Set<String>,
         locale: Locale,
-    ): DocumentDetailsUi {
-        val documentDetailsUi = this.documentClaims.map { domainClaim ->
-            domainClaim.toExpandableListItems(
-                docId = this.docId,
-                queryId = null,
-                userImageClaimKeys = userImageClaimKeys,
-                locale = locale,
-            )
-        }
-        return DocumentDetailsUi(
-            documentId = this.docId,
-            documentName = this.docName,
-            issuerId = this.issuerId,
-            documentConfigId = this.documentConfigId,
-            documentIdentifier = this.documentIdentifier,
-            documentClaims = documentDetailsUi,
+        currentClaims: List<ExpandableListItemUi>,
+    ): DocumentDetailsUi = DocumentDetailsUi(
+        documentId = docId,
+        documentName = docName,
+        issuerId = issuerId,
+        documentConfigId = documentConfigId,
+        documentIdentifier = documentIdentifier,
+        documentClaims = documentClaims.toExpandableListItems(
+            docId = docId,
+            queryId = null,
+            userImageClaimKeys = userImageClaimKeys,
+            claimsAreSelectable = false,
+            locale = locale,
+            currentItems = currentClaims,
         )
-    }
+    )
 
     suspend fun createDocumentCredentialsInfoUi(
         document: IssuedDocument,

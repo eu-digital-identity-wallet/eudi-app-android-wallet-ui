@@ -31,6 +31,9 @@ import eu.europa.ec.testfeature.util.mockedDocumentSuccessBannerText
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
+import eu.europa.ec.testfeature.util.mockedMdlWithDrivingPrivileges
+import eu.europa.ec.testfeature.util.mockedMdocMdlDocType
+import eu.europa.ec.testfeature.util.mockedMdocMdlNameSpace
 import eu.europa.ec.testfeature.util.mockedMdocPidNameSpace
 import eu.europa.ec.testfeature.util.mockedMdocPresentationSelection
 import eu.europa.ec.testfeature.util.mockedPidId
@@ -595,6 +598,57 @@ class TestPresentationSuccessInteractor {
         }
     }
 
+    /**
+     * Case 9:
+     * 1. The disclosed mDL contains an address and driving privileges.
+     * 2. The language changes from English to Greek between calls to getUiItems.
+     *
+     * Case 9 Expected Result:
+     * The localized groups reverse their order and each retains its original ID.
+     */
+    @Test
+    fun `Given a disclosed mDL, When the language changes, Then groups sort by their new titles and keep their IDs`() {
+        coroutineRule.runTest {
+            // Given
+            mockDisclosedMdlWithDrivingPrivileges()
+            mockSuccessHeaderStrings()
+            mockTransformToUiItemsStrings(resourceProvider)
+            lateinit var englishGroupIds: List<String>
+
+            // When
+            interactor.getUiItems().runFlowTest {
+                // Then
+                val result = awaitItem() as PresentationSuccessInteractorGetUiItemsPartialState.Success
+                val groups = result.documentsUi.single().nestedItems
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Address"),
+                        ListItemMainContentDataUi.Text("Driving privileges"),
+                    ),
+                    groups.map { group -> group.header.mainContentData },
+                )
+                englishGroupIds = groups.map { group -> group.header.itemId }
+                assertEquals(2, englishGroupIds.distinct().size)
+            }
+
+            // When
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+            interactor.getUiItems().runFlowTest {
+                // Then
+                val result = awaitItem() as PresentationSuccessInteractorGetUiItemsPartialState.Success
+                val groups = result.documentsUi.single().nestedItems
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Κατηγορίες"),
+                        ListItemMainContentDataUi.Text("Τόπος κατοικίας"),
+                    ),
+                    groups.map { group -> group.header.mainContentData },
+                )
+                assertEquals(englishGroupIds.reversed(), groups.map { group -> group.header.itemId })
+            }
+        }
+    }
+
     //endregion
 
     //region helper functions
@@ -606,6 +660,18 @@ class TestPresentationSuccessInteractor {
             is ExpandableListItemUi.NestedListItem ->
                 listOf(item.header.itemId) + item.nestedItems.flatMap { collectItemIds(it) }
         }
+    }
+
+    private suspend fun mockDisclosedMdlWithDrivingPrivileges() {
+        val mdl = mockedMdlWithDrivingPrivileges()
+        val selection = mockedMdocPresentationSelection(
+            documentId = mdl.id,
+            docType = mockedMdocMdlDocType,
+            namespace = mockedMdocMdlNameSpace,
+            dataElements = listOf("address", "driving_privileges"),
+        )
+        whenever(walletCorePresentationController.disclosedDocuments).thenReturn(mutableListOf(selection))
+        whenever(walletCoreDocumentsController.getDocumentById(documentId = mdl.id)).thenReturn(mdl)
     }
 
     private fun mockSuccessHeaderStrings() {
