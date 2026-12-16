@@ -19,6 +19,7 @@ package eu.europa.ec.commonfeature.ui.success
 import android.net.Uri
 import eu.europa.ec.businesslogic.extension.toUri
 import eu.europa.ec.commonfeature.config.SuccessUIConfig
+import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.config.ConfigNavigation
 import eu.europa.ec.uilogic.config.NavigationType
 import eu.europa.ec.uilogic.mvi.MviViewModel
@@ -30,10 +31,12 @@ import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.serializer.UiSerializer
 
 data class State(
-    val successConfig: SuccessUIConfig
+    val successConfig: SuccessUIConfig,
+    val description: String,
 ) : ViewState
 
 sealed class Event : ViewEvent {
+    data class LanguageTagsChanged(val languageTags: String) : Event()
     data class ButtonClicked(val config: SuccessUIConfig.ButtonConfig) : Event()
     data object BackPressed : Event()
 }
@@ -61,19 +64,31 @@ sealed class Effect : ViewSideEffect {
 
 class SuccessViewModel(
     private val uiSerializer: UiSerializer,
+    private val resourceProvider: ResourceProvider,
     private val successConfig: String
 ) : MviViewModel<Event, State, Effect>() {
-    override fun setInitialState(): State =
-        State(
-            successConfig = uiSerializer.fromBase64(
-                successConfig,
-                SuccessUIConfig::class.java,
-                SuccessUIConfig.Parser
-            ) ?: throw RuntimeException("SuccessUIConfig:: is Missing or invalid")
+
+    private var displayLanguageTags = resourceProvider.getLocale().toLanguageTag()
+
+    override fun setInitialState(): State {
+        val config = uiSerializer.fromBase64(
+            successConfig,
+            SuccessUIConfig::class.java,
+            SuccessUIConfig.Parser
+        ) ?: throw RuntimeException("SuccessUIConfig:: is Missing or invalid")
+
+        return State(
+            successConfig = config,
+            description = config.textElementsConfig.resolveDescription(
+                resourceProvider,
+                displayLanguageTags
+            )
         )
+    }
 
     override fun handleEvents(event: Event) {
         when (event) {
+            is Event.LanguageTagsChanged -> onLanguageTagsChanged(event.languageTags)
 
             is Event.ButtonClicked -> {
                 doNavigation(event.config.navigation)
@@ -84,6 +99,19 @@ class SuccessViewModel(
                     viewState.value.successConfig.onBackScreenToNavigate
                 )
             }
+        }
+    }
+
+    private fun onLanguageTagsChanged(languageTags: String) {
+        val tags = languageTags.ifEmpty { resourceProvider.getLocale().toLanguageTag() }
+        if (displayLanguageTags == tags) return
+        displayLanguageTags = tags
+
+        setState {
+            copy(
+                description = successConfig.textElementsConfig
+                    .resolveDescription(resourceProvider, tags)
+            )
         }
     }
 

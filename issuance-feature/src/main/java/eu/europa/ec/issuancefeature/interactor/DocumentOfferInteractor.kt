@@ -31,6 +31,7 @@ import eu.europa.ec.corelogic.controller.ResolveDocumentOfferPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.extension.documentIdentifier
 import eu.europa.ec.corelogic.extension.getIssuerName
+import eu.europa.ec.corelogic.extension.getIssuerNameLabel
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.IssuerRegistrationDomain
 import eu.europa.ec.corelogic.model.LocalizedLabel
@@ -315,10 +316,7 @@ class DocumentOfferInteractorImpl(
                         is IssueDocumentsPartialState.DeferredSuccess -> {
                             IssueDocumentsInteractorPartialState.DeferredSuccess(
                                 successRoute = buildGenericSuccessRouteForDeferred(
-                                    description = resourceProvider.getString(
-                                        R.string.issuance_document_offer_deferred_success_description,
-                                        issuerName
-                                    ),
+                                    issuerName = offer.getIssuerNameLabel(fallback = issuerName),
                                     navigation = navigation
                                 )
                             )
@@ -370,10 +368,10 @@ class DocumentOfferInteractorImpl(
     }
 
     private fun buildGenericSuccessRouteForDeferred(
-        description: String,
+        issuerName: LocalizedLabel,
         navigation: ConfigNavigation
     ): String {
-        val successScreenArguments = getDeferredSuccessScreenArguments(description, navigation)
+        val successScreenArguments = getDeferredSuccessScreenArguments(issuerName, navigation)
         return generateComposableNavigationLink(
             screen = CommonScreens.Success,
             arguments = successScreenArguments
@@ -381,13 +379,14 @@ class DocumentOfferInteractorImpl(
     }
 
     private fun getDeferredSuccessScreenArguments(
-        description: String,
+        issuerName: LocalizedLabel,
         navigation: ConfigNavigation
     ): String {
         val (textElementsConfig, imageConfig, buttonText) = Triple(
             first = SuccessUIConfig.TextElementsConfig(
                 text = resourceProvider.getString(R.string.issuance_document_offer_deferred_success_text),
-                description = description,
+                descriptionResId = R.string.issuance_document_offer_deferred_success_description,
+                descriptionArgument = issuerName,
                 color = ThemeColorKey.Pending
             ),
             second = SuccessUIConfig.ImageConfig(

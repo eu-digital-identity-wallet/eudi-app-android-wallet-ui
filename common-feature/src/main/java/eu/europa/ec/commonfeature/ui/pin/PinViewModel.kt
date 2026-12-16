@@ -592,13 +592,10 @@ class PinViewModel(
 
                                     PinFlow.UPDATE -> resourceProvider.getString(R.string.quick_pin_change_success_text)
                                 },
-                                description = when (pinFlow) {
-                                    PinFlow.CREATE_WITH_ACTIVATION -> resourceProvider.getString(R.string.quick_pin_create_success_description)
-                                    PinFlow.CREATE_WITHOUT_ACTIVATION -> resourceProvider.getString(
-                                        R.string.quick_pin_create_success_no_activation_description
-                                    )
-
-                                    PinFlow.UPDATE -> resourceProvider.getString(R.string.quick_pin_change_success_description)
+                                descriptionResId = when (pinFlow) {
+                                    PinFlow.CREATE_WITH_ACTIVATION -> R.string.quick_pin_create_success_description
+                                    PinFlow.CREATE_WITHOUT_ACTIVATION -> R.string.quick_pin_create_success_no_activation_description
+                                    PinFlow.UPDATE -> R.string.quick_pin_change_success_description
                                 }
                             ),
                             imageConfig = when (pinFlow) {

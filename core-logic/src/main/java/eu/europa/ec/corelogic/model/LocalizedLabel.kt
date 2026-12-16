@@ -22,7 +22,7 @@ import kotlinx.serialization.Serializable
 import java.util.Locale
 
 /**
- * A document or claim name that can be resolved again when the user's language changes.
+ * An issuer, document or claim name that can be resolved again when the user's language changes.
  *
  * @property fallback Name to use when [resolve] cannot find text in [translations].
  * @property translations Names in the order supplied by the issuer.

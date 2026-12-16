@@ -36,6 +36,20 @@ fun Offer.getIssuerName(locale: Locale): String {
     )
 }
 
+/** Retains the displayed issuer name when the offer has a blank name or unreadable metadata. */
+fun Offer.getIssuerNameLabel(fallback: String): LocalizedLabel = runCatching {
+    val metadata = issuerMetadata
+    LocalizedLabel(
+        fallback = metadata.credentialIssuerIdentifier.value.value.host,
+        translations = metadata.display.map { display ->
+            LocalizedLabel.Translation(
+                locale = display.locale,
+                text = display.name.ifBlank { fallback }
+            )
+        }
+    )
+}.getOrElse { LocalizedLabel(fallback) }
+
 fun Offer.getIssuerLogo(locale: Locale): URI? {
     return issuerMetadata.display.getLocalizedValue(
         userLocale = locale,

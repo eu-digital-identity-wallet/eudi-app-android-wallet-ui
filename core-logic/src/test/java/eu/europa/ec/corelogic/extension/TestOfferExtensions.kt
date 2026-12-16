@@ -19,6 +19,9 @@ package eu.europa.ec.corelogic.extension
 import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.openid4vci.CredentialConfiguration
 import eu.europa.ec.eudi.openid4vci.CredentialConfigurationIdentifier
+import eu.europa.ec.eudi.openid4vci.CredentialIssuerEndpoint
+import eu.europa.ec.eudi.openid4vci.CredentialIssuerId
+import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadata
 import eu.europa.ec.eudi.openid4vci.CredentialMetadata
 import eu.europa.ec.eudi.openid4vci.Display
 import eu.europa.ec.eudi.openid4vci.MsoMdocCredential
@@ -28,9 +31,57 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import java.net.URL
 import java.util.Locale
 
 class TestOfferExtensions {
+
+    //region getIssuerNameLabel
+
+    /**
+     * Case 1:
+     * 1. The Greek issuer name is blank and the English name is available.
+     * Case 1 Expected Result:
+     * Only the blank name uses the name previously shown to the user.
+     */
+    @Test
+    fun `Given a blank issuer translation, When resolving its language, Then the displayed name is kept`() {
+        // Given
+        val offer = mockIssuerOffer(
+            listOf(
+                Display(name = "Issuer", locale = Locale.ENGLISH),
+                Display(name = "  ", locale = Locale.forLanguageTag("el")),
+            )
+        )
+
+        // When
+        val label = offer.getIssuerNameLabel(fallback = "Displayed name")
+
+        // Then
+        assertEquals("Displayed name", label.resolve(Locale.forLanguageTag("el-GR")))
+        assertEquals("Issuer", label.resolve(Locale.ENGLISH))
+        assertEquals("Issuer", label.resolve(Locale.FRENCH))
+    }
+
+    /**
+     * Case 2:
+     * 1. The issuer has no display entries.
+     * Case 2 Expected Result:
+     * The label uses the issuer host, just like the offer screen.
+     */
+    @Test
+    fun `Given no issuer display, When resolving the issuer name, Then the issuer host is used`() {
+        // Given
+        val offer = mockIssuerOffer(emptyList())
+
+        // When
+        val label = offer.getIssuerNameLabel(fallback = "Displayed name")
+
+        // Then
+        assertEquals("issuer.example", label.resolve(Locale.ENGLISH))
+    }
+
+    //endregion
 
     //region getFailedDocumentName
 
@@ -104,6 +155,25 @@ class TestOfferExtensions {
     //endregion
 
     //region helper functions
+
+    private fun mockIssuerOffer(display: List<Display>): Offer {
+        val issuerUrl = "https://issuer.example"
+        val offer = mock<Offer>()
+        whenever(offer.issuerMetadata).thenReturn(
+            CredentialIssuerMetadata(
+                credentialIssuerIdentifier = CredentialIssuerId.invoke(issuerUrl).getOrThrow(),
+                credentialEndpoint = CredentialIssuerEndpoint(URL(issuerUrl)),
+                credentialConfigurationsSupported = mapOf(
+                    CredentialConfigurationIdentifier("card") to MsoMdocCredential(
+                        docType = "card",
+                        credentialMetadata = null,
+                    )
+                ),
+                display = display,
+            )
+        )
+        return offer
+    }
 
     private fun mockOffer(vararg configurations: CredentialConfiguration): Offer {
         val offer = mock<Offer>()

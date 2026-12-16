@@ -389,7 +389,7 @@ class AddDocumentInteractorImpl(
         val (textElementsConfig, imageConfig, buttonText) = Triple(
             first = SuccessUIConfig.TextElementsConfig(
                 text = resourceProvider.getString(R.string.issuance_add_document_deferred_success_text),
-                description = resourceProvider.getString(R.string.issuance_add_document_deferred_success_description),
+                descriptionResId = R.string.issuance_add_document_deferred_success_description,
                 color = ThemeColorKey.Pending
             ),
             second = SuccessUIConfig.ImageConfig(

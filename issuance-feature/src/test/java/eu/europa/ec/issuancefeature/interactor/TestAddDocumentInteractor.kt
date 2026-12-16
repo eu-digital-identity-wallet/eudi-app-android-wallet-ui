@@ -45,7 +45,6 @@ import eu.europa.ec.issuancefeature.util.mockedPrimaryButtonText
 import eu.europa.ec.issuancefeature.util.mockedRouteArguments
 import eu.europa.ec.issuancefeature.util.mockedScopedDocuments
 import eu.europa.ec.issuancefeature.util.mockedSuccessContentDescription
-import eu.europa.ec.issuancefeature.util.mockedSuccessDescription
 import eu.europa.ec.issuancefeature.util.mockedSuccessText
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
@@ -1309,8 +1308,6 @@ class TestAddDocumentInteractor {
             .thenReturn(mockedPrimaryButtonText)
         whenever(resourceProvider.getString(AppIcons.InProgress.contentDescriptionId))
             .thenReturn(mockedSuccessContentDescription)
-        whenever(resourceProvider.getString(R.string.issuance_add_document_deferred_success_description))
-            .thenReturn(mockedSuccessDescription)
     }
     //endregion
 
@@ -1319,7 +1316,7 @@ class TestAddDocumentInteractor {
         Triple(
             first = SuccessUIConfig.TextElementsConfig(
                 text = resourceProvider.getString(R.string.issuance_add_document_deferred_success_text),
-                description = resourceProvider.getString(R.string.issuance_add_document_deferred_success_description),
+                descriptionResId = R.string.issuance_add_document_deferred_success_description,
                 color = ThemeColorKey.Pending
             ),
             second = SuccessUIConfig.ImageConfig(

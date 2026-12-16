@@ -16,6 +16,10 @@
 
 package eu.europa.ec.commonfeature.config
 
+import androidx.annotation.StringRes
+import eu.europa.ec.businesslogic.util.LocaleUtils
+import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.AppIconAndTextDataUi
 import eu.europa.ec.uilogic.component.IconDataUi
 import eu.europa.ec.uilogic.component.ThemeColorKey
@@ -72,9 +76,21 @@ data class SuccessUIConfig(
     @Serializable
     data class TextElementsConfig(
         val text: String,
-        val description: String,
-        val color: ThemeColorKey = ThemeColorKey.Success
-    )
+        @StringRes val descriptionResId: Int,
+        val descriptionArgument: LocalizedLabel? = null,
+        val color: ThemeColorKey = ThemeColorKey.Success,
+    ) {
+        internal fun resolveDescription(
+            resourceProvider: ResourceProvider,
+            languageTags: String,
+        ): String {
+            val argument = descriptionArgument
+                ?: return resourceProvider.getString(descriptionResId)
+            val locale =
+                LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+            return resourceProvider.getString(descriptionResId, argument.resolve(locale))
+        }
+    }
 
     companion object Parser : UiSerializableParser {
         override val serializedKeyName = "successConfig"

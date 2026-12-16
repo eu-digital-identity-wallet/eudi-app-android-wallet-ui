@@ -26,6 +26,7 @@ import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.ResolveDocumentOfferPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.eudi.openid4vci.CredentialConfiguration
 import eu.europa.ec.eudi.openid4vci.CredentialConfigurationIdentifier
@@ -53,7 +54,6 @@ import eu.europa.ec.issuancefeature.util.mockedOfferedDocumentDocType
 import eu.europa.ec.issuancefeature.util.mockedOfferedDocumentName
 import eu.europa.ec.issuancefeature.util.mockedPrimaryButtonText
 import eu.europa.ec.issuancefeature.util.mockedRouteArguments
-import eu.europa.ec.issuancefeature.util.mockedSuccessDescription
 import eu.europa.ec.issuancefeature.util.mockedSuccessText
 import eu.europa.ec.issuancefeature.util.mockedTxCode
 import eu.europa.ec.issuancefeature.util.mockedTxCodeFourDigits
@@ -91,6 +91,7 @@ import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ThemeColorKey
 import eu.europa.ec.uilogic.component.utils.PERCENTAGE_25
 import eu.europa.ec.uilogic.serializer.UiSerializer
+import kotlinx.coroutines.flow.flow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -1238,68 +1239,27 @@ class TestDocumentOfferInteractor {
         }
 
     // Case 5:
-    // 1. walletCoreDocumentsController.issueDocumentsByOffer emits
-    // IssueDocumentsPartialState.DeferredSuccess with:
-    // mocked deferred documents
-    // 2. required strings are mocked
-    // 3. triple object with pending text color and primary image tint
-    // 4. uiSerializer.toBase64() serializes the deferred-success config into mockedRouteArguments
+    // 1. A bilingual offer is submitted with a transaction code.
+    // 2. A second offer replaces the cached entry before the deferred result arrives.
 
     // Case 5 Expected Result:
-    // IssueDocumentsInteractorPartialState.DeferredSuccess state, with:
-    // - successRoute equal to "SUCCESS?successConfig=mockedArguments"
+    // The success route contains the description resource and both names from the submitted offer.
     @Test
     fun `Given Case 5, When issueDocuments is called, Then Case 5 Expected Result is returned`() =
         coroutineRule.runTest {
             // Given
-            whenever(
-                resourceProvider.getString(
-                    R.string.issuance_document_offer_deferred_success_description,
-                    mockedIssuerName
-                )
-            ).thenReturn(mockedSuccessDescription)
-
-            mockIssuanceDocumentOfferDeferredSuccessStrings()
-            mockWalletDocumentsControllerIssueByUriEventEmission(
-                offerUri = mockedUriPath1,
-                event = IssueDocumentsPartialState.DeferredSuccess(
-                    deferredDocuments = mockDeferredDocumentsMap()
-                )
+            val offer = mockBilingualOffer()
+            val otherOffer = mockOffer(issuerName = "Other issuer")
+            interactor.credentialOffers[mockedUriPath1] = offer
+            whenever(walletCoreDocumentsController.issueDocumentsByOffer(offer, mockedTxCode))
+                .thenReturn(flow {
+                    interactor.credentialOffers[mockedUriPath1] = otherOffer
+                    emit(IssueDocumentsPartialState.DeferredSuccess(mockDeferredDocumentsMap()))
+                })
+            mockDeferredSuccessRoute(
+                issuerName = mockedLocalizedName(mockedIssuerName, mockedGreekIssuerName)
+                    .copy(fallback = URI.create(mockHttpUrl).host),
             )
-
-            val mockedTripleObject = Triple(
-                first = SuccessUIConfig.TextElementsConfig(
-                    text = mockedSuccessText,
-                    description = mockedSuccessDescription,
-                    color = ThemeColorKey.Pending
-                ),
-                second = SuccessUIConfig.ImageConfig(
-                    type = SuccessUIConfig.ImageConfig.Type.Drawable(icon = AppIcons.InProgress),
-                    tint = ThemeColorKey.Primary,
-                    screenPercentageSize = PERCENTAGE_25,
-                ),
-                third = resourceProvider.getString(R.string.issuance_document_offer_deferred_success_primary_button_text)
-            )
-
-            val config = SuccessUIConfig(
-                textElementsConfig = mockedTripleObject.first,
-                imageConfig = mockedTripleObject.second,
-                buttonConfig = listOf(
-                    SuccessUIConfig.ButtonConfig(
-                        text = mockedTripleObject.third,
-                        style = SuccessUIConfig.ButtonConfig.Style.PRIMARY,
-                        navigation = mockedConfigNavigationTypePop
-                    )
-                ),
-                onBackScreenToNavigate = mockedConfigNavigationTypePop
-            )
-
-            whenever(
-                uiSerializer.toBase64(
-                    model = config,
-                    parser = SuccessUIConfig.Parser
-                )
-            ).thenReturn(mockedRouteArguments)
 
             // When
             interactor.issueDocuments(
@@ -1629,6 +1589,39 @@ class TestDocumentOfferInteractor {
                 )
             }
         }
+
+    // Case 15:
+    // 1. A deferred offer without a transaction code has unreadable issuer metadata.
+    //
+    // Case 15 Expected Result:
+    // The success route keeps the issuer name already displayed to the user.
+    @Test
+    fun `Given unavailable metadata, When issuance is deferred, Then the displayed issuer name is kept`() =
+        coroutineRule.runTest {
+            // Given
+            val offer = mock<Offer>()
+            whenever(offer.issuerMetadata).thenThrow(mockedExceptionWithMessage)
+            interactor.credentialOffers[mockedUriPath1] = offer
+            whenever(walletCoreDocumentsController.issueDocumentsByOffer(offer, null))
+                .thenReturn(IssueDocumentsPartialState.DeferredSuccess(mockDeferredDocumentsMap()).toFlow())
+            mockDeferredSuccessRoute(issuerName = LocalizedLabel(mockedIssuerName))
+
+            // When
+            interactor.issueDocuments(
+                offerUri = mockedUriPath1,
+                issuerName = mockedIssuerName,
+                navigation = mockedConfigNavigationTypePop,
+                txCode = null,
+            ).runFlowTest {
+                // Then
+                assertEquals(
+                    IssueDocumentsInteractorPartialState.DeferredSuccess(
+                        successRoute = "SUCCESS?successConfig=$mockedRouteArguments"
+                    ),
+                    awaitItem()
+                )
+            }
+        }
     //endregion
 
     //region handleUserAuthentication
@@ -1788,11 +1781,35 @@ class TestDocumentOfferInteractor {
         )
     }
 
-    private fun mockIssuanceDocumentOfferDeferredSuccessStrings() {
+    private fun mockDeferredSuccessRoute(issuerName: LocalizedLabel) {
         whenever(resourceProvider.getString(R.string.issuance_document_offer_deferred_success_text))
             .thenReturn(mockedSuccessText)
         whenever(resourceProvider.getString(R.string.issuance_document_offer_deferred_success_primary_button_text))
             .thenReturn(mockedPrimaryButtonText)
+
+        val config = SuccessUIConfig(
+            textElementsConfig = SuccessUIConfig.TextElementsConfig(
+                text = mockedSuccessText,
+                descriptionResId = R.string.issuance_document_offer_deferred_success_description,
+                descriptionArgument = issuerName,
+                color = ThemeColorKey.Pending,
+            ),
+            imageConfig = SuccessUIConfig.ImageConfig(
+                type = SuccessUIConfig.ImageConfig.Type.Drawable(icon = AppIcons.InProgress),
+                tint = ThemeColorKey.Primary,
+                screenPercentageSize = PERCENTAGE_25,
+            ),
+            buttonConfig = listOf(
+                SuccessUIConfig.ButtonConfig(
+                    text = mockedPrimaryButtonText,
+                    style = SuccessUIConfig.ButtonConfig.Style.PRIMARY,
+                    navigation = mockedConfigNavigationTypePop,
+                )
+            ),
+            onBackScreenToNavigate = mockedConfigNavigationTypePop,
+        )
+        whenever(uiSerializer.toBase64(model = config, parser = SuccessUIConfig.Parser))
+            .thenReturn(mockedRouteArguments)
     }
 
     private fun getMockedDocumentRow(itemId: String, title: String): ListItemDataUi = ListItemDataUi(
