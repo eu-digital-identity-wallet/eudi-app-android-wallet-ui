@@ -22,6 +22,7 @@ import eu.europa.ec.corelogic.model.IssuerRegistrationDomain
 import eu.europa.ec.corelogic.model.RegistrationDetailsDomain
 import eu.europa.ec.issuancefeature.interactor.DocumentOfferInteractor
 import eu.europa.ec.issuancefeature.interactor.ResolveDocumentOfferInteractorPartialState
+import eu.europa.ec.issuancefeature.ui.offer.model.DocumentOfferUi
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runCurrent
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -89,14 +91,6 @@ class TestDocumentOfferViewModel {
                 onCancelNavigation = ConfigNavigation(NavigationType.Pop),
             )
         )
-
-        viewModel = DocumentOfferViewModel(
-            resourceProvider = resources,
-            uiSerializer = serializer,
-            offerSerializedConfig = "config",
-            documentOfferInteractor = interactor,
-        )
-        store.put("offer", viewModel)
     }
 
     @After
@@ -126,6 +120,15 @@ class TestDocumentOfferViewModel {
     @Test
     fun `Given a verified issuer with a privacy policy that is not an https web address, When the offer is resolved, Then no policy link is shown`() =
         coroutineRule.runTest {
+            // Given
+            val languageTags = "el-GR"
+            val localizedOffer = DocumentOfferUi(
+                issuerName = "Εκδότης",
+                issuerLogo = null,
+                documents = emptyList(),
+            )
+            whenever(interactor.getLocalizedOffer(OFFER_URI, languageTags)).thenReturn(localizedOffer)
+
             // When
             listOf(
                 "http://issuer.example/privacy",
@@ -134,10 +137,18 @@ class TestDocumentOfferViewModel {
                 "intent://issuer.example#Intent;scheme=https;end",
             ).forEach { url ->
                 resolveOffer(privacyPolicyUrl = url)
+                val initialHeader = viewModel.viewState.value.relyingPartyHeader
+                assertEquals(url, ISSUER_NAME, initialHeader?.relyingParty?.name)
+                assertNull(url, initialHeader?.privacyPolicyUrl)
+
+                viewModel.setEvent(Event.Init(deepLink = null))
+                viewModel.setEvent(Event.LanguageTagsChanged(languageTags))
+                coroutineRule.testScope.runCurrent()
 
                 val header = viewModel.viewState.value.relyingPartyHeader
-                assertEquals(url, ISSUER_NAME, header?.relyingParty?.name)
+                assertEquals(url, localizedOffer.issuerName, header?.relyingParty?.name)
                 assertNull(url, header?.privacyPolicyUrl)
+                assertFalse(viewModel.viewState.value.allowAccept)
             }
 
             // Then
@@ -148,8 +159,11 @@ class TestDocumentOfferViewModel {
         whenever(interactor.resolveDocumentOffer(OFFER_URI)).thenReturn(
             flowOf(
                 ResolveDocumentOfferInteractorPartialState.NoDocument(
-                    issuerName = ISSUER_NAME,
-                    issuerLogo = null,
+                    offer = DocumentOfferUi(
+                        issuerName = ISSUER_NAME,
+                        issuerLogo = null,
+                        documents = emptyList(),
+                    ),
                     issuerRegistration = IssuerRegistrationDomain.Verified(
                         RegistrationDetailsDomain(
                             tradeName = ISSUER_NAME,
@@ -163,6 +177,13 @@ class TestDocumentOfferViewModel {
                 )
             )
         )
+        viewModel = DocumentOfferViewModel(
+            resourceProvider = resources,
+            uiSerializer = serializer,
+            offerSerializedConfig = "config",
+            documentOfferInteractor = interactor,
+        )
+        store.put("offer", viewModel)
         viewModel.setEvent(Event.Init(deepLink = null))
         coroutineRule.testScope.runCurrent()
     }

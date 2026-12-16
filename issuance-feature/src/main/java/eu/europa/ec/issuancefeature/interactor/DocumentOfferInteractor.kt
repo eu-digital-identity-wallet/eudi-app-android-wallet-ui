@@ -23,6 +23,7 @@ import eu.europa.ec.authenticationlogic.model.BiometricCrypto
 import eu.europa.ec.authenticationlogic.secure.SecurePin
 import eu.europa.ec.businesslogic.config.ConfigLogic
 import eu.europa.ec.businesslogic.extension.safeAsync
+import eu.europa.ec.businesslogic.util.LocaleUtils
 import eu.europa.ec.commonfeature.config.SuccessUIConfig
 import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
@@ -30,7 +31,6 @@ import eu.europa.ec.corelogic.controller.ResolveDocumentOfferPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.extension.documentIdentifier
 import eu.europa.ec.corelogic.extension.getIssuerName
-import eu.europa.ec.corelogic.extension.getName
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.IssuerRegistrationDomain
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
@@ -38,6 +38,7 @@ import eu.europa.ec.eudi.openid4vci.TxCodeInputMode
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.issue.openid4vci.Offer
 import eu.europa.ec.issuancefeature.ui.offer.model.DocumentOfferUi
+import eu.europa.ec.issuancefeature.ui.offer.transformer.DocumentOfferTransformer.toListItemDataUiList
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.AppIcons
@@ -48,23 +49,23 @@ import eu.europa.ec.uilogic.navigation.CommonScreens
 import eu.europa.ec.uilogic.navigation.helper.generateComposableArguments
 import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.serializer.UiSerializer
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import java.net.URI
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 sealed class ResolveDocumentOfferInteractorPartialState {
     data class Success(
-        val documents: List<DocumentOfferUi>,
-        val issuerName: String,
-        val issuerLogo: URI?,
+        val offer: DocumentOfferUi,
         val txCodeLength: Int?,
         val issuerRegistration: IssuerRegistrationDomain,
     ) : ResolveDocumentOfferInteractorPartialState()
 
     data class NoDocument(
-        val issuerName: String,
-        val issuerLogo: URI?,
+        val offer: DocumentOfferUi,
         val issuerRegistration: IssuerRegistrationDomain,
     ) : ResolveDocumentOfferInteractorPartialState()
 
@@ -116,6 +117,8 @@ interface DocumentOfferInteractor {
 
     fun resolveDocumentOffer(offerUri: String): Flow<ResolveDocumentOfferInteractorPartialState>
 
+    suspend fun getLocalizedOffer(offerUri: String, languageTags: String): DocumentOfferUi?
+
     fun issueDocuments(
         offerUri: String,
         issuerName: String,
@@ -138,7 +141,8 @@ class DocumentOfferInteractorImpl(
     private val deviceAuthenticationInteractor: DeviceAuthenticationInteractor,
     private val resourceProvider: ResourceProvider,
     private val uiSerializer: UiSerializer,
-    private val configLogic: ConfigLogic
+    private val configLogic: ConfigLogic,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : DocumentOfferInteractor {
 
     private val genericErrorMsg
@@ -148,7 +152,6 @@ class DocumentOfferInteractorImpl(
 
     override fun resolveDocumentOffer(offerUri: String): Flow<ResolveDocumentOfferInteractorPartialState> =
         flow {
-            val userLocale = resourceProvider.getLocale()
             walletCoreDocumentsController.resolveDocumentOffer(
                 offerUri = offerUri
             ).map { response ->
@@ -164,17 +167,12 @@ class DocumentOfferInteractorImpl(
                     }
 
                     is ResolveDocumentOfferPartialState.Success -> {
-
-                        credentialOffers[offerUri] = response.offer
-
-                        val offerHasNoDocuments = response.offer.offeredDocuments.isEmpty()
-                        if (offerHasNoDocuments) {
+                        val offer = response.offer
+                        credentialOffers[offerUri] = offer
+                        val documents = offer.offeredDocuments
+                        if (documents.isEmpty()) {
                             ResolveDocumentOfferInteractorPartialState.NoDocument(
-                                issuerName = response.offer.getIssuerName(userLocale),
-                                issuerLogo = walletCoreDocumentsController.getIssuerLogo(
-                                    response.offer,
-                                    userLocale
-                                ),
+                                offer = offer.toDocumentOfferUi(resourceProvider.getLocale()),
                                 issuerRegistration = response.issuerRegistration,
                             )
                         } else {
@@ -182,7 +180,7 @@ class DocumentOfferInteractorImpl(
                             val codeMinLength = 4
                             val codeMaxLength = 6
 
-                            response.offer.txCodeSpec?.let { txCodeSpec ->
+                            offer.txCodeSpec?.let { txCodeSpec ->
                                 val length = txCodeSpec.length
                                 if (length == null ||
                                     length !in codeMinLength..codeMaxLength ||
@@ -203,7 +201,7 @@ class DocumentOfferInteractorImpl(
                                 walletCoreDocumentsController.getMainPidDocument() != null
 
                             val hasPidInOffer =
-                                response.offer.offeredDocuments.any { offeredDocument ->
+                                documents.any { offeredDocument ->
                                     val id = offeredDocument.documentIdentifier
                                     id == DocumentIdentifier.MdocPid || id == DocumentIdentifier.SdJwtPid
                                 }
@@ -211,17 +209,8 @@ class DocumentOfferInteractorImpl(
                             if (hasMainPid || hasPidInOffer || !configLogic.forcePidActivation) {
 
                                 ResolveDocumentOfferInteractorPartialState.Success(
-                                    documents = response.offer.offeredDocuments.map { offeredDocument ->
-                                        DocumentOfferUi(
-                                            title = offeredDocument.getName(userLocale).orEmpty(),
-                                        )
-                                    },
-                                    issuerName = response.offer.getIssuerName(userLocale),
-                                    issuerLogo = walletCoreDocumentsController.getIssuerLogo(
-                                        response.offer,
-                                        userLocale
-                                    ),
-                                    txCodeLength = response.offer.txCodeSpec?.length,
+                                    offer = offer.toDocumentOfferUi(resourceProvider.getLocale()),
+                                    txCodeLength = offer.txCodeSpec?.length,
                                     issuerRegistration = response.issuerRegistration,
                                 )
                             } else {
@@ -237,11 +226,27 @@ class DocumentOfferInteractorImpl(
             }.collect {
                 emit(it)
             }
-        }.safeAsync {
+        }.safeAsync(dispatcher) {
             ResolveDocumentOfferInteractorPartialState.Failure(
                 errorMessage = it.localizedMessage ?: genericErrorMsg
             )
         }
+
+    override suspend fun getLocalizedOffer(
+        offerUri: String,
+        languageTags: String,
+    ): DocumentOfferUi? = withContext(dispatcher) {
+        runCatching {
+            val locale = LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+            credentialOffers[offerUri]?.toDocumentOfferUi(locale)
+        }.getOrNull()
+    }
+
+    private fun Offer.toDocumentOfferUi(locale: Locale): DocumentOfferUi = DocumentOfferUi(
+        issuerName = getIssuerName(locale),
+        issuerLogo = walletCoreDocumentsController.getIssuerLogo(this, locale),
+        documents = offeredDocuments.toListItemDataUiList(locale),
+    )
 
     override fun issueDocuments(
         offerUri: String,

@@ -16,6 +16,11 @@
 
 package eu.europa.ec.issuancefeature.ui.offer.model
 
+import eu.europa.ec.uilogic.component.ListItemDataUi
+import java.net.URI
+
 data class DocumentOfferUi(
-    val title: String,
+    val issuerName: String,
+    val issuerLogo: URI?,
+    val documents: List<ListItemDataUi>,
 )

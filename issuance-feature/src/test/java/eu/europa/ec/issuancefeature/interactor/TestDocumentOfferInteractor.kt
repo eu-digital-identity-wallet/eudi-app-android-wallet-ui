@@ -26,9 +26,9 @@ import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.ResolveDocumentOfferPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
-import eu.europa.ec.corelogic.extension.getIssuerName
 import eu.europa.ec.corelogic.model.FormatType
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
+import eu.europa.ec.eudi.openid4vci.CredentialConfiguration
 import eu.europa.ec.eudi.openid4vci.CredentialConfigurationIdentifier
 import eu.europa.ec.eudi.openid4vci.CredentialIssuerEndpoint
 import eu.europa.ec.eudi.openid4vci.CredentialIssuerId
@@ -36,6 +36,7 @@ import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadata
 import eu.europa.ec.eudi.openid4vci.CredentialMetadata
 import eu.europa.ec.eudi.openid4vci.Display
 import eu.europa.ec.eudi.openid4vci.MsoMdocCredential
+import eu.europa.ec.eudi.openid4vci.SdJwtVcCredential
 import eu.europa.ec.eudi.openid4vci.TxCode
 import eu.europa.ec.eudi.openid4vci.TxCodeInputMode
 import eu.europa.ec.eudi.wallet.document.DocumentId
@@ -63,15 +64,19 @@ import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
+import eu.europa.ec.testfeature.util.mockedIssuerLogo
 import eu.europa.ec.testfeature.util.mockedIssuerName
 import eu.europa.ec.testfeature.util.mockedMdlDocName
 import eu.europa.ec.testfeature.util.mockedMdlId
 import eu.europa.ec.testfeature.util.mockedMdocMdlDocType
 import eu.europa.ec.testfeature.util.mockedMdocPidDocType
 import eu.europa.ec.testfeature.util.mockedNotifyOnAuthenticationFailure
+import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedPlainFailureMessage
+import eu.europa.ec.testfeature.util.mockedSdJwtPidVct
 import eu.europa.ec.testfeature.util.mockedUriPath1
+import eu.europa.ec.testfeature.util.mockedUriPath2
 import eu.europa.ec.testfeature.util.mockedVerifiedIssuerRegistration
 import eu.europa.ec.testfeature.util.securePin
 import eu.europa.ec.testlogic.extension.runFlowTest
@@ -79,11 +84,14 @@ import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.extension.toFlow
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import eu.europa.ec.uilogic.component.AppIcons
+import eu.europa.ec.uilogic.component.ListItemDataUi
+import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ThemeColorKey
 import eu.europa.ec.uilogic.component.utils.PERCENTAGE_25
 import eu.europa.ec.uilogic.serializer.UiSerializer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -91,9 +99,11 @@ import org.mockito.Mock
 import org.mockito.Mockito.mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.inOrder
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.net.URI
 import java.net.URL
 import java.util.Locale
 
@@ -139,7 +149,8 @@ class TestDocumentOfferInteractor {
             deviceAuthenticationInteractor = deviceAuthenticationInteractor,
             resourceProvider = resourceProvider,
             uiSerializer = uiSerializer,
-            configLogic = configLogic
+            configLogic = configLogic,
+            dispatcher = coroutineRule.testDispatcher,
         )
         biometricCrypto = BiometricCrypto(cryptoObject = null)
 
@@ -183,8 +194,11 @@ class TestDocumentOfferInteractor {
             // When
             interactor.resolveDocumentOffer(mockedUriPath1).runFlowTest {
                 val expectedResult = ResolveDocumentOfferInteractorPartialState.NoDocument(
-                    issuerName = mockedOffer.getIssuerName(mockedDefaultLocale),
-                    issuerLogo = null,
+                    offer = DocumentOfferUi(
+                        issuerName = mockedIssuerName,
+                        issuerLogo = null,
+                        documents = emptyList(),
+                    ),
                     issuerRegistration = mockedVerifiedIssuerRegistration,
                 )
 
@@ -373,7 +387,7 @@ class TestDocumentOfferInteractor {
 
     // Case 4 Expected Result:
     // ResolveDocumentOfferInteractorPartialState.Success state, with:
-    // - DocumentUiItem list, with non-localized document names, using DocTypes.
+    // - The first published document name when the current language is unavailable.
     // - issuer name
     // - and txCodeLength
     @Test
@@ -408,16 +422,13 @@ class TestDocumentOfferInteractor {
 
             // When
             interactor.resolveDocumentOffer(mockedUriPath1).runFlowTest {
-                val expectedList = listOf(
-                    DocumentOfferUi(
-                        title = mockedOfferedDocumentName,
-                    )
-                )
                 val expectedResult = ResolveDocumentOfferInteractorPartialState.Success(
-                    documents = expectedList,
-                    issuerName = mockedIssuerName,
+                    offer = DocumentOfferUi(
+                        issuerName = mockedIssuerName,
+                        issuerLogo = null,
+                        documents = listOf(getMockedDocumentRow("0", mockedOfferedDocumentName)),
+                    ),
                     txCodeLength = mockedTxCodeFourDigits,
-                    issuerLogo = null,
                     issuerRegistration = mockedVerifiedIssuerRegistration,
                 )
 
@@ -467,16 +478,13 @@ class TestDocumentOfferInteractor {
 
             // When
             interactor.resolveDocumentOffer(mockedUriPath1).runFlowTest {
-                val expectedDocumentsUiList = listOf(
-                    DocumentOfferUi(
-                        title = mockedOfferedDocumentName,
-                    )
-                )
                 val expectedResult = ResolveDocumentOfferInteractorPartialState.Success(
-                    documents = expectedDocumentsUiList,
-                    issuerName = mockedIssuerName,
+                    offer = DocumentOfferUi(
+                        issuerName = mockedIssuerName,
+                        issuerLogo = null,
+                        documents = listOf(getMockedDocumentRow("0", mockedOfferedDocumentName)),
+                    ),
                     txCodeLength = mockedOffer.txCodeSpec?.length,
-                    issuerLogo = null,
                     issuerRegistration = mockedVerifiedIssuerRegistration,
                 )
 
@@ -604,8 +612,6 @@ class TestDocumentOfferInteractor {
                 assertEquals(expectedResult, awaitItem())
             }
         }
-    //endregion
-
     // Case 11:
     // Offer with txCodeSpec = null. The `safeLet` over `response.offer.txCodeSpec?.inputMode`
     // and `?.length` returns null → both inner branches are skipped via the safe-call
@@ -750,6 +756,210 @@ class TestDocumentOfferInteractor {
                 )
             }
         }
+
+    //endregion
+
+    //region getLocalizedOffer
+
+    /**
+     * Case 1:
+     * 1. The resolved offer contains an SD-JWT PID followed by an mdoc driving licence.
+     * 2. The language changes from English to Greek and back.
+     *
+     * Case 1 Expected Result:
+     * The issuer name, approved logo and titles follow the language. The document order and
+     * row IDs stay the same without resolving the offer or checking the PID again.
+     */
+    @Test
+    fun `Given a resolved offer, When the language changes, Then the issuer and documents update in offer order`() =
+        coroutineRule.runTest {
+            // Given
+            val offer = mockBilingualOffer(
+                SdJwtVcCredential(
+                    type = mockedSdJwtPidVct,
+                    credentialMetadata = CredentialMetadata(
+                        display = bilingualDisplay(mockedPidDocName, mockedGreekPidName)
+                    ),
+                ),
+                MsoMdocCredential(
+                    docType = mockedMdocMdlDocType,
+                    credentialMetadata = CredentialMetadata(
+                        display = bilingualDisplay(mockedMdlDocName, mockedGreekMdlName)
+                    ),
+                ),
+            )
+            val greekLogo = URI.create(mockedIssuerLogo)
+            whenever(walletCoreDocumentsController.getIssuerLogo(offer, mockedGreekLocale))
+                .thenReturn(greekLogo)
+            mockWalletDocumentsControllerResolveOfferEventEmission(
+                event = ResolveDocumentOfferPartialState.Success(
+                    offer = offer,
+                    issuerRegistration = mockedVerifiedIssuerRegistration,
+                )
+            )
+
+            // When
+            interactor.resolveDocumentOffer(mockedUriPath1).runFlowTest {
+                val initial = awaitItem() as ResolveDocumentOfferInteractorPartialState.Success
+                val greek = interactor.getLocalizedOffer(mockedUriPath1, "el-GR,en-US")
+                val english = interactor.getLocalizedOffer(mockedUriPath1, "en-GB")
+
+                // Then
+                assertEquals(
+                    DocumentOfferUi(
+                        issuerName = mockedIssuerName,
+                        issuerLogo = null,
+                        documents = listOf(
+                            getMockedDocumentRow("0", mockedPidDocName),
+                            getMockedDocumentRow("1", mockedMdlDocName),
+                        ),
+                    ),
+                    initial.offer,
+                )
+                assertEquals(
+                    DocumentOfferUi(
+                        issuerName = mockedGreekIssuerName,
+                        issuerLogo = greekLogo,
+                        documents = listOf(
+                            getMockedDocumentRow("0", mockedGreekPidName),
+                            getMockedDocumentRow("1", mockedGreekMdlName),
+                        ),
+                    ),
+                    greek,
+                )
+                assertEquals(initial.offer, english)
+                verify(walletCoreDocumentsController, times(1)).resolveDocumentOffer(mockedUriPath1)
+                verify(walletCoreDocumentsController, times(1)).getMainPidDocument()
+            }
+        }
+
+    /**
+     * Case 2:
+     * 1. One offer translates only the issuer and has no credential metadata.
+     * 2. Another offer translates only one of its two documents.
+     *
+     * Case 2 Expected Result:
+     * Each URI selects its own offer. Missing names fall back independently to the first
+     * available name or to the mdoc document type and SD-JWT VCT.
+     */
+    @Test
+    fun `Given two offers with partial translations, When localizing each URI, Then each field uses its own fallback`() =
+        coroutineRule.runTest {
+            // Given
+            interactor.credentialOffers[mockedUriPath1] = mockBilingualOffer(
+                MsoMdocCredential(docType = mockedMdocMdlDocType, credentialMetadata = null),
+                SdJwtVcCredential(type = mockedSdJwtPidVct, credentialMetadata = null),
+            )
+            interactor.credentialOffers[mockedUriPath2] = mockOffer(
+                issuerName = mockedIssuerName,
+                offeredDocuments = listOf(
+                    mockOfferedDocument(display = bilingualDisplay(mockedMdlDocName, mockedGreekMdlName)),
+                    mockOfferedDocument(name = mockedPidDocName),
+                ),
+            )
+
+            // When
+            val first = interactor.getLocalizedOffer(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+            val second = interactor.getLocalizedOffer(mockedUriPath2, mockedGreekLocale.toLanguageTag())
+
+            // Then
+            assertEquals(mockedGreekIssuerName, first?.issuerName)
+            assertEquals(
+                listOf(
+                    getMockedDocumentRow("0", mockedMdocMdlDocType),
+                    getMockedDocumentRow("1", mockedSdJwtPidVct),
+                ),
+                first?.documents,
+            )
+            assertEquals(mockedIssuerName, second?.issuerName)
+            assertEquals(
+                listOf(
+                    getMockedDocumentRow("0", mockedGreekMdlName),
+                    getMockedDocumentRow("1", mockedPidDocName),
+                ),
+                second?.documents,
+            )
+        }
+
+    /**
+     * Case 3:
+     * 1. The issuer provides translations but the resolved offer has no documents.
+     *
+     * Case 3 Expected Result:
+     * The issuer can still be localized without another resolve.
+     */
+    @Test
+    fun `Given an empty offer, When the language changes, Then the issuer updates and the list stays empty`() =
+        coroutineRule.runTest {
+            // Given
+            val offer = mockBilingualOffer()
+            mockWalletDocumentsControllerResolveOfferEventEmission(
+                event = ResolveDocumentOfferPartialState.Success(
+                    offer = offer,
+                    issuerRegistration = mockedVerifiedIssuerRegistration,
+                )
+            )
+
+            // When
+            interactor.resolveDocumentOffer(mockedUriPath1).runFlowTest {
+                val initial = awaitItem() as ResolveDocumentOfferInteractorPartialState.NoDocument
+                val greek = interactor.getLocalizedOffer(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+
+                // Then
+                assertEquals(mockedIssuerName, initial.offer.issuerName)
+                assertEquals(initial.offer.copy(issuerName = mockedGreekIssuerName), greek)
+                verify(walletCoreDocumentsController, times(1)).resolveDocumentOffer(mockedUriPath1)
+                verify(walletCoreDocumentsController, never()).getMainPidDocument()
+            }
+        }
+
+    /**
+     * Case 4:
+     * 1. Only a different offer URI has been resolved.
+     *
+     * Case 4 Expected Result:
+     * No replacement data is returned and no resolve starts.
+     */
+    @Test
+    fun `Given an unknown URI, When localizing the offer, Then no replacement is returned`() =
+        coroutineRule.runTest {
+            // Given
+            interactor.credentialOffers[mockedUriPath1] = mockBilingualOffer()
+
+            // When
+            val result = interactor.getLocalizedOffer(mockedUriPath2, mockedGreekLocale.toLanguageTag())
+
+            // Then
+            assertNull(result)
+            verify(walletCoreDocumentsController, never()).resolveDocumentOffer(mockedUriPath2)
+        }
+
+    /**
+     * Case 5:
+     * 1. Selecting the issuer logo fails while preparing the localized offer.
+     *
+     * Case 5 Expected Result:
+     * No partial update is returned and the same offer remains available for a later update.
+     */
+    @Test
+    fun `Given a failed language update, When localizing again, Then the cached offer is still available`() =
+        coroutineRule.runTest {
+            // Given
+            val offer = mockBilingualOffer()
+            interactor.credentialOffers[mockedUriPath1] = offer
+            whenever(walletCoreDocumentsController.getIssuerLogo(offer, mockedGreekLocale))
+                .thenThrow(mockedExceptionWithMessage)
+
+            // When
+            val failed = interactor.getLocalizedOffer(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+            val english = interactor.getLocalizedOffer(mockedUriPath1, mockedDefaultLocale.toLanguageTag())
+
+            // Then
+            assertNull(failed)
+            assertEquals(mockedIssuerName, english?.issuerName)
+        }
+
+    //endregion
 
     //region issueDocuments
 
@@ -1479,6 +1689,35 @@ class TestDocumentOfferInteractor {
             .thenReturn(mockedPrimaryButtonText)
     }
 
+    private fun getMockedDocumentRow(itemId: String, title: String): ListItemDataUi = ListItemDataUi(
+        itemId = itemId,
+        mainContentData = ListItemMainContentDataUi.Text(text = title),
+    )
+
+    private fun bilingualDisplay(english: String, greek: String): List<Display> = listOf(
+        Display(name = english, locale = mockedDefaultLocale),
+        Display(name = greek, locale = Locale.forLanguageTag("el")),
+    )
+
+    private fun mockBilingualOffer(vararg configurations: CredentialConfiguration): Offer {
+        val offer = mock<Offer>()
+        val documents = configurations.mapIndexed { index, configuration ->
+            Offer.OfferedDocument(
+                offer = offer,
+                configurationIdentifier = CredentialConfigurationIdentifier("config-$index"),
+                configuration = configuration,
+            )
+        }
+        whenever(offer.offeredDocuments).thenReturn(documents)
+        whenever(offer.issuerMetadata).thenReturn(
+            mockCredentialIssuerMetadata(
+                display = bilingualDisplay(mockedIssuerName, mockedGreekIssuerName),
+                docType = mockedOfferedDocumentDocType,
+            )
+        )
+        return offer
+    }
+
     private fun mockOffer(
         issuerName: String,
         offeredDocuments: List<Offer.OfferedDocument> = listOf(),
@@ -1490,15 +1729,15 @@ class TestDocumentOfferInteractor {
             whenever(this.txCodeSpec).thenReturn(txCodeSpec)
             whenever(this.issuerMetadata).thenReturn(
                 mockCredentialIssuerMetadata(
-                    issuerName,
-                    docType
+                    display = listOf(Display(name = issuerName, locale = mockedDefaultLocale)),
+                    docType = docType,
                 )
             )
         }
     }
 
     private fun mockCredentialIssuerMetadata(
-        issuerName: String,
+        display: List<Display>,
         docType: String
     ): CredentialIssuerMetadata {
         return CredentialIssuerMetadata(
@@ -1510,12 +1749,7 @@ class TestDocumentOfferInteractor {
                     credentialMetadata = null
                 )
             ),
-            display = listOf(
-                Display(
-                    name = issuerName,
-                    locale = mockedDefaultLocale
-                )
-            )
+            display = display,
         )
     }
 
@@ -1550,6 +1784,11 @@ class TestDocumentOfferInteractor {
     //endregion
 
     //region mocked objects
+    private val mockedGreekLocale = Locale.forLanguageTag("el-GR")
+    private val mockedGreekIssuerName = "Εκδότης"
+    private val mockedGreekPidName = "Ταυτότητα"
+    private val mockedGreekMdlName = "Άδεια οδήγησης"
+
     private val mockedOfferedDocumentsList = listOf(
         mockOfferedDocument()
     )

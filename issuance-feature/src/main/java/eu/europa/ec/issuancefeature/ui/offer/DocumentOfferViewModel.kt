@@ -34,7 +34,7 @@ import eu.europa.ec.issuancefeature.di.getOrNullCredentialOfferScope
 import eu.europa.ec.issuancefeature.interactor.DocumentOfferInteractor
 import eu.europa.ec.issuancefeature.interactor.IssueDocumentsInteractorPartialState
 import eu.europa.ec.issuancefeature.interactor.ResolveDocumentOfferInteractorPartialState
-import eu.europa.ec.issuancefeature.ui.offer.transformer.DocumentOfferTransformer.toListItemDataUiList
+import eu.europa.ec.issuancefeature.ui.offer.model.DocumentOfferUi
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.ListItemDataUi
@@ -60,7 +60,7 @@ import java.net.URI
 data class State(
     val offerUiConfig: OfferUiConfig,
 
-    val isLoading: Boolean = true,
+    val isLoading: Boolean = false,
     val relyingPartyHeader: RelyingPartyHeaderUi? = null,
     val error: ContentErrorConfig? = null,
     val isInitialised: Boolean = false,
@@ -75,11 +75,12 @@ data class State(
     val sheetContent: DocumentOfferBottomSheetContent = DocumentOfferBottomSheetContent.IssuerNotTrusted,
 ) : ViewState {
     val allowAccept: Boolean
-        get() = !noDocument
+        get() = isInitialised && !noDocument
 }
 
 sealed class Event : ViewEvent {
     data class Init(val deepLink: Uri?) : Event()
+    data class LanguageTagsChanged(val languageTags: String) : Event()
     data object BackButtonPressed : Event()
     data object OnPause : Event()
     data class OnResumeIssuance(val uri: String) : Event()
@@ -140,6 +141,7 @@ class DocumentOfferViewModel(
 ) : MviViewModel<Event, State, Effect>() {
 
     private var _documentOfferInteractor: DocumentOfferInteractor? = documentOfferInteractor
+    private var displayLanguageTags: String? = null
 
     private val documentOfferInteractor: DocumentOfferInteractor
         get() = _documentOfferInteractor
@@ -162,15 +164,18 @@ class DocumentOfferViewModel(
     override fun handleEvents(event: Event) {
         when (event) {
             is Event.Init -> {
-                if (viewState.value.documents.isEmpty()) {
+                val state = viewState.value
+                if (!state.isInitialised && !state.isLoading) {
                     resolveDocumentOffer(
-                        offerUri = viewState.value.offerUiConfig.offerUri,
+                        offerUri = state.offerUiConfig.offerUri,
                         deepLink = event.deepLink
                     )
                 } else {
                     handleDeepLink(event.deepLink)
                 }
             }
+
+            is Event.LanguageTagsChanged -> onLanguageTagsChanged(event.languageTags)
 
             is Event.BackButtonPressed -> {
                 if (viewState.value.bottomSheetClosingInProgress) return
@@ -274,10 +279,39 @@ class DocumentOfferViewModel(
         }
     }
 
+    private fun onLanguageTagsChanged(languageTags: String) {
+        val tags = languageTags.ifEmpty { resourceProvider.getLocale().toLanguageTag() }
+        if (displayLanguageTags == tags) return
+        displayLanguageTags = tags
+        val state = viewState.value
+        val header = state.relyingPartyHeader ?: return
+
+        viewModelScope.launch {
+            val offer = documentOfferInteractor.getLocalizedOffer(
+                offerUri = state.offerUiConfig.offerUri,
+                languageTags = tags,
+            ) ?: return@launch
+            if (displayLanguageTags != tags) return@launch
+
+            val issuer = header.relyingParty
+                .copy(
+                    name = offer.issuerName,
+                    logo = offer.issuerLogo
+                )
+
+            setState {
+                copy(
+                    relyingPartyHeader = header.copy(relyingParty = issuer),
+                    documents = offer.documents,
+                )
+            }
+        }
+    }
+
     private fun resolveDocumentOffer(offerUri: String, deepLink: Uri? = null) {
         setState {
             copy(
-                isLoading = documents.isEmpty(),
+                isLoading = true,
                 error = null
             )
         }
@@ -314,47 +348,46 @@ class DocumentOfferViewModel(
                     }
 
                     is ResolveDocumentOfferInteractorPartialState.Success -> {
-                        val relyingPartyHeader = buildRelyingPartyHeader(
-                            issuerName = response.issuerName,
-                            issuerLogo = response.issuerLogo,
+                        showOffer(
+                            offer = response.offer,
+                            txCodeLength = response.txCodeLength,
                             issuerRegistration = response.issuerRegistration,
                         )
-
-                        setState {
-                            copy(
-                                isLoading = false,
-                                error = null,
-                                documents = response.documents.toListItemDataUiList(),
-                                isInitialised = true,
-                                noDocument = false,
-                                txCodeLength = response.txCodeLength,
-                                relyingPartyHeader = relyingPartyHeader,
-                            )
-                        }
-
                         handleDeepLink(deepLink)
                     }
 
                     is ResolveDocumentOfferInteractorPartialState.NoDocument -> {
-                        val relyingPartyHeader = buildRelyingPartyHeader(
-                            issuerName = response.issuerName,
-                            issuerLogo = response.issuerLogo,
+                        showOffer(
+                            offer = response.offer,
+                            txCodeLength = null,
                             issuerRegistration = response.issuerRegistration,
                         )
-
-                        setState {
-                            copy(
-                                isLoading = false,
-                                error = null,
-                                documents = emptyList(),
-                                isInitialised = true,
-                                noDocument = true,
-                                relyingPartyHeader = relyingPartyHeader,
-                            )
-                        }
                     }
                 }
             }
+        }
+    }
+
+    private fun showOffer(
+        offer: DocumentOfferUi,
+        txCodeLength: Int?,
+        issuerRegistration: IssuerRegistrationDomain,
+    ) {
+        val header = buildRelyingPartyHeader(
+            issuerName = offer.issuerName,
+            issuerLogo = offer.issuerLogo,
+            issuerRegistration = issuerRegistration,
+        )
+        setState {
+            copy(
+                isLoading = false,
+                error = null,
+                documents = offer.documents,
+                isInitialised = true,
+                noDocument = offer.documents.isEmpty(),
+                txCodeLength = txCodeLength,
+                relyingPartyHeader = header,
+            )
         }
     }
 
