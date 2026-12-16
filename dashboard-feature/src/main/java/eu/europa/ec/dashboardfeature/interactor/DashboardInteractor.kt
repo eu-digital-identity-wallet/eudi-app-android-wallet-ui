@@ -17,10 +17,14 @@
 package eu.europa.ec.dashboardfeature.interactor
 
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
+import eu.europa.ec.businesslogic.util.LocaleUtils
+import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
+import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.worker.DeferredIssuanceScheduler
 import eu.europa.ec.corelogic.worker.WalletWorkScheduler
 import eu.europa.ec.dashboardfeature.ui.dashboard.model.SideMenuItemUi
 import eu.europa.ec.dashboardfeature.ui.dashboard.model.SideMenuTypeUi
+import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.AppIcons
@@ -28,9 +32,19 @@ import eu.europa.ec.uilogic.component.ListItemDataUi
 import eu.europa.ec.uilogic.component.ListItemLeadingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 interface DashboardInteractor {
     fun getSideMenuOptions(): List<SideMenuItemUi>
+
+    /** Omits unavailable documents so the sheet can keep their last displayed names. */
+    suspend fun getLocalizedRevokedDocumentNames(
+        documentIds: List<DocumentId>,
+        languageTag: String,
+    ): Map<DocumentId, String>
 
     /**
      * Activates checks only from an unlocked Dashboard, including Deferred recovery for this wallet
@@ -46,6 +60,8 @@ class DashboardInteractorImpl(
     private val walletWorkScheduler: WalletWorkScheduler,
     private val sessionController: SessionController,
     private val deferredIssuanceScheduler: DeferredIssuanceScheduler,
+    private val walletCoreDocumentsController: WalletCoreDocumentsController,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : DashboardInteractor {
 
     override fun getSideMenuOptions(): List<SideMenuItemUi> {
@@ -103,6 +119,25 @@ class DashboardInteractorImpl(
                     ),
                 )
             )
+        }
+    }
+
+    override suspend fun getLocalizedRevokedDocumentNames(
+        documentIds: List<DocumentId>,
+        languageTag: String,
+    ): Map<DocumentId, String> = withContext(dispatcher) {
+        val locale = LocaleUtils.getLocaleFromSelectedLanguage(languageTag)
+        buildMap {
+            documentIds.forEach { documentId ->
+                val name = try {
+                    walletCoreDocumentsController.getDocumentById(documentId)?.localizedName(locale)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    null
+                }
+                if (name != null) put(documentId, name)
+            }
         }
     }
 

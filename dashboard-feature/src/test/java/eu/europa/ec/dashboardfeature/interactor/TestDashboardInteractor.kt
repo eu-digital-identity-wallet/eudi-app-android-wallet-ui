@@ -17,19 +17,34 @@
 package eu.europa.ec.dashboardfeature.interactor
 
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
+import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.worker.DeferredIssuanceScheduler
 import eu.europa.ec.corelogic.worker.WalletWorkScheduler
 import eu.europa.ec.dashboardfeature.ui.dashboard.model.SideMenuTypeUi
+import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockResourceProviderStrings
+import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
+import eu.europa.ec.testfeature.util.getMockedSdJwtFullPid
+import eu.europa.ec.testfeature.util.mockedDefaultLocale
+import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
+import eu.europa.ec.testfeature.util.mockedMdlId
+import eu.europa.ec.testfeature.util.mockedPidDocName
+import eu.europa.ec.testfeature.util.mockedPidId
+import eu.europa.ec.testfeature.util.mockedSdJwtPidId
+import eu.europa.ec.testlogic.extension.runTest
+import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import eu.europa.ec.uilogic.component.AppIcons
 import eu.europa.ec.uilogic.component.ListItemLeadingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
+import kotlinx.coroutines.CancellationException
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
@@ -39,6 +54,12 @@ import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 
 class TestDashboardInteractor {
+
+    @get:Rule
+    val coroutineRule = CoroutineTestRule()
+
+    @Mock
+    private lateinit var walletCoreDocumentsController: WalletCoreDocumentsController
 
     @Mock
     private lateinit var resourceProvider: ResourceProvider
@@ -65,6 +86,8 @@ class TestDashboardInteractor {
             walletWorkScheduler = walletWorkScheduler,
             sessionController = sessionController,
             deferredIssuanceScheduler = deferredIssuanceScheduler,
+            walletCoreDocumentsController = walletCoreDocumentsController,
+            dispatcher = coroutineRule.testDispatcher,
         )
     }
 
@@ -165,6 +188,83 @@ class TestDashboardInteractor {
         verify(resourceProvider, times(1)).getString(R.string.trust_mark_about_title)
     }
 
+    //region getLocalizedRevokedDocumentNames
+
+    // Case 1:
+    // 1. Two revoked PIDs share an English name. Only the mdoc has a Greek translation.
+    //
+    // Case 1 Expected Result:
+    // Each document keeps its own name by ID when switching to Greek and back to English.
+    @Test
+    fun `Given two revoked PIDs, When the language changes, Then only the translated name changes`() =
+        coroutineRule.runTest {
+            // Given
+            mockGetDocumentById(getMockedPidWithLocalizedMetadata())
+            mockGetDocumentById(getMockedSdJwtFullPid())
+            val ids = listOf(mockedSdJwtPidId, mockedPidId)
+
+            // When
+            val greek = interactor.getLocalizedRevokedDocumentNames(ids, mockedGreekLanguageTag)
+            val english = interactor.getLocalizedRevokedDocumentNames(ids, mockedDefaultLocale.toLanguageTag())
+
+            // Then
+            assertEquals(mapOf(mockedSdJwtPidId to mockedPidDocName, mockedPidId to mockedGreekPidName), greek)
+            assertEquals(mapOf(mockedSdJwtPidId to mockedPidDocName, mockedPidId to mockedPidDocName), english)
+            verifyNoInteractions(walletWorkScheduler, deferredIssuanceScheduler)
+        }
+
+    // Case 2:
+    // 1. One lookup fails and another document has been deleted since the notification.
+    //
+    // Case 2 Expected Result:
+    // Only the remaining document gets a replacement name.
+    @Test
+    fun `Given unavailable documents, When refreshing the names, Then other documents still update`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(walletCoreDocumentsController.getDocumentById(mockedMdlId))
+                .thenThrow(mockedExceptionWithMessage)
+            whenever(walletCoreDocumentsController.getDocumentById(mockedSdJwtPidId)).thenReturn(null)
+            mockGetDocumentById(getMockedPidWithLocalizedMetadata())
+
+            // When
+            val names = interactor.getLocalizedRevokedDocumentNames(
+                documentIds = listOf(mockedMdlId, mockedSdJwtPidId, mockedPidId),
+                languageTag = mockedGreekLanguageTag,
+            )
+
+            // Then
+            assertEquals(mapOf(mockedPidId to mockedGreekPidName), names)
+        }
+
+    // Case 3:
+    // 1. The document lookup is cancelled.
+    //
+    // Case 3 Expected Result:
+    // Cancellation propagates to the caller.
+    @Test
+    fun `Given a cancelled lookup, When refreshing the names, Then cancellation propagates`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(walletCoreDocumentsController.getDocumentById(mockedPidId))
+                .thenThrow(CancellationException())
+
+            // When
+            val result = runCatching {
+                interactor.getLocalizedRevokedDocumentNames(listOf(mockedPidId), mockedGreekLanguageTag)
+            }
+
+            // Then
+            assertTrue(result.exceptionOrNull() is CancellationException)
+        }
+
+    //endregion
+
+    //region helper functions
+    private fun mockGetDocumentById(document: IssuedDocument) {
+        whenever(walletCoreDocumentsController.getDocumentById(document.id)).thenReturn(document)
+    }
+
     private fun mockStringsNeededForGetSideMenuOptions(resourcesProvider: ResourceProvider) {
         mockResourceProviderStrings(
             resourcesProvider,
@@ -176,6 +276,10 @@ class TestDashboardInteractor {
         )
     }
 
+    //endregion
+
+    private val mockedGreekLanguageTag = "el-GR"
+    private val mockedGreekPidName = "Ταυτότητα"
     private val changePinText = "Change PIN"
     private val settingsText = "Settings"
     private val mockedAboutText = "About EUDI Wallet"

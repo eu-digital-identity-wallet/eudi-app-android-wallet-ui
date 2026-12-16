@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -158,7 +159,7 @@ internal fun DashboardScreen(
                 sheetState = bottomSheetState
             ) {
                 DashboardSheetContent(
-                    sheetContent = state.sheetContent,
+                    state = state,
                     onEventSent = {
                         viewModel.setEvent(it)
                     }
@@ -335,11 +336,16 @@ private fun handleNavigationEffect(
 
 @Composable
 private fun DashboardSheetContent(
-    sheetContent: DashboardBottomSheetContent,
+    state: State,
     onEventSent: (event: Event) -> Unit,
 ) {
-    when (sheetContent) {
-        is DashboardBottomSheetContent.DocumentRevocation -> {
+    when (state.sheetContent) {
+        DashboardBottomSheetContent.DocumentRevocation -> {
+            val languageTags = LocalConfiguration.current.locales.toLanguageTags()
+            LaunchedEffect(languageTags) {
+                onEventSent(Event.BottomSheet.DocumentRevocation.LanguageTagsChanged(languageTags))
+            }
+
             BottomSheetWithOptionsList(
                 textData = BottomSheetTextDataUi(
                     title = stringResource(
@@ -349,7 +355,7 @@ private fun DashboardSheetContent(
                         id = R.string.dashboard_bottom_sheet_revoked_document_dialog_subtitle
                     ),
                 ),
-                options = sheetContent.options,
+                options = state.revokedDocumentOptions,
                 onEventSent = onEventSent,
             )
         }

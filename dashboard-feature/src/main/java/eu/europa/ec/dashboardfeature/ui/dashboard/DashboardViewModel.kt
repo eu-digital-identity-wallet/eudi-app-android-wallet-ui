@@ -18,6 +18,7 @@ package eu.europa.ec.dashboardfeature.ui.dashboard
 
 import android.content.Intent
 import android.net.Uri
+import androidx.lifecycle.viewModelScope
 import eu.europa.ec.commonfeature.config.OfferUiConfig
 import eu.europa.ec.commonfeature.config.PresentationMode
 import eu.europa.ec.commonfeature.config.RequestUriConfig
@@ -49,6 +50,7 @@ import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.navigation.helper.hasDeepLink
 import eu.europa.ec.uilogic.navigation.helper.hasIntentAction
 import eu.europa.ec.uilogic.serializer.UiSerializer
+import kotlinx.coroutines.launch
 
 data class State(
 
@@ -60,9 +62,8 @@ data class State(
     val menuAnimationDuration: Int = 1500,
 
     val isBottomSheetOpen: Boolean = false,
-    val sheetContent: DashboardBottomSheetContent = DashboardBottomSheetContent.DocumentRevocation(
-        options = emptyList()
-    ),
+    val sheetContent: DashboardBottomSheetContent = DashboardBottomSheetContent.DocumentRevocation,
+    val revokedDocumentOptions: List<ModalOptionUi<Event.BottomSheet.DocumentRevocation.OptionListItemForRevokedDocumentSelected>>,
 ) : ViewState
 
 sealed class Event : ViewEvent {
@@ -87,6 +88,8 @@ sealed class Event : ViewEvent {
         data class UpdateBottomSheetState(val isOpen: Boolean) : BottomSheet()
 
         sealed class DocumentRevocation : BottomSheet() {
+            data class LanguageTagsChanged(val languageTags: String) : DocumentRevocation()
+
             data class OptionListItemForRevokedDocumentSelected(
                 val documentId: String
             ) : DocumentRevocation()
@@ -123,9 +126,7 @@ sealed class Effect : ViewSideEffect {
 }
 
 sealed class DashboardBottomSheetContent {
-    data class DocumentRevocation(
-        val options: List<ModalOptionUi<Event>>,
-    ) : DashboardBottomSheetContent()
+    data object DocumentRevocation : DashboardBottomSheetContent()
 }
 
 enum class SideMenuAnimation {
@@ -137,10 +138,14 @@ class DashboardViewModel(
     private val uiSerializer: UiSerializer,
     private val resourceProvider: ResourceProvider,
 ) : MviViewModel<Event, State, Effect>() {
+
+    private var revokedDocumentsLanguageTag: String? = null
+
     override fun setInitialState(): State {
         return State(
             sideMenuTitle = resourceProvider.getString(R.string.dashboard_side_menu_title),
             sideMenuOptions = dashboardInteractor.getSideMenuOptions(),
+            revokedDocumentOptions = emptyList(),
         )
     }
 
@@ -176,17 +181,17 @@ class DashboardViewModel(
             }
 
             is Event.DocumentRevocationNotificationReceived -> {
-                showBottomSheet(
-                    sheetContent = DashboardBottomSheetContent.DocumentRevocation(
-                        options = getDocumentRevocationBottomSheetOptions(event.payload)
-                    )
-                )
+                showBottomSheet(event.payload)
             }
 
             is Event.BottomSheet.UpdateBottomSheetState -> {
                 setState {
                     copy(isBottomSheetOpen = event.isOpen)
                 }
+            }
+
+            is Event.BottomSheet.DocumentRevocation.LanguageTagsChanged -> {
+                onLanguageTagsChanged(event.languageTags)
             }
 
             is Event.BottomSheet.DocumentRevocation.OptionListItemForRevokedDocumentSelected -> {
@@ -212,10 +217,12 @@ class DashboardViewModel(
         }
     }
 
-    private fun showBottomSheet(sheetContent: DashboardBottomSheetContent) {
+    private fun showBottomSheet(revokedDocuments: List<RevokedDocumentDataDomain>) {
+        revokedDocumentsLanguageTag = resourceProvider.getLocale().toLanguageTag()
         setState {
             copy(
-                sheetContent = sheetContent
+                sheetContent = DashboardBottomSheetContent.DocumentRevocation,
+                revokedDocumentOptions = getDocumentRevocationBottomSheetOptions(revokedDocuments),
             )
         }
         setEffect {
@@ -238,7 +245,39 @@ class DashboardViewModel(
         }
     }
 
-    private fun getDocumentRevocationBottomSheetOptions(revokedDocumentData: List<RevokedDocumentDataDomain>): List<ModalOptionUi<Event>> {
+    private fun onLanguageTagsChanged(languageTags: String) {
+        val tag = languageTags.substringBefore(',')
+            .ifEmpty { resourceProvider.getLocale().toLanguageTag() }
+        val state = viewState.value
+        if (!state.isBottomSheetOpen || revokedDocumentsLanguageTag == tag) return
+        revokedDocumentsLanguageTag = tag
+
+        val options = state.revokedDocumentOptions
+        viewModelScope.launch {
+            val names = dashboardInteractor.getLocalizedRevokedDocumentNames(
+                documentIds = options.map { it.event.documentId },
+                languageTag = tag,
+            )
+            val current = viewState.value
+            if (!current.isBottomSheetOpen || current.revokedDocumentOptions !== options ||
+                revokedDocumentsLanguageTag != tag
+            ) return@launch
+
+            setState {
+                copy(
+                    revokedDocumentOptions = options.map { option ->
+                        names[option.event.documentId]?.let { name ->
+                            option.copy(title = name)
+                        } ?: option
+                    }
+                )
+            }
+        }
+    }
+
+    private fun getDocumentRevocationBottomSheetOptions(
+        revokedDocumentData: List<RevokedDocumentDataDomain>,
+    ): List<ModalOptionUi<Event.BottomSheet.DocumentRevocation.OptionListItemForRevokedDocumentSelected>> {
         return revokedDocumentData.map {
             ModalOptionUi(
                 title = it.name,

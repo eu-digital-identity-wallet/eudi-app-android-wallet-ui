@@ -111,11 +111,13 @@ fun provideDashboardInteractor(
     walletWorkScheduler: WalletWorkScheduler,
     sessionController: SessionController,
     deferredIssuanceScheduler: DeferredIssuanceScheduler,
+    walletCoreDocumentsController: WalletCoreDocumentsController,
 ): DashboardInteractor = DashboardInteractorImpl(
     resourceProvider,
     walletWorkScheduler,
     sessionController,
     deferredIssuanceScheduler,
+    walletCoreDocumentsController,
 )
 
 fun provideSettingsInteractor(

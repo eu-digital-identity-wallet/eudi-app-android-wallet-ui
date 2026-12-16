@@ -135,6 +135,7 @@ private fun SideMenuContentPreview() {
         Content(
             state = State(
                 isSideMenuVisible = true,
+                revokedDocumentOptions = emptyList(),
                 sideMenuTitle = stringResource(R.string.dashboard_side_menu_title),
                 sideMenuOptions = listOf(
                     SideMenuItemUi(
