@@ -40,6 +40,7 @@ import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
 import eu.europa.ec.testfeature.util.mockedIssuanceSuccessBannerText
 import eu.europa.ec.testfeature.util.mockedIssuerLogo
 import eu.europa.ec.testfeature.util.mockedIssuerName
+import eu.europa.ec.testfeature.util.mockedMdlWithDrivingPrivileges
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedSdJwtPidId
 import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
@@ -73,6 +74,7 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import java.net.URI
+import java.util.Locale
 
 class TestDocumentIssuanceSuccessInteractor {
 
@@ -607,6 +609,68 @@ class TestDocumentIssuanceSuccessInteractor {
                         bannerText = mockedIssuanceSuccessBannerText,
                     ),
                     awaitItem()
+                )
+            }
+        }
+    }
+
+    /**
+     * Case 9:
+     * 1. The issued mDL contains an address and driving privileges.
+     * 2. The language changes from English to Greek between calls to getUiItems.
+     *
+     * Case 9 Expected Result:
+     * The localized groups reverse their order and each retains its original ID.
+     */
+    @Test
+    fun `Given an issued mDL, When the language changes, Then groups sort by their new titles and keep their IDs`() {
+        coroutineRule.runTest {
+            // Given
+            val mdl = mockedMdlWithDrivingPrivileges()
+            mockGetDocumentByIdCall(response = mdl)
+            mockHeaderConfigDescription(isErrorCase = false)
+            mockGetUiItemsStrings(
+                resourceProvider = resourceProvider,
+                supportingText = mockedDocumentSuccessCollapsedSupportingText,
+            )
+            lateinit var englishGroupIds: List<String>
+
+            // When
+            interactor.getUiItems(documentIds = listOf(mdl.id)).runFlowTest {
+                // Then
+                val result =
+                    awaitItem() as DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success
+                val document = result.documentsUi.single()
+                assertEquals(mdl.id, document.header.itemId)
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Address"),
+                        ListItemMainContentDataUi.Text("Driving privileges"),
+                    ),
+                    document.nestedItems.map { group -> group.header.mainContentData },
+                )
+                englishGroupIds = document.nestedItems.map { group -> group.header.itemId }
+                assertEquals(2, englishGroupIds.distinct().size)
+            }
+
+            // When
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+            interactor.getUiItems(documentIds = listOf(mdl.id)).runFlowTest {
+                // Then
+                val result =
+                    awaitItem() as DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success
+                val document = result.documentsUi.single()
+                assertEquals(mdl.id, document.header.itemId)
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Κατηγορίες"),
+                        ListItemMainContentDataUi.Text("Τόπος κατοικίας"),
+                    ),
+                    document.nestedItems.map { group -> group.header.mainContentData },
+                )
+                assertEquals(
+                    englishGroupIds.reversed(),
+                    document.nestedItems.map { group -> group.header.itemId },
                 )
             }
         }
