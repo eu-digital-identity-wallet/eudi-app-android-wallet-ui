@@ -112,16 +112,32 @@ fun List<ExpandableListItemUi>.toggleExpansionState(id: String): List<Expandable
  * items.
  *
  * @param currentItems The current item tree whose expansion state should be copied.
- * @return A new list with expansion state and icons copied from [currentItems] where item IDs match.
+ * @return This list unchanged if [currentItems] is empty, otherwise a new list with expansion
+ * state and icons restored for matching item IDs.
  */
 fun List<ExpandableListItemUi.NestedListItem>.withExpansionStateFrom(
     currentItems: List<ExpandableListItemUi.NestedListItem>,
 ): List<ExpandableListItemUi.NestedListItem> {
+    if (currentItems.isEmpty()) return this
+
     val expansionStateById = currentItems.collectExpansionStateById()
 
     return map { item ->
         item.withExpansionStateFrom(expansionStateById)
     }
+}
+
+/**
+ * Restores group expansion and icons by item ID in a list that also contains single items.
+ * The new order and all single items are preserved.
+ */
+@JvmName("withExpansionStateFromMixedItems")
+fun List<ExpandableListItemUi>.withExpansionStateFrom(
+    currentItems: List<ExpandableListItemUi>,
+): List<ExpandableListItemUi> {
+    if (currentItems.isEmpty()) return this
+
+    return withExpansionStateFrom(currentItems.collectExpansionStateById())
 }
 
 /**
@@ -164,17 +180,29 @@ fun ListItemDataUi.withExpansionIcon(isExpanded: Boolean): ListItemDataUi {
     }
 }
 
-private fun List<ExpandableListItemUi.NestedListItem>.collectExpansionStateById(): Map<String, Boolean> {
-    return flatMap { item ->
-        item.collectExpansionStateById()
-    }.toMap()
+private fun List<ExpandableListItemUi>.collectExpansionStateById(): Map<String, Boolean> {
+    val states = mutableMapOf<String, Boolean>()
+
+    fun collect(items: List<ExpandableListItemUi>) {
+        items.forEach { item ->
+            if (item is ExpandableListItemUi.NestedListItem) {
+                states[item.header.itemId] = item.isExpanded
+                collect(item.nestedItems)
+            }
+        }
+    }
+
+    collect(this)
+    return states
 }
 
-private fun ExpandableListItemUi.NestedListItem.collectExpansionStateById(): List<Pair<String, Boolean>> {
-    return listOf(header.itemId to isExpanded) + nestedItems.flatMap { item ->
+private fun List<ExpandableListItemUi>.withExpansionStateFrom(
+    expansionStateById: Map<String, Boolean>,
+): List<ExpandableListItemUi> {
+    return map { item ->
         when (item) {
-            is ExpandableListItemUi.NestedListItem -> item.collectExpansionStateById()
-            is ExpandableListItemUi.SingleListItem -> emptyList()
+            is ExpandableListItemUi.NestedListItem -> item.withExpansionStateFrom(expansionStateById)
+            is ExpandableListItemUi.SingleListItem -> item
         }
     }
 }
@@ -187,17 +215,7 @@ private fun ExpandableListItemUi.NestedListItem.withExpansionStateFrom(
     return copy(
         header = header.withExpansionIcon(appliedIsExpanded),
         isExpanded = appliedIsExpanded,
-        nestedItems = nestedItems.map { item ->
-            when (item) {
-                is ExpandableListItemUi.NestedListItem -> {
-                    item.withExpansionStateFrom(expansionStateById)
-                }
-
-                is ExpandableListItemUi.SingleListItem -> {
-                    item
-                }
-            }
-        }
+        nestedItems = nestedItems.withExpansionStateFrom(expansionStateById),
     )
 }
 

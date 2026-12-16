@@ -36,23 +36,6 @@ internal fun DocumentPayloadDomain.toRequestClaimItems(
     claimsAreSelectable: Boolean,
     locale: Locale,
     currentItems: List<ExpandableListItemUi>,
-): List<ExpandableListItemUi> = docClaimsDomain.toExpandableListItems(
-    docId = docId,
-    queryId = queryId,
-    userImageClaimKeys = userImageClaimKeys,
-    claimsAreSelectable = claimsAreSelectable,
-    locale = locale,
-    currentItems = currentItems,
-)
-
-/** Maps claims in the supplied order and restores group expansion by item ID. */
-fun List<ClaimDomain>.toExpandableListItems(
-    docId: String,
-    queryId: String?,
-    userImageClaimKeys: Set<String>,
-    claimsAreSelectable: Boolean,
-    locale: Locale,
-    currentItems: List<ExpandableListItemUi>,
 ): List<ExpandableListItemUi> {
     // Fields sharing an mdoc disclosure share checkbox and warning state, but each
     // field supplies its own title, value and image.
@@ -65,7 +48,7 @@ fun List<ClaimDomain>.toExpandableListItems(
     }
     rememberItems(currentItems)
 
-    return map { claim ->
+    return docClaimsDomain.map { claim ->
         claim.toExpandableListItem(
             docId = docId,
             queryId = queryId,
