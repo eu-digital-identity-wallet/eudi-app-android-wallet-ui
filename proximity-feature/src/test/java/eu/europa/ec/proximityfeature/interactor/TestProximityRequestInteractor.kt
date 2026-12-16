@@ -99,6 +99,7 @@ class TestProximityRequestInteractor {
             walletCoreDocumentsController = walletCoreDocumentsController,
             uuidProvider = uuidProvider,
             configUILogic = configUILogic,
+            dispatcher = coroutineRule.testDispatcher,
         )
 
         whenever(resourceProvider.genericErrorMessage()).thenReturn(mockedGenericErrorMessage)
@@ -347,7 +348,6 @@ class TestProximityRequestInteractor {
                         storageDocuments = listOf(mockedPidWithBasicFields),
                         requestMatchesDomain = listOf(mockedValidPidWithBasicFieldsRequestMatch),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
 
                     // Then
@@ -414,7 +414,6 @@ class TestProximityRequestInteractor {
                         storageDocuments = listOf(mockedMdlWithBasicFields),
                         requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
 
                     // Then
@@ -494,7 +493,6 @@ class TestProximityRequestInteractor {
                             mockedValidPidWithBasicFieldsRequestMatch
                         ),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
 
                     // Then
@@ -577,7 +575,6 @@ class TestProximityRequestInteractor {
                             mockedValidMdlWithBasicFieldsRequestMatch
                         ),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
 
                     // Then
@@ -811,7 +808,6 @@ class TestProximityRequestInteractor {
                         ),
                         requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
 
                     // Then
@@ -871,6 +867,7 @@ class TestProximityRequestInteractor {
             uuidProvider = uuidProvider,
             walletCoreDocumentsController = walletCoreDocumentsController,
             configUILogic = configUILogic,
+            dispatcher = coroutineRule.testDispatcher,
         )
 
         // Then
@@ -973,7 +970,6 @@ class TestProximityRequestInteractor {
                 storageDocuments = listOf(mockedMdlWithBasicFields),
                 requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                 resourceProvider = resourceProvider,
-                uuidProvider = uuidProvider,
             ).getOrThrow()
             val selectedCombination = RequestCombinationUi(
                 transactionData = null,

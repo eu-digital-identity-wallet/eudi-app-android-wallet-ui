@@ -44,10 +44,10 @@ import kotlinx.coroutines.launch
 
 class ProximityRequestViewModel(
     private val interactor: ProximityRequestInteractor,
-    private val resourceProvider: ResourceProvider,
     private val uiSerializer: UiSerializer,
-    private val presentationScopeId: String
-) : RequestViewModel() {
+    private val presentationScopeId: String,
+    resourceProvider: ResourceProvider,
+) : RequestViewModel(resourceProvider) {
 
     override fun getNextScreen(): String {
         return generateComposableNavigationLink(
@@ -114,25 +114,15 @@ class ProximityRequestViewModel(
                     }
 
                     is ProximityRequestInteractorPartialState.Success -> {
-                        val requestData = RequestDataUi.of(combinations = response.combinationsUi)
-
                         val relyingPartyHeader = response.relyingParty.toRelyingPartyHeaderUi(
                             fallbackName = resourceProvider.getString(R.string.request_relying_party_default_name)
                         )
-                        val registrationWarning = response.relyingParty.toRegistrationWarningUi()
-
-                        setState {
-                            copy(
-                                isLoading = false,
-                                error = null,
-                                relyingPartyHeader = relyingPartyHeader,
-                                registrationWarning = registrationWarning,
-                                requestDataUi = requestData,
-                                claimsAreSelectable = response.claimsAreSelectable,
-                            )
-                        }
-
-                        updateData(updatedItems = requestData.selectedDocuments)
+                        showRequest(
+                            requestData = RequestDataUi.of(response.combinationsUi),
+                            header = relyingPartyHeader,
+                            warning = response.relyingParty.toRegistrationWarningUi(),
+                            requestAllowsClaimSelection = response.claimsAreSelectable,
+                        )
                     }
 
                     is ProximityRequestInteractorPartialState.VerifierNotTrusted -> {
@@ -167,6 +157,18 @@ class ProximityRequestViewModel(
                     }
                 }
             }
+        }
+    }
+
+    override fun updateDocumentAndClaimNames(languageTags: String) {
+        val state = viewState.value
+        viewModelScope.launch {
+            val requestData = interactor.updateLocalizedNames(
+                request = state.requestDataUi,
+                languageTags = languageTags,
+                claimsAreSelectable = state.claimsAreSelectable,
+            )
+            applyLocalizedNames(languageTags = languageTags, requestData = requestData)
         }
     }
 

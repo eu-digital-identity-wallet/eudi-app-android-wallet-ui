@@ -33,8 +33,12 @@ import eu.europa.ec.corelogic.model.PresentationMatchDomain
 import eu.europa.ec.corelogic.model.PresentationTransactionDataDomain
 import eu.europa.ec.eudi.sdjwt.vc.ClaimPathElement
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
+import eu.europa.ec.eudi.wallet.document.format.MsoMdocData
+import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
+import eu.europa.ec.eudi.wallet.document.format.SdJwtVcClaim
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcData
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
+import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransactionDataStrings
@@ -45,6 +49,7 @@ import eu.europa.ec.testfeature.util.getMockedPidWithBasicFields
 import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.getMockedSdJwtFullPid
 import eu.europa.ec.testfeature.util.mockedMdlId
+import eu.europa.ec.testfeature.util.mockedMdocClaim
 import eu.europa.ec.testfeature.util.mockedMdocMdlDocType
 import eu.europa.ec.testfeature.util.mockedMdocMdlNameSpace
 import eu.europa.ec.testfeature.util.mockedMdocPidDocType
@@ -59,21 +64,29 @@ import eu.europa.ec.testfeature.util.mockedSdJwtVcClaim
 import eu.europa.ec.testfeature.util.mockedSelectableClaims
 import eu.europa.ec.testfeature.util.mockedTransactionDataApproval
 import eu.europa.ec.testfeature.util.mockedTransactionQueryId
+import eu.europa.ec.testfeature.util.mockedUserBase64Portrait
 import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
 import eu.europa.ec.testfeature.util.mockedUuid
 import eu.europa.ec.testfeature.util.mockedValidMdlWithBasicFieldsRequestMatch
 import eu.europa.ec.testfeature.util.mockedValidPidWithBasicFieldsRequestMatch
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
+import eu.europa.ec.uilogic.component.AppIcons
 import eu.europa.ec.uilogic.component.ListItemDataUi
+import eu.europa.ec.uilogic.component.ListItemLeadingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ListItemSupportingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
 import eu.europa.ec.uilogic.component.ThemeColorKey
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
+import eu.europa.ec.uilogic.extension.toggleCheckboxState
+import eu.europa.ec.uilogic.extension.toggleExpansionState
+import eu.europa.ec.uilogic.extension.withExpansionIcon
+import eu.europa.ec.uilogic.extension.withExpansionStateFrom
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -159,7 +172,7 @@ class TestRequestTransformer {
 
             val payload = items.single().domainPayload
             assertEquals(mockedPidId, payload.docId)
-            assertEquals(mockedPidDocName, payload.docName)
+            assertEquals(mockedPidDocName, payload.docName.resolve(Locale.ENGLISH))
             assertEquals(DocumentFormatDomain.MsoMdoc, payload.docFormatDomain)
             assertEquals(null, payload.queryId)
 
@@ -1171,7 +1184,7 @@ class TestRequestTransformer {
     // 1. A request matches a PID whose Greek title is its second display entry.
     //
     // Case 25 Expected Result:
-    // The request card shows the Greek title for the matched document ID.
+    // The initial card shows both the document name and the claim name in Greek.
     @Test
     fun `Given a multilingual PID, When a request is shown in Greek, Then its header uses the Greek title`() {
         coroutineRule.runTest {
@@ -1190,8 +1203,575 @@ class TestRequestTransformer {
             val card = combinations.single().documents.single()
             assertEquals(document.id, card.domainPayload.docId)
             assertEquals(ListItemMainContentDataUi.Text("Ταυτότητα"), card.headerUi.header.mainContentData)
+            assertEquals("Όνομα", card.headerUi.nestedItems.single().header.overlineText)
         }
     }
+
+    /**
+     * Case 26:
+     * 1. A Learning Credential contains three outcomes, two with identical text.
+     * 2. The verifier requests the entire array.
+     *
+     * Case 26 Expected Result:
+     * All three rows retain their original indices and the selection keeps the requested parent.
+     */
+    @Test
+    fun `Given repeated learning outcomes, When the array is requested, Then each string keeps its own index`() {
+        // Given
+        val outcomes = listOf("Design", "Test", "Design")
+        val claim = mockedSdJwtVcClaim(
+            pathElement = ClaimPathElement.Claim("learning_outcomes"),
+            children = outcomes.mapIndexed { index, outcome ->
+                mockedSdJwtVcClaim(pathElement = ClaimPathElement.ArrayElement(index), value = outcome)
+            },
+        )
+        val document = mockedSdJwtDocument("urn:eu.europa.ec.eudi:learning:credential:1", claim)
+        val parent = sdJwtKeyPath("learning_outcomes")
+        val match = document.requesting(parent)
+
+        // When
+        val combination = transform(
+            storageDocuments = listOf(document),
+            combinationsDomain = listOf(PresentationCombinationDomain(matches = listOf(match))),
+            claimsAreSelectable = mockedNonSelectableClaims,
+        ).single()
+        val selections = RequestTransformer.createSelectionsDomain(
+            documentItemsUi = combination.documents,
+            matchesDomain = combination.matches,
+            claimsAreSelectable = mockedNonSelectableClaims,
+        )
+
+        // Then
+        val rows = combination.documents.single().headerUi.nestedItems.collectLeafRows()
+        assertEquals(outcomes.size, rows.size)
+        outcomes.forEachIndexed { index, outcome ->
+            val id = parent.child(ClaimPathSegment.Index(index)).itemId(document.id, match.queryId)
+            val row = rows.single { item -> item.itemId == id }
+            assertEquals(ListItemMainContentDataUi.Text(outcome), row.mainContentData)
+        }
+        assertEquals(setOf(parent), selections.single().selectedClaims)
+    }
+
+    //endregion
+
+    //region transformToUiItems
+
+    // Case 1:
+    // Two sibling groups have the same key and share a single mdoc disclosure.
+    // Rebuilding the domain tree in Greek reverses the order of the top-level groups.
+    //
+    // Case 1 Expected Result:
+    // Only the second codes group stays open, with its matching arrow and original value.
+    @Test
+    fun `Given repeated codes, When claims are rebuilt in another language, Then expansion follows the same entry`() =
+        coroutineRule.runTest {
+            // Given
+            val documents = listOf(mockedMdlWithDrivingPrivileges())
+            val matches = listOf(mdlMatch("address", "driving_privileges"))
+            val english = render(documents, matches).single().headerUi
+            val privileges = english.nestedItems.last() as ExpandableListItemUi.NestedListItem
+            val entry = privileges.nestedItems.first() as ExpandableListItemUi.NestedListItem
+            val codes = entry.nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
+            val expanded = english.copy(
+                header = english.header.withExpansionIcon(isExpanded = true),
+                isExpanded = true,
+                nestedItems = english.nestedItems
+                    .toggleExpansionState(privileges.header.itemId)
+                    .toggleExpansionState(entry.header.itemId)
+                    .toggleExpansionState(codes.last().header.itemId),
+            )
+
+            // When
+            mockLocale(Locale.forLanguageTag("el-GR"))
+            val greek = render(documents, matches).single().headerUi
+            val restored = listOf(greek).withExpansionStateFrom(currentItems = listOf(expanded)).single()
+
+            // Then
+            assertTrue(restored.isExpanded)
+            val translated = restored.nestedItems.first() as ExpandableListItemUi.NestedListItem
+            assertEquals(ListItemMainContentDataUi.Text("Κατηγορίες"), translated.header.mainContentData)
+            assertEquals(privileges.header.itemId, translated.header.itemId)
+            assertTrue(translated.isExpanded)
+            val entries = translated.nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
+            assertEquals(listOf(true, false), entries.map { group -> group.isExpanded })
+            val siblings = entries.first().nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
+            assertEquals(listOf(false, true), siblings.map { group -> group.isExpanded })
+            assertEquals(
+                ListItemTrailingContentDataUi.Icon(iconData = AppIcons.KeyboardArrowDown),
+                siblings.first().header.trailingContentData,
+            )
+            assertEquals(
+                ListItemTrailingContentDataUi.Icon(iconData = AppIcons.KeyboardArrowUp),
+                siblings.last().header.trailingContentData,
+            )
+            assertEquals(
+                ListItemMainContentDataUi.Text("S02"),
+                siblings.last().nestedItems.single().header.mainContentData,
+            )
+        }
+
+    // Case 2:
+    // The driving privileges contain multiple groups but only one selectable data element.
+    //
+    // Case 2 Expected Result:
+    // Every leaf shares the original checkbox ID. Unchecking it leaves only the address selected.
+    @Test
+    fun `Given nested mdoc groups, When a shared leaf is unchecked, Then only its disclosure is removed`() =
+        coroutineRule.runTest {
+            // Given
+            val match = mdlMatch("address", "driving_privileges")
+            val documents = render(listOf(mockedMdlWithDrivingPrivileges()), listOf(match))
+            val card = documents.single()
+            val privileges = card.headerUi.nestedItems.last() as ExpandableListItemUi.NestedListItem
+            val leaves = privileges.nestedItems.collectLeafRows()
+            val leafId = leaves.first().itemId
+
+            // When
+            val selected = RequestTransformer.createSelectionsDomain(
+                documentItemsUi = documents,
+                matchesDomain = listOf(match),
+                claimsAreSelectable = mockedSelectableClaims,
+            )
+            val unchecked = card.headerUi.nestedItems.map { item -> item.toggleCheckboxState(leafId) }
+            val remaining = RequestTransformer.createSelectionsDomain(
+                documentItemsUi = listOf(card.copy(headerUi = card.headerUi.copy(nestedItems = unchecked))),
+                matchesDomain = listOf(match),
+                claimsAreSelectable = mockedSelectableClaims,
+            )
+
+            // Then
+            assertEquals(match.requestedClaims.toSet(), selected.single().selectedClaims)
+            assertEquals(setOf(match.requestedClaims.first()), remaining.single().selectedClaims)
+            assertEquals(match.requestedClaims.last().itemId(match.documentId, match.queryId), leafId)
+            assertEquals(setOf(leafId), leaves.map { row -> row.itemId }.toSet())
+            assertNotEquals(leafId, privileges.header.itemId)
+        }
+
+    /**
+     * Case 3:
+     * 1. Two Seafarer capacities contain the same two codes with different remarks.
+     * 2. The user expands the second code in the second capacity.
+     *
+     * Case 3 Expected Result:
+     * The expanded code stays with its capacity. Both belong to one mdoc disclosure.
+     */
+    @Test
+    fun `Given repeated Seafarer codes, When rebuilding the rows, Then expansion stays with the same capacity`() {
+        // Given
+        val namespace = "eu.europa.ec.eudi.seafarer.1"
+        val capacities = listOf("Master", "Officer").map { role ->
+            mapOf(
+                "capacity_code" to role,
+                "codes" to listOf(
+                    mapOf("code" to "01", "remarks" to "$role on deck"),
+                    mapOf("code" to "02", "remarks" to "$role on watch"),
+                ),
+            )
+        }
+        val document = mockedMdocDocument(namespace, "capacities" to capacities)
+        val disclosure = ClaimPathDomain.ofPlainKeys(listOf("capacities"), ClaimType.MsoMdoc(namespace))
+        val match = document.requesting(disclosure)
+        val card = render(listOf(document), listOf(match)).single().headerUi
+        val codePath = disclosure.child(ClaimPathSegment.Index(1))
+            .child(ClaimPathSegment.Key("codes"))
+            .child(ClaimPathSegment.Index(1))
+        val codeId = ClaimItemId.Group(document.id, match.queryId, codePath).encode()
+        val expanded = card.copy(nestedItems = card.nestedItems.toggleExpansionState(codeId))
+
+        // When
+        val rebuilt = render(listOf(document), listOf(match)).single().headerUi
+        val restored = listOf(rebuilt).withExpansionStateFrom(listOf(expanded)).single()
+
+        // Then
+        val group = restored.nestedItems.single() as ExpandableListItemUi.NestedListItem
+        val codes = group.nestedItems.flatMap { entry ->
+            (entry as ExpandableListItemUi.NestedListItem).nestedItems
+                .filterIsInstance<ExpandableListItemUi.NestedListItem>()
+        }
+        assertEquals(4, codes.size)
+        assertEquals(4, codes.map { code -> code.header.itemId }.distinct().size)
+        val openCode = codes.single { code -> code.isExpanded }
+        assertEquals(codeId, openCode.header.itemId)
+        val remarks = openCode.nestedItems.single { item -> item.header.overlineText == "remarks" }
+        assertEquals(ListItemMainContentDataUi.Text("Officer on watch"), remarks.header.mainContentData)
+        assertEquals(
+            setOf(disclosure.itemId(document.id, match.queryId)),
+            group.nestedItems.collectLeafRows().map { row -> row.itemId }.toSet(),
+        )
+    }
+
+    //endregion
+
+    //region updateLocalizedNames
+
+    // Case 1:
+    // 1. The same PID and query are offered in two combinations.
+    // 2. The user expands the second PID, unchecks given name and toggles the transaction details.
+    //
+    // Case 1 Expected Result:
+    // Both cards switch language and retain their own selections and expansion states.
+    // The untranslated claim falls back to English. Returning to English restores the edited request.
+    @Test
+    fun `Given a PID in two combinations, When the language changes, Then each card keeps its selection`() =
+        coroutineRule.runTest {
+            // Given
+            val pid = getMockedPidWithLocalizedMetadata()
+            val mdl = getMockedMdlWithBasicFields()
+            val first = pidMatch("given_name", "family_name").copy(queryId = mockedTransactionQueryId)
+            val second = first.copy(transactionData = listOf(mockedTransactionDataApproval))
+            mockTransactionSectionDependencies()
+            val combinations = RequestTransformer.transformToCombinationsUi(
+                storageDocuments = listOf(pid, mdl),
+                resourceProvider = resourceProvider,
+                uuidProvider = uuidProvider,
+                combinationsDomain = listOf(
+                    PresentationCombinationDomain(matches = listOf(first, mdlMatch("family_name"))),
+                    PresentationCombinationDomain(matches = listOf(second)),
+                ),
+                claimsAreSelectable = mockedSelectableClaims,
+                overaskedClaims = listOf(
+                    OveraskedClaimDomain(path = pidPath("given_name"), attestationTypes = emptySet()),
+                ),
+                userImageClaimKeys = mockedUserImageClaimKeys,
+            ).getOrThrow()
+            val selected = RequestDataUi.Multiple(combinations, selectedIndex = 1)
+            val card = selected.selectedDocuments.single()
+            val rowId = pidPath("given_name").itemId(pid.id, second.queryId)
+            val expanded = card.headerUi.copy(
+                isExpanded = true,
+                header = card.headerUi.header.withExpansionIcon(isExpanded = true),
+                nestedItems = card.headerUi.nestedItems.map { row -> row.toggleCheckboxState(rowId) },
+            )
+            val initialDetails = selected.selectedCombination!!.transactionData!!.details
+            val sectionId = initialDetails.header.itemId
+            val edited = selected.withSelectedDocuments(listOf(card.copy(headerUi = expanded)))
+                .toggleTransactionDataExpansion(sectionId = sectionId, itemId = sectionId)
+
+            // When
+            val greek = edited.redraw("el-GR,en-US", mockedSelectableClaims) as RequestDataUi.Multiple
+
+            // Then
+            val firstPid = greek.combinations.first().documents.first()
+            val secondPid = greek.selectedDocuments.single()
+            listOf(firstPid, secondPid).forEach { document ->
+                assertEquals(ListItemMainContentDataUi.Text("Ταυτότητα"), document.headerUi.header.mainContentData)
+                assertEquals(
+                    listOf("Family name", "Όνομα"),
+                    document.headerUi.nestedItems.map { row -> row.header.overlineText },
+                )
+            }
+            assertEquals(1, greek.selectedIndex)
+            val localizedTransaction = greek.selectedCombination!!.transactionData!!
+            assertEquals(!initialDetails.isExpanded, localizedTransaction.details.isExpanded)
+            assertEquals(edited.selectedCombination!!.transactionData, localizedTransaction)
+            val firstGivenName = firstPid.headerUi.nestedItems.single { row -> row.header.itemId == rowId }.header
+            val secondGivenName = secondPid.headerUi.nestedItems.single { row -> row.header.itemId == rowId }.header
+            val firstCheckbox = firstGivenName.trailingContentData as ListItemTrailingContentDataUi.Checkbox
+            val secondCheckbox = secondGivenName.trailingContentData as ListItemTrailingContentDataUi.Checkbox
+            assertTrue(firstCheckbox.checkboxData.isChecked)
+            assertFalse(secondCheckbox.checkboxData.isChecked)
+            assertEquals(combinations.first().documents.last(), greek.combinations.first().documents.last())
+            assertEquals(
+                expanded.nestedItems.single { row -> row.header.itemId == rowId }.header.copy(overlineText = "Όνομα"),
+                secondGivenName,
+            )
+            assertEquals(
+                RequestTransformer.createSelectionsDomain(edited.selectedDocuments, listOf(second), mockedSelectableClaims),
+                RequestTransformer.createSelectionsDomain(greek.selectedDocuments, listOf(second), mockedSelectableClaims),
+            )
+            assertEquals(edited, greek.redraw("en", mockedSelectableClaims))
+            assertEquals(edited, greek.redraw("de", mockedSelectableClaims))
+        }
+
+    // Case 2:
+    // 1. Two nested SD-JWT claims use the same key under different parents.
+    // 2. The current UI rows are in the opposite order from the stored claims.
+    //
+    // Case 2 Expected Result:
+    // The read-only rows keep their own translations, values and expansion.
+    @Test
+    fun `Given read-only claims with the same leaf key, When localized, Then each path shows its own label`() =
+        coroutineRule.runTest {
+            // Given
+            val groups = listOf("home" to "Οικία", "work" to "Εργασία")
+            val claims = groups.map { (key, title) ->
+                mockedSdJwtVcClaim(
+                    pathElement = ClaimPathElement.Claim(key),
+                    issuerMetadata = mockedClaimMetadata(listOf(key), key, title),
+                    children = listOf(
+                        mockedSdJwtVcClaim(
+                            pathElement = ClaimPathElement.Claim("city"),
+                            issuerMetadata = mockedClaimMetadata(listOf(key, "city"), "City", "Πόλη $title"),
+                            value = "Athens",
+                        ),
+                    ),
+                )
+            }
+            val data = mock<SdJwtVcData>()
+            whenever(data.claims).thenReturn(claims)
+            val document = getMockedSdJwtFullPid().copy(data = data)
+            val match = sdJwtPidMatch(sdJwtKeyPath("home", "city"), sdJwtKeyPath("work", "city"))
+            val request = RequestDataUi.of(
+                transform(
+                    storageDocuments = listOf(document),
+                    combinationsDomain = listOf(PresentationCombinationDomain(matches = listOf(match))),
+                    claimsAreSelectable = mockedNonSelectableClaims,
+                ),
+            )
+            val card = request.selectedDocuments.single()
+            val homeId = ClaimItemId.Group(
+                docId = document.id,
+                queryId = match.queryId,
+                path = sdJwtKeyPath("home"),
+            ).encode()
+            val items = card.headerUi.nestedItems.toggleExpansionState(homeId)
+            val expanded = card.copy(headerUi = card.headerUi.copy(nestedItems = items))
+            val reversed = card.headerUi.copy(nestedItems = items.reversed())
+            val reordered = request.withSelectedDocuments(listOf(card.copy(headerUi = reversed)))
+
+            // When
+            val greek = reordered.redraw("el", mockedNonSelectableClaims)
+
+            // Then
+            val rows = greek.selectedDocuments.single().headerUi.nestedItems
+                .filterIsInstance<ExpandableListItemUi.NestedListItem>()
+            assertEquals(
+                groups.map { (_, title) -> ListItemMainContentDataUi.Text(title) },
+                rows.map { row -> row.header.mainContentData },
+            )
+            assertEquals(
+                listOf("Πόλη Οικία", "Πόλη Εργασία"),
+                rows.map { row -> row.nestedItems.single().header.overlineText },
+            )
+            assertEquals(
+                ListItemMainContentDataUi.Text("Athens"),
+                rows.first().nestedItems.single().header.mainContentData,
+            )
+            assertTrue(rows.first().isExpanded)
+            assertFalse(rows.last().isExpanded)
+            assertFalse(greek.selectedDocuments.hasAnyCheckbox())
+            assertEquals(
+                request.withSelectedDocuments(listOf(expanded)),
+                greek.redraw("en", mockedNonSelectableClaims),
+            )
+        }
+
+    // Case 3:
+    // 1. A later request contains the same document ID with new metadata.
+    //
+    // Case 3 Expected Result:
+    // Each request resolves the names it received when its cards were built.
+    @Test
+    fun `Given two requests for the same document ID, When localized, Then each uses its own metadata`() =
+        coroutineRule.runTest {
+            // Given
+            val pid = getMockedPidWithLocalizedMetadata()
+            val combinations = listOf(PresentationCombinationDomain(matches = listOf(pidMatch("given_name"))))
+            val first = RequestDataUi.of(transform(listOf(pid), combinations, true))
+            val replacement = pid.issuerMetadata!!.copy(
+                display = listOf(IssuerMetadata.Display(name = "Νέο έγγραφο", locale = Locale.forLanguageTag("el"))),
+                claims = listOf(
+                    mockedClaimMetadata(listOf(mockedMdocPidNameSpace, "given_name"), "Given name", "Κύριο όνομα"),
+                ),
+            )
+            pid.copy(
+                issuerMetadata = replacement,
+                data = (pid.data as MsoMdocData).copy(issuerMetadata = replacement),
+            )
+            val second = RequestDataUi.of(transform(listOf(pid), combinations, true))
+
+            // When
+            val cards = listOf(first, second).map { request ->
+                request.redraw("el", mockedSelectableClaims).selectedDocuments.single()
+            }
+
+            // Then
+            assertEquals(
+                listOf("Ταυτότητα", "Νέο έγγραφο").map { title -> ListItemMainContentDataUi.Text(title) },
+                cards.map { card -> card.headerUi.header.mainContentData },
+            )
+            assertEquals(
+                listOf("Όνομα", "Κύριο όνομα"),
+                cards.map { card -> card.headerUi.nestedItems.single().header.overlineText },
+            )
+        }
+
+    // Case 4:
+    // 1. An mdoc array contains a translated scalar and a map with a phone number and a portrait.
+    // 2. The fields share one disclosure. Its checkbox is off and the nested group is expanded.
+    //
+    // Case 4 Expected Result:
+    // Each leaf retains its own value and label. The group stays expanded and nothing is disclosed.
+    @Test
+    fun `Given mixed mdoc fields sharing one ID, When redrawn, Then only the translated names change`() =
+        coroutineRule.runTest {
+            // Given
+            val key = "contacts"
+            val email = "user@example.org"
+            val phone = "123456789"
+            val contacts = mockedMdocClaim(
+                dataElementName = key,
+                value = listOf(email, mapOf("phone" to phone, "portrait" to mockedUserBase64Portrait)),
+                issuerMetadata = mockedClaimMetadata(listOf(mockedMdocPidNameSpace, key), "Contacts", "Επαφές"),
+            )
+            val data = mock<MsoMdocData>()
+            whenever(data.claims).thenReturn(listOf(contacts))
+            val pid = getMockedPidWithBasicFields().copy(data = data)
+            val match = pidMatch(key)
+            val request = RequestDataUi.of(
+                transform(
+                    storageDocuments = listOf(pid),
+                    combinationsDomain = listOf(PresentationCombinationDomain(matches = listOf(match))),
+                    claimsAreSelectable = mockedSelectableClaims,
+                ),
+            )
+            val card = request.selectedDocuments.single()
+            val group = card.headerUi.nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>().single()
+            val disclosureId = pidPath(key).itemId(pid.id, match.queryId)
+            val items = card.headerUi.nestedItems.toggleExpansionState(group.header.itemId)
+                .map { row -> row.toggleCheckboxState(disclosureId) }
+            val updatedCard = card.copy(headerUi = card.headerUi.copy(nestedItems = items))
+            val edited = request.withSelectedDocuments(listOf(updatedCard))
+
+            // When
+            val greek = edited.redraw("el", mockedSelectableClaims)
+
+            // Then
+            val rows = greek.selectedDocuments.single().headerUi.nestedItems
+            val expanded = rows.filterIsInstance<ExpandableListItemUi.NestedListItem>().single()
+            assertTrue(expanded.isExpanded)
+            assertEquals(ListItemMainContentDataUi.Text("Επαφές"), expanded.header.mainContentData)
+            val leaves = rows.collectLeafRows()
+            assertEquals(setOf(disclosureId), leaves.map { row -> row.itemId }.toSet())
+            assertEquals(
+                mapOf(email to "Επαφές", phone to "phone", "" to "portrait"),
+                leaves.associate { row ->
+                    (row.mainContentData as ListItemMainContentDataUi.Text).text to row.overlineText
+                },
+            )
+            val portrait = leaves.single { row -> row.overlineText == "portrait" }
+            assertEquals(
+                ListItemLeadingContentDataUi.UserImage(userBase64Image = mockedUserBase64Portrait),
+                portrait.leadingContentData,
+            )
+            assertTrue(greek.requestsUserImage)
+            assertFalse(greek.sharesUserImage)
+            val selections = RequestTransformer.createSelectionsDomain(
+                documentItemsUi = greek.selectedDocuments,
+                matchesDomain = listOf(match),
+                claimsAreSelectable = mockedSelectableClaims,
+            )
+            assertTrue(selections.isEmpty())
+            assertEquals(edited, greek.redraw("en", mockedSelectableClaims))
+        }
+
+    /**
+     * Case 5:
+     * 1. The PDA1 SD-JWT contains three entries with the same country_code key.
+     * 2. The verifier requests indices 0 and 2 and the user expands the last entry.
+     *
+     * Case 5 Expected Result:
+     * The two requested entries keep their original indices, expansion and disclosure paths.
+     */
+    @Test
+    fun `Given a filtered PDA1 array, When localized, Then expansion and disclosure keep the source indices`() {
+        // Given
+        val entries = listOf("PT", "IT", "ES").mapIndexed { index, country ->
+            mockedSdJwtVcClaim(
+                pathElement = ClaimPathElement.ArrayElement(index),
+                children = listOf(
+                    mockedSdJwtVcClaim(pathElement = ClaimPathElement.Claim("country_code"), value = country),
+                ),
+            )
+        }
+        val places = mockedSdJwtVcClaim(
+            pathElement = ClaimPathElement.Claim("places_of_work"),
+            children = listOf(
+                mockedSdJwtVcClaim(pathElement = ClaimPathElement.Claim("no_fixed_place"), children = entries),
+            ),
+        )
+        val document = mockedSdJwtDocument("urn:eu.europa.ec.eudi:pda1:1", places)
+        val parent = sdJwtKeyPath("places_of_work", "no_fixed_place")
+        val countryKey = ClaimPathSegment.Key("country_code")
+        val first = parent.child(ClaimPathSegment.Index(0))
+        val last = parent.child(ClaimPathSegment.Index(2))
+        val match = document.requesting(first.child(countryKey), last.child(countryKey))
+        val request = RequestDataUi.of(
+            transform(
+                storageDocuments = listOf(document),
+                combinationsDomain = listOf(PresentationCombinationDomain(matches = listOf(match))),
+                claimsAreSelectable = mockedNonSelectableClaims,
+            ),
+        )
+        val card = request.selectedDocuments.single()
+        val lastId = ClaimItemId.Group(document.id, match.queryId, last).encode()
+        val items = card.headerUi.nestedItems.toggleExpansionState(lastId)
+        val expanded = card.copy(headerUi = card.headerUi.copy(nestedItems = items))
+        val edited = request.withSelectedDocuments(listOf(expanded))
+
+        // When
+        val localized = edited.redraw("el", mockedNonSelectableClaims)
+        val selections = RequestTransformer.createSelectionsDomain(
+            documentItemsUi = localized.selectedDocuments,
+            matchesDomain = listOf(match),
+            claimsAreSelectable = mockedNonSelectableClaims,
+        )
+
+        // Then
+        val rows = localized.selectedDocuments.single().headerUi.nestedItems
+        val root = rows.single() as ExpandableListItemUi.NestedListItem
+        val group = root.nestedItems.single() as ExpandableListItemUi.NestedListItem
+        val countries = group.nestedItems.map { item -> item as ExpandableListItemUi.NestedListItem }
+        assertEquals(2, countries.size)
+        mapOf(first to "PT", last to "ES").forEach { (path, country) ->
+            val id = ClaimItemId.Group(document.id, match.queryId, path).encode()
+            val entry = countries.single { row -> row.header.itemId == id }
+            assertEquals(path == last, entry.isExpanded)
+            val leaf = entry.nestedItems.single().header
+            assertEquals(path.child(countryKey).itemId(document.id, match.queryId), leaf.itemId)
+            assertEquals(ListItemMainContentDataUi.Text(country), leaf.mainContentData)
+        }
+        assertEquals(setOf(first.child(countryKey), last.child(countryKey)), selections.single().selectedClaims)
+    }
+
+    /**
+     * Case 6:
+     * 1. Address precedes Driving privileges in English.
+     * 2. The Greek titles would sort in the opposite order.
+     *
+     * Case 6 Expected Result:
+     * The titles change to Greek and the request retains the original claim order.
+     */
+    @Test
+    fun `Given titles that sort differently in Greek, When the language changes, Then claims keep their order`() =
+        coroutineRule.runTest {
+            // Given
+            val match = mdlMatch("address", "driving_privileges")
+            val request = RequestDataUi.of(
+                transform(
+                    storageDocuments = listOf(mockedMdlWithDrivingPrivileges()),
+                    combinationsDomain = listOf(PresentationCombinationDomain(matches = listOf(match))),
+                    claimsAreSelectable = mockedSelectableClaims,
+                ),
+            )
+            val english = request.selectedDocuments.single().headerUi
+            val originalIds = english.collectItemIds()
+
+            // When
+            val localized = request.redraw("el-GR", mockedSelectableClaims)
+
+            // Then
+            val greek = localized.selectedDocuments.single().headerUi
+            assertEquals(
+                listOf(ListItemMainContentDataUi.Text("Address"), ListItemMainContentDataUi.Text("Driving privileges")),
+                english.nestedItems.map { item -> item.header.mainContentData },
+            )
+            assertEquals(
+                listOf(ListItemMainContentDataUi.Text("Τόπος κατοικίας"), ListItemMainContentDataUi.Text("Κατηγορίες")),
+                greek.nestedItems.map { item -> item.header.mainContentData },
+            )
+            assertEquals(originalIds, greek.collectItemIds())
+        }
 
     //endregion
 
@@ -1848,9 +2428,142 @@ class TestRequestTransformer {
         }
     }
 
+    /**
+     * Case 19:
+     * 1. Both the EHIC holder and subject have a family name and a given name.
+     * 2. The user deselects the holder's details.
+     *
+     * Case 19 Expected Result:
+     * The two sets of fields have distinct disclosure IDs. Only the subject remains selected.
+     */
+    @Test
+    fun `Given EHIC fields with shared keys, When the holder is unchecked, Then only the subject is disclosed`() {
+        // Given
+        val namespace = "eu.europa.ec.eudi.ehic.1"
+        val holderNames = mapOf("family_name" to "Smith", "given_name" to "Alex")
+        val subjectNames = mapOf("family_name" to "Smith", "given_name" to "Chris")
+        val document = mockedMdocDocument(
+            namespace,
+            "credential_holder" to holderNames,
+            "subject" to subjectNames,
+        )
+        val type = ClaimType.MsoMdoc(namespace)
+        val holder = ClaimPathDomain.ofPlainKeys(listOf("credential_holder"), type)
+        val subject = ClaimPathDomain.ofPlainKeys(listOf("subject"), type)
+        val match = document.requesting(holder, subject)
+        val holderId = holder.itemId(document.id, match.queryId)
+        val subjectId = subject.itemId(document.id, match.queryId)
+        val documents = render(listOf(document), listOf(match))
+        val unchecked = documents.uncheckLeavesWhere { id -> id == holderId }
+
+        // When
+        val selections = RequestTransformer.createSelectionsDomain(
+            documentItemsUi = unchecked,
+            matchesDomain = listOf(match),
+            claimsAreSelectable = mockedSelectableClaims,
+        )
+
+        // Then
+        val fields = documents.single().headerUi.nestedItems.collectLeafRows()
+        assertEquals(4, fields.size)
+        val names = fields.groupBy { field -> field.itemId }.mapValues { (_, rows) ->
+            rows.associate { row -> row.overlineText to (row.mainContentData as ListItemMainContentDataUi.Text).text }
+        }
+        assertEquals(mapOf(holderId to holderNames, subjectId to subjectNames), names)
+        assertEquals(setOf(subject), selections.single().selectedClaims)
+    }
+
     //endregion
 
     //region helpers
+
+    private fun mockLocale(locale: Locale) {
+        whenever(resourceProvider.getLocale()).thenReturn(locale)
+    }
+
+    private fun mockedMdocDocument(namespace: String, vararg elements: Pair<String, Any>): IssuedDocument {
+        val claims = elements.map { (key, value) ->
+            mockedMdocClaim(dataElementName = key, nameSpace = namespace, value = value)
+        }
+        val data = mock<MsoMdocData>()
+        whenever(data.claims).thenReturn(claims)
+        val document = mock<IssuedDocument>()
+        whenever(document.id).thenReturn("$namespace-id")
+        whenever(document.name).thenReturn(namespace)
+        whenever(document.format).thenReturn(MsoMdocFormat(namespace))
+        whenever(document.data).thenReturn(data)
+        return document
+    }
+
+    private fun mockedSdJwtDocument(vct: String, claim: SdJwtVcClaim): IssuedDocument {
+        val data = mock<SdJwtVcData>()
+        whenever(data.claims).thenReturn(listOf(claim))
+        val document = mock<IssuedDocument>()
+        whenever(document.id).thenReturn("$vct-id")
+        whenever(document.name).thenReturn(vct)
+        whenever(document.format).thenReturn(SdJwtVcFormat(vct))
+        whenever(document.data).thenReturn(data)
+        return document
+    }
+
+    private fun IssuedDocument.requesting(vararg paths: ClaimPathDomain) = PresentationMatchDomain(
+        documentId = id,
+        credentialId = "$id-cred",
+        queryId = null,
+        requestedClaims = paths.toList(),
+        transactionData = emptyList(),
+    )
+
+    private suspend fun mockedMdlWithDrivingPrivileges(): IssuedDocument {
+        val namespace = mockedMdocMdlNameSpace
+        val claims = listOf(
+            mockedMdocClaim(
+                dataElementName = "driving_privileges",
+                nameSpace = namespace,
+                value = listOf(
+                    mapOf(
+                        "vehicle_category_code" to "B",
+                        "codes" to listOf(mapOf("code" to "78"), mapOf("code" to "S02")),
+                    ),
+                    mapOf("vehicle_category_code" to "A", "codes" to listOf(mapOf("code" to "S03"))),
+                ),
+                issuerMetadata = mockedClaimMetadata(
+                    path = listOf(namespace, "driving_privileges"),
+                    english = "Driving privileges",
+                    greek = "Κατηγορίες",
+                ),
+            ),
+            mockedMdocClaim(
+                dataElementName = "address",
+                nameSpace = namespace,
+                value = mapOf("city" to "Athens"),
+                issuerMetadata = mockedClaimMetadata(
+                    path = listOf(namespace, "address"),
+                    english = "Address",
+                    greek = "Τόπος κατοικίας",
+                ),
+            ),
+        )
+        val data = mock<MsoMdocData>()
+        whenever(data.claims).thenReturn(claims)
+        return getMockedMdlWithBasicFields().copy(data = data)
+    }
+
+    private fun RequestDataUi.redraw(languageTags: String, claimsAreSelectable: Boolean): RequestDataUi =
+        RequestTransformer.updateLocalizedNames(
+            request = this,
+            languageTags = languageTags,
+            claimsAreSelectable = claimsAreSelectable,
+            userImageClaimKeys = mockedUserImageClaimKeys,
+        )
+
+    private fun mockedClaimMetadata(path: List<String>, english: String, greek: String) = IssuerMetadata.Claim(
+        path = path,
+        display = listOf(
+            IssuerMetadata.Claim.Display(name = english, locale = Locale.ENGLISH),
+            IssuerMetadata.Claim.Display(name = greek, locale = Locale.forLanguageTag("el")),
+        ),
+    )
 
     private fun mockTransactionSectionDependencies() {
         mockTransactionDataStrings(resourceProvider = resourceProvider)
@@ -1881,7 +2594,6 @@ class TestRequestTransformer {
         val domainItems = RequestTransformer.transformToDomainItems(
             storageDocuments = storageDocuments,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             requestMatchesDomain = matches,
         ).getOrThrow()
         return RequestTransformer.transformToUiItems(

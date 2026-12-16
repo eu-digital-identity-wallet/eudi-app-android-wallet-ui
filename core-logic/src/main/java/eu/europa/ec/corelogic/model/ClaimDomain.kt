@@ -20,7 +20,7 @@ import eu.europa.ec.eudi.wallet.document.NameSpace
 
 sealed class ClaimDomain {
     abstract val key: String
-    abstract val displayTitle: String
+    abstract val title: LocalizedLabel
     abstract val path: ClaimPathDomain
 
     val nameSpace: NameSpace?
@@ -31,14 +31,14 @@ sealed class ClaimDomain {
 
     data class Group(
         override val key: String,
-        override val displayTitle: String,
+        override val title: LocalizedLabel,
         override val path: ClaimPathDomain,
         val items: List<ClaimDomain>,
     ) : ClaimDomain()
 
     data class Primitive(
         override val key: String,
-        override val displayTitle: String,
+        override val title: LocalizedLabel,
         override val path: ClaimPathDomain,
         val value: String,
         val isRequired: Boolean,

@@ -24,6 +24,7 @@ import eu.europa.ec.proximityfeature.interactor.ProximitySuccessInteractor
 import eu.europa.ec.proximityfeature.interactor.ProximitySuccessInteractorGetUiItemsPartialState
 import eu.europa.ec.uilogic.config.ConfigNavigation
 import eu.europa.ec.uilogic.config.NavigationType
+import eu.europa.ec.uilogic.extension.withExpansionStateFrom
 import eu.europa.ec.uilogic.navigation.DashboardScreens
 import kotlinx.coroutines.launch
 
@@ -64,7 +65,9 @@ class ProximitySuccessViewModel(
                             copy(
                                 headerConfig = response.headerConfig,
                                 bannerText = response.bannerText,
-                                items = response.documentsUi,
+                                items = response.documentsUi.withExpansionStateFrom(
+                                    currentItems = items,
+                                ),
                                 isLoading = false,
                             )
                         }

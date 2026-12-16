@@ -24,7 +24,6 @@ import eu.europa.ec.authenticationlogic.model.BiometricCrypto
 import eu.europa.ec.businesslogic.config.ConfigLogic
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.businesslogic.extension.safeAsync
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
 import eu.europa.ec.corelogic.controller.DeleteAllDocumentsPartialState
 import eu.europa.ec.corelogic.controller.DeleteDocumentPartialState
@@ -151,7 +150,6 @@ class DocumentDetailsInteractorImpl(
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val deviceAuthenticationInteractor: DeviceAuthenticationInteractor,
     private val resourceProvider: ResourceProvider,
-    private val uuidProvider: UuidProvider,
     private val configLogic: ConfigLogic,
     private val prefKeys: PrefKeys,
     private val sessionController: SessionController,
@@ -174,7 +172,6 @@ class DocumentDetailsInteractorImpl(
                     DocumentDetailsTransformer.transformToDocumentDetailsDomain(
                         document = safeIssuedDocument,
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
                 val documentDetailsDomain = documentDetailsDomainResult.getOrThrow()
 

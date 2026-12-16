@@ -20,7 +20,6 @@ import android.content.Intent
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.extension.ifEmptyOrNull
 import eu.europa.ec.businesslogic.extension.safeAsync
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.extension.toExpandableListItems
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractor
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractorDelegate
@@ -69,7 +68,6 @@ interface PresentationSuccessInteractor : ScopedPresentationInteractor {
 class PresentationSuccessInteractorImpl(
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val resourceProvider: ResourceProvider,
-    private val uuidProvider: UuidProvider,
     private val configUILogic: ConfigUILogic,
     private val logController: LogController,
     walletCorePresentationController: WalletCorePresentationController? = null
@@ -116,14 +114,15 @@ class PresentationSuccessInteractorImpl(
                         paths = disclosedClaimPaths,
                         claims = document.data.claims,
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
 
+                    val userLocale = resourceProvider.getLocale()
                     val disclosedClaimsUi = disclosedClaims.map { disclosedClaim ->
                         disclosedClaim.toExpandableListItems(
                             docId = documentId,
                             queryId = selection.queryId,
                             userImageClaimKeys = configUILogic.userImageClaimKeys,
+                            locale = userLocale,
                         )
                     }
 
@@ -135,7 +134,7 @@ class PresentationSuccessInteractorImpl(
                                     queryId = selection.queryId,
                                 ).encode(),
                                 mainContentData = ListItemMainContentDataUi.Text(
-                                    text = document.localizedName(resourceProvider.getLocale()),
+                                    text = document.localizedName(userLocale),
                                 ),
                                 supportingContentData = ListItemSupportingContentDataUi.Text(
                                     text = resourceProvider.getString(R.string.document_success_collapsed_supporting_text),

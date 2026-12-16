@@ -43,6 +43,67 @@ class TestClaimItemId {
     private fun headerItemId(docId: String, queryId: String?): String =
         ClaimItemId.DocumentHeader(docId = docId, queryId = queryId).encode()
 
+    //region Group
+
+    // Case 1:
+    // A group can occupy the same path as its leaves and the same document can
+    // be used by several queries, with identical keys across formats and namespaces.
+    //
+    // Case 1 Expected Result:
+    // A rebuilt group retains its ID. Changing any identity component changes the ID.
+    @Test
+    fun `Given a group path, When encoded, Then only the same group in the same card has the same ID`() {
+        // Given
+        val path = md("ns", "address")
+        val group = ClaimItemId.Group(docId = "doc", queryId = "q", path = path)
+
+        // When
+        val id = group.encode()
+        val rebuilt = ClaimItemId.Group(docId = "doc", queryId = "q", path = md("ns", "address")).encode()
+        val others = listOf(
+            headerItemId("doc", "q"),
+            path.itemId("doc", "q"),
+            group.copy(docId = "other").encode(),
+            group.copy(queryId = "other").encode(),
+            group.copy(queryId = null).encode(),
+            group.copy(queryId = "").encode(),
+            group.copy(path = md("other", "address")).encode(),
+            group.copy(path = sd("address")).encode(),
+        )
+
+        // Then
+        assertEquals(id, rebuilt)
+        assertEquals(others.size + 1, (others + id).toSet().size)
+    }
+
+    // Case 2:
+    // Similar paths differ by a parent, an array index or the type of the last segment.
+    //
+    // Case 2 Expected Result:
+    // The full typed path distinguishes sibling groups and repeated keys under different parents.
+    @Test
+    fun `Given repeated group keys, When encoded, Then typed segments distinguish each group`() {
+        // Given
+        val paths = listOf(
+            path(sdJwt, ClaimPathSegment.Key("a"), ClaimPathSegment.Index(0)),
+            path(sdJwt, ClaimPathSegment.Key("a"), ClaimPathSegment.Index(1)),
+            path(sdJwt, ClaimPathSegment.Key("b"), ClaimPathSegment.Index(0)),
+            path(sdJwt, ClaimPathSegment.Key("a"), ClaimPathSegment.AllElements),
+            sd("a", "0"),
+            sd("a,0"),
+        )
+
+        // When
+        val ids = paths.map { groupPath ->
+            ClaimItemId.Group(docId = "doc", queryId = null, path = groupPath).encode()
+        }
+
+        // Then
+        assertEquals(paths.size, ids.toSet().size)
+    }
+
+    //endregion
+
     // ── stability ────────────────────────────────────────────────────────────────
 
     @Test

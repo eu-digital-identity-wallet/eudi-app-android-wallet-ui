@@ -17,7 +17,6 @@
 package eu.europa.ec.issuancefeature.interactor
 
 import eu.europa.ec.businesslogic.controller.log.LogController
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
@@ -90,9 +89,6 @@ class TestDocumentIssuanceSuccessInteractor {
     private lateinit var configUILogic: ConfigUILogic
 
     @Mock
-    private lateinit var uuidProvider: UuidProvider
-
-    @Mock
     private lateinit var logController: LogController
 
     private lateinit var interactor: DocumentIssuanceSuccessInteractor
@@ -106,7 +102,6 @@ class TestDocumentIssuanceSuccessInteractor {
 
         interactor = DocumentIssuanceSuccessInteractorImpl(
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             walletCoreDocumentsController = walletCoreDocumentsController,
             configUILogic = configUILogic,
             logController = logController,

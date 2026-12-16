@@ -23,7 +23,6 @@ import eu.europa.ec.authenticationlogic.controller.session.SessionController
 import eu.europa.ec.authenticationlogic.model.BiometricCrypto
 import eu.europa.ec.businesslogic.config.ConfigLogic
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
 import eu.europa.ec.corelogic.controller.DeleteAllDocumentsPartialState
 import eu.europa.ec.corelogic.controller.DeleteDocumentPartialState
@@ -34,6 +33,7 @@ import eu.europa.ec.corelogic.model.ClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimType
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsDomain
 import eu.europa.ec.dashboardfeature.ui.documents.model.DocumentCredentialsInfoUi
@@ -105,9 +105,6 @@ class TestDocumentDetailsInteractor {
     private lateinit var resourceProvider: ResourceProvider
 
     @Mock
-    private lateinit var uuidProvider: UuidProvider
-
-    @Mock
     private lateinit var configLogic: ConfigLogic
 
     @Mock
@@ -138,7 +135,6 @@ class TestDocumentDetailsInteractor {
             walletCoreDocumentsController = walletCoreDocumentsController,
             deviceAuthenticationInteractor = deviceAuthenticationInteractor,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             configLogic = configLogic,
             prefKeys = prefKeys,
             sessionController = sessionController,
@@ -622,7 +618,7 @@ class TestDocumentDetailsInteractor {
                                 ClaimDomain.Primitive(
                                     key = "no_data_item",
                                     value = "0",
-                                    displayTitle = "no_data_item",
+                                    title = LocalizedLabel("no_data_item"),
                                     path = ClaimPathDomain.ofPlainKeys(
                                         names = listOf("no_data_item"),
                                         type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
@@ -843,7 +839,8 @@ class TestDocumentDetailsInteractor {
             mockShowBatchIssuanceCounterPreference(response = false)
             mockRetrieveBookmarkCall(response = false)
             mockGetDocumentDetailsStrings(resourceProvider)
-            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+            val locale = Locale.forLanguageTag("el-GR")
+            whenever(resourceProvider.getLocale()).thenReturn(locale)
             mockGetDocumentByIdCall(response = getMockedPidWithLocalizedMetadata())
 
             // When
@@ -854,8 +851,8 @@ class TestDocumentDetailsInteractor {
                     val claims = details.documentDetailsDomain.documentClaims.associateBy { claim -> claim.key }
                     assertEquals("Ταυτότητα", details.documentDetailsDomain.docName)
                     assertEquals("Εκδότης", details.issuerDetails.issuerName)
-                    assertEquals("Όνομα", claims.getValue("given_name").displayTitle)
-                    assertEquals("Family name", claims.getValue("family_name").displayTitle)
+                    assertEquals("Όνομα", claims.getValue("given_name").title.resolve(locale))
+                    assertEquals("Family name", claims.getValue("family_name").title.resolve(locale))
                 }
         }
     }

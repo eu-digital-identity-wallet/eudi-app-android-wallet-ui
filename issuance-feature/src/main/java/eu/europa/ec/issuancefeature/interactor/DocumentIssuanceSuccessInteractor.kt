@@ -18,7 +18,6 @@ package eu.europa.ec.issuancefeature.interactor
 
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.extension.safeAsync
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.extension.toExpandableListItems
 import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
@@ -73,7 +72,6 @@ interface DocumentIssuanceSuccessInteractor {
 class DocumentIssuanceSuccessInteractorImpl(
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val resourceProvider: ResourceProvider,
-    private val uuidProvider: UuidProvider,
     private val configUILogic: ConfigUILogic,
     private val logController: LogController,
 ) : DocumentIssuanceSuccessInteractor {
@@ -124,7 +122,6 @@ class DocumentIssuanceSuccessInteractorImpl(
                         paths = claimsPaths,
                         claims = document.data.claims,
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
 
                     val claimsUi = domainClaims.map { selectedDomainClaim ->
@@ -132,6 +129,7 @@ class DocumentIssuanceSuccessInteractorImpl(
                             docId = documentId,
                             queryId = null,
                             userImageClaimKeys = configUILogic.userImageClaimKeys,
+                            locale = userLocale,
                         )
                     }
 

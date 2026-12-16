@@ -273,17 +273,33 @@ class TestClaimPath {
         assertFalse(requested.matches(mdoc("other_ns", "family_name").toClaimPath()))
     }
 
-    // ── factories ────────────────────────────────────────────────────────────────
+    //region child
 
+    // Case 1:
+    // An mdoc group descends through a source array and a map.
+    //
+    // Case 1 Expected Result:
+    // Child paths retain the namespace and leave the parent's disclosure path unchanged.
     @Test
-    fun `Given a group id and a type, When forUiGroup is called, Then a single-key path of that type is returned`() {
+    fun `Given a disclosure path, When deriving a child, Then its typed segments extend the original path`() {
+        // Given
+        val parent = mdoc("ns", "driving_privileges").toClaimPath()
+
         // When
-        val group = ClaimPathDomain.forUiGroup(groupId = "uuid-123", type = ClaimType.SdJwtVc)
+        val child = parent.child(ClaimPathSegment.Index(1)).child(ClaimPathSegment.Key("codes"))
 
         // Then
-        assertEquals(listOf(ClaimPathSegment.Key("uuid-123")), group.segments)
-        assertEquals(ClaimType.SdJwtVc, group.type)
+        assertEquals(ClaimType.MsoMdoc("ns"), child.type)
+        assertEquals(listOf(ClaimPathSegment.Key("driving_privileges")), parent.segments)
+        assertEquals(
+            parent.segments + ClaimPathSegment.Index(1) + ClaimPathSegment.Key("codes"),
+            child.segments,
+        )
     }
+
+    //endregion
+
+    // ── factories ────────────────────────────────────────────────────────────────
 
     @Test
     fun `Given a segment list, When toClaimPathDomain is called, Then a path of the given type wraps the segments`() {

@@ -105,6 +105,7 @@ class TestPresentationRequestInteractor {
             walletCoreDocumentsController = walletCoreDocumentsController,
             uuidProvider = uuidProvider,
             configUILogic = configUILogic,
+            dispatcher = coroutineRule.testDispatcher,
         )
 
         whenever(resourceProvider.genericErrorMessage()).thenReturn(mockedGenericErrorMessage)
@@ -289,7 +290,6 @@ class TestPresentationRequestInteractor {
                             mockedValidMdlWithBasicFieldsRequestMatch
                         ),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
 
                     val expectedResult = PresentationRequestInteractorPartialState.Success(
@@ -522,7 +522,6 @@ class TestPresentationRequestInteractor {
                         ),
                         requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
                     )
 
                     val expectedResult = PresentationRequestInteractorPartialState.Success(
@@ -625,7 +624,6 @@ class TestPresentationRequestInteractor {
                     storageDocuments = listOf(pid, mdl),
                     requestMatchesDomain = listOf(mdlMatch),
                     resourceProvider = resourceProvider,
-                    uuidProvider = uuidProvider
                 )
                 val expectedResult = PresentationRequestInteractorPartialState.Success(
                     relyingParty = mockedRelyingPartyDomain,
@@ -683,7 +681,6 @@ class TestPresentationRequestInteractor {
                     storageDocuments = listOf(pid, mdl),
                     requestMatchesDomain = listOf(keptMatch),
                     resourceProvider = resourceProvider,
-                    uuidProvider = uuidProvider
                 )
                 val expectedResult = PresentationRequestInteractorPartialState.Success(
                     relyingParty = mockedRelyingPartyDomain,
@@ -828,7 +825,6 @@ class TestPresentationRequestInteractor {
                     storageDocuments = listOf(mockedPidWithBasicFields),
                     requestMatchesDomain = listOf(mockedValidPidWithBasicFieldsRequestMatch),
                     resourceProvider = resourceProvider,
-                    uuidProvider = uuidProvider
                 )
 
                 val expectedResult = PresentationRequestInteractorPartialState.Success(
@@ -886,6 +882,7 @@ class TestPresentationRequestInteractor {
             uuidProvider = uuidProvider,
             walletCoreDocumentsController = walletCoreDocumentsController,
             configUILogic = configUILogic,
+            dispatcher = coroutineRule.testDispatcher,
         )
 
         // Then
@@ -1190,7 +1187,6 @@ class TestPresentationRequestInteractor {
                 storageDocuments = listOf(mockedMdlWithBasicFields),
                 requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                 resourceProvider = resourceProvider,
-                uuidProvider = uuidProvider,
             ).getOrThrow()
             val selectedCombination = RequestCombinationUi(
                 transactionData = null,

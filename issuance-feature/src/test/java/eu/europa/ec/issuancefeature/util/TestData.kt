@@ -181,7 +181,7 @@ internal val mockedSdJwtPidClaims = listOf(
     ),
     ExpandableListItemUi.NestedListItem(
         header = ListItemDataUi(
-            itemId = sdJwtItemId(mockedSdJwtPidId, ClaimPathSegment.Key("age_equal_or_over")),
+            itemId = sdJwtGroupId(mockedSdJwtPidId, "age_equal_or_over"),
             mainContentData = ListItemMainContentDataUi.Text("age_equal_or_over"),
             trailingContentData = ListItemTrailingContentDataUi.Icon(
                 iconData = AppIcons.KeyboardArrowDown
@@ -264,7 +264,7 @@ internal val mockedSdJwtPidClaims = listOf(
     ),
     ExpandableListItemUi.NestedListItem(
         header = ListItemDataUi(
-            itemId = sdJwtItemId(mockedSdJwtPidId, ClaimPathSegment.Key("nationalities")),
+            itemId = sdJwtGroupId(mockedSdJwtPidId, "nationalities"),
             overlineText = null,
             mainContentData = ListItemMainContentDataUi.Text("nationalities"),
             trailingContentData = ListItemTrailingContentDataUi.Icon(
@@ -290,7 +290,7 @@ internal val mockedSdJwtPidClaims = listOf(
     ),
     ExpandableListItemUi.NestedListItem(
         header = ListItemDataUi(
-            itemId = sdJwtItemId(mockedSdJwtPidId, ClaimPathSegment.Key("place_of_birth")),
+            itemId = sdJwtGroupId(mockedSdJwtPidId, "place_of_birth"),
             overlineText = null,
             mainContentData = ListItemMainContentDataUi.Text("place_of_birth"),
             trailingContentData = ListItemTrailingContentDataUi.Icon(
@@ -336,12 +336,13 @@ private fun createMdocClaimListItem(
     )
 }
 
-/**
- * Builds the request-screen item id for an SD-JWT VC claim leaf/group the way production does:
- * encoding the typed claim path with [ClaimItemId.encode] (queryId is null on the
- * issuance-success / detail screens). Computing it here, rather than hard-coding the encoded
- * string, keeps it correct if the id encoding evolves.
- */
+private fun sdJwtGroupId(docId: String, key: String): String =
+    ClaimItemId.Group(
+        docId = docId,
+        queryId = null,
+        path = ClaimPathDomain.ofPlainKeys(names = listOf(key), type = ClaimType.SdJwtVc),
+    ).encode()
+
 private fun sdJwtItemId(docId: String, vararg segments: ClaimPathSegment): String =
     ClaimItemId.Claim(
         docId = docId,

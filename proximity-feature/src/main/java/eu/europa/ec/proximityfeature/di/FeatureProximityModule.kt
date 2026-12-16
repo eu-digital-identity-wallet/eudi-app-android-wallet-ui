@@ -51,7 +51,7 @@ val featureProximityModule = module {
         ProximityQRViewModel(get(), get(), requestUriConfigRaw)
     }
     viewModel { (presentationScopeId: String) ->
-        ProximityRequestViewModel(get(), get(), get(), presentationScopeId)
+        ProximityRequestViewModel(get(), get(), presentationScopeId, get())
     }
     viewModel { (presentationScopeId: String) ->
         ProximitySuccessViewModel(get(), presentationScopeId)
@@ -84,14 +84,12 @@ fun provideProximityLoadingInteractor(
 fun provideProximitySuccessInteractor(
     walletCoreDocumentsController: WalletCoreDocumentsController,
     resourceProvider: ResourceProvider,
-    uuidProvider: UuidProvider,
     configUILogic: ConfigUILogic,
     logController: LogController,
 ): ProximitySuccessInteractor {
     return ProximitySuccessInteractorImpl(
         walletCoreDocumentsController,
         resourceProvider,
-        uuidProvider,
         configUILogic,
         logController,
     )

@@ -18,7 +18,6 @@ package eu.europa.ec.presentationfeature.interactor
 
 import android.content.Intent
 import eu.europa.ec.businesslogic.controller.log.LogController
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.controller.WalletCorePresentationController
 import eu.europa.ec.corelogic.model.ClaimItemId
@@ -38,7 +37,6 @@ import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedSdJwtPidId
 import eu.europa.ec.testfeature.util.mockedSdJwtPresentationSelection
 import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
-import eu.europa.ec.testfeature.util.mockedUuid
 import eu.europa.ec.testfeature.util.mockedVerifierName
 import eu.europa.ec.testlogic.extension.runFlowTest
 import eu.europa.ec.testlogic.extension.runTest
@@ -83,9 +81,6 @@ class TestPresentationSuccessInteractor {
     private lateinit var configUILogic: ConfigUILogic
 
     @Mock
-    private lateinit var uuidProvider: UuidProvider
-
-    @Mock
     private lateinit var logController: LogController
 
     @Mock
@@ -103,7 +98,6 @@ class TestPresentationSuccessInteractor {
         interactor = PresentationSuccessInteractorImpl(
             walletCoreDocumentsController = walletCoreDocumentsController,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             walletCorePresentationController = walletCorePresentationController,
             configUILogic = configUILogic,
             logController = logController,
@@ -193,7 +187,6 @@ class TestPresentationSuccessInteractor {
         val newInteractor = PresentationSuccessInteractorImpl(
             walletCoreDocumentsController = walletCoreDocumentsController,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             configUILogic = configUILogic,
             logController = logController,
         )
@@ -248,16 +241,15 @@ class TestPresentationSuccessInteractor {
     }
 
     // Case 2:
-    // 1. walletCorePresentationController.disclosedDocuments returns a list with one DisclosedDocument
-    //    referencing the mocked PID with one non-empty disclosed item.
-    // 2. The stored PID has English and Greek titles and the device language is Greek.
+    // 1. The disclosed PID contains given name and family name.
+    // 2. The device language is Greek. Only the family name lacks a Greek translation.
     // 3. walletCorePresentationController.verifierName returns a non-empty name.
     // 4. walletCorePresentationController.verifierIsFullyVerified returns true.
 
     // Case 2 Expected Result:
     // Success state with:
     //  - documentsUi containing one NestedListItem with the document's id, Greek title, supporting text and icon
-    //    and non-empty nested claims items,
+    //    with the given name in Greek and the family name in English,
     //  - headerConfig whose description is the standard string,
     //  - relyingPartyData with the verifier's name and isVerified = true.
     @Test
@@ -268,7 +260,7 @@ class TestPresentationSuccessInteractor {
             val disclosedDocument = mockedMdocPresentationSelection(
                 documentId = mockedPidId,
                 namespace = mockedMdocPidNameSpace,
-                dataElements = listOf("family_name"),
+                dataElements = listOf("given_name", "family_name"),
             )
 
             whenever(walletCorePresentationController.disclosedDocuments)
@@ -280,7 +272,6 @@ class TestPresentationSuccessInteractor {
             mockSuccessHeaderStrings()
             mockTransformToUiItemsStrings(resourceProvider)
             whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
-            whenever(uuidProvider.provideUuid()).thenReturn(mockedUuid)
 
             // When
             interactor.getUiItems().runFlowTest {
@@ -313,7 +304,10 @@ class TestPresentationSuccessInteractor {
                     docUi.header.trailingContentData
                 )
                 assertEquals(false, docUi.isExpanded)
-                assertTrue(docUi.nestedItems.isNotEmpty())
+                assertEquals(
+                    listOf("Family name", "Όνομα"),
+                    docUi.nestedItems.map { item -> item.header.overlineText },
+                )
 
                 assertEquals(
                     ContentHeaderConfig(
@@ -522,7 +516,6 @@ class TestPresentationSuccessInteractor {
             whenever(walletCorePresentationController.verifierIsFullyVerified).thenReturn(true)
             mockSuccessHeaderStrings()
             mockTransformToUiItemsStrings(resourceProvider)
-            whenever(uuidProvider.provideUuid()).thenReturn(mockedUuid)
 
             // When
             interactor.getUiItems().runFlowTest {
@@ -584,7 +577,6 @@ class TestPresentationSuccessInteractor {
             whenever(walletCorePresentationController.verifierIsFullyVerified).thenReturn(true)
             mockSuccessHeaderStrings()
             mockTransformToUiItemsStrings(resourceProvider)
-            whenever(uuidProvider.provideUuid()).thenReturn(mockedUuid)
 
             // When
             interactor.getUiItems().runFlowTest {

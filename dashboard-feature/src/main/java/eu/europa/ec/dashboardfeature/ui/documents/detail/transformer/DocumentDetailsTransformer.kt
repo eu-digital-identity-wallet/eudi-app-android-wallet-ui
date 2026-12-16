@@ -16,7 +16,6 @@
 
 package eu.europa.ec.dashboardfeature.ui.documents.detail.transformer
 
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.businesslogic.util.DAY_MONTH_YEAR_FULL_PATTERN
 import eu.europa.ec.businesslogic.util.FULL_DATETIME_PATTERN_24H_SEPARATED_BY_DASH
 import eu.europa.ec.businesslogic.util.formatInstant
@@ -32,13 +31,13 @@ import eu.europa.ec.dashboardfeature.ui.documents.model.DocumentCredentialsInfoU
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
+import java.util.Locale
 
 object DocumentDetailsTransformer {
 
     suspend fun transformToDocumentDetailsDomain(
         document: IssuedDocument,
         resourceProvider: ResourceProvider,
-        uuidProvider: UuidProvider
     ): Result<DocumentDetailsDomain> = runCatching {
         val claimsPaths = document.data.claims.flatMap { claim ->
             claim.toClaimPaths()
@@ -48,7 +47,6 @@ object DocumentDetailsTransformer {
             paths = claimsPaths,
             claims = document.data.claims,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider
         )
 
         return@runCatching DocumentDetailsDomain(
@@ -67,12 +65,16 @@ object DocumentDetailsTransformer {
         )
     }
 
-    fun DocumentDetailsDomain.transformToDocumentDetailsUi(userImageClaimKeys: Set<String>): DocumentDetailsUi {
+    fun DocumentDetailsDomain.transformToDocumentDetailsUi(
+        userImageClaimKeys: Set<String>,
+        locale: Locale,
+    ): DocumentDetailsUi {
         val documentDetailsUi = this.documentClaims.map { domainClaim ->
             domainClaim.toExpandableListItems(
                 docId = this.docId,
                 queryId = null,
                 userImageClaimKeys = userImageClaimKeys,
+                locale = locale,
             )
         }
         return DocumentDetailsUi(

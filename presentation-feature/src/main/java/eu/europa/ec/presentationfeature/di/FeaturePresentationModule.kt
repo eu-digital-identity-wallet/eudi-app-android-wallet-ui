@@ -44,7 +44,7 @@ val featurePresentationModule = module {
         PresentationLoadingViewModel(get(), get(), presentationScopeId)
     }
     viewModel { (requestUriConfigRaw: String) ->
-        PresentationRequestViewModel(get(), get(), get(), requestUriConfigRaw)
+        PresentationRequestViewModel(get(), get(), requestUriConfigRaw, get())
     }
     viewModel { (presentationScopeId: String) ->
         PresentationSuccessViewModel(get(), presentationScopeId)
@@ -76,14 +76,12 @@ fun providePresentationLoadingInteractor(
 fun providePresentationSuccessInteractor(
     walletCoreDocumentsController: WalletCoreDocumentsController,
     resourceProvider: ResourceProvider,
-    uuidProvider: UuidProvider,
     configUILogic: ConfigUILogic,
     logController: LogController,
 ): PresentationSuccessInteractor {
     return PresentationSuccessInteractorImpl(
         walletCoreDocumentsController,
         resourceProvider,
-        uuidProvider,
         configUILogic,
         logController,
     )

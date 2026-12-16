@@ -319,7 +319,8 @@ class DocumentDetailsViewModel(
 
     private fun getDocumentDetails(event: Event) {
         loadDetailsJob?.cancel()
-        detailsLocale = resourceProvider.getLocale()
+        val locale = resourceProvider.getLocale()
+        detailsLocale = locale
         setState {
             copy(
                 isLoading = documentDetailsUi == null,
@@ -335,7 +336,10 @@ class DocumentDetailsViewModel(
                 when (response) {
                     is DocumentDetailsInteractorPartialState.Success -> {
                         val documentDetailsUi = response.documentDetailsDomain
-                            .transformToDocumentDetailsUi(userImageClaimKeys = configUILogic.userImageClaimKeys)
+                            .transformToDocumentDetailsUi(
+                                userImageClaimKeys = configUILogic.userImageClaimKeys,
+                                locale = locale,
+                            )
 
                         setState {
                             copy(

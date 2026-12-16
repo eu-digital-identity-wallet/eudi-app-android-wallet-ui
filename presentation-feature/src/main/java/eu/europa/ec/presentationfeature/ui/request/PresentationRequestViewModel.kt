@@ -47,10 +47,10 @@ import kotlinx.coroutines.launch
 
 class PresentationRequestViewModel(
     private val interactor: PresentationRequestInteractor,
-    private val resourceProvider: ResourceProvider,
     private val uiSerializer: UiSerializer,
-    private val requestUriConfigRaw: String
-) : RequestViewModel() {
+    private val requestUriConfigRaw: String,
+    resourceProvider: ResourceProvider,
+) : RequestViewModel(resourceProvider) {
 
     override fun getNextScreen(): String {
         return generateComposableNavigationLink(
@@ -145,25 +145,15 @@ class PresentationRequestViewModel(
                     }
 
                     is PresentationRequestInteractorPartialState.Success -> {
-                        val requestData = RequestDataUi.of(combinations = response.combinationsUi)
-
                         val relyingPartyHeader = response.relyingParty.toRelyingPartyHeaderUi(
                             fallbackName = resourceProvider.getString(R.string.request_relying_party_default_name)
                         )
-                        val registrationWarning = response.relyingParty.toRegistrationWarningUi()
-
-                        setState {
-                            copy(
-                                isLoading = false,
-                                error = null,
-                                relyingPartyHeader = relyingPartyHeader,
-                                registrationWarning = registrationWarning,
-                                requestDataUi = requestData,
-                                claimsAreSelectable = response.claimsAreSelectable,
-                            )
-                        }
-
-                        updateData(updatedItems = requestData.selectedDocuments)
+                        showRequest(
+                            requestData = RequestDataUi.of(response.combinationsUi),
+                            header = relyingPartyHeader,
+                            warning = response.relyingParty.toRegistrationWarningUi(),
+                            requestAllowsClaimSelection = response.claimsAreSelectable,
+                        )
                     }
 
                     is PresentationRequestInteractorPartialState.VerifierNotTrusted -> {
@@ -216,6 +206,18 @@ class PresentationRequestViewModel(
                     }
                 }
             }
+        }
+    }
+
+    override fun updateDocumentAndClaimNames(languageTags: String) {
+        val state = viewState.value
+        viewModelScope.launch {
+            val requestData = interactor.updateLocalizedNames(
+                request = state.requestDataUi,
+                languageTags = languageTags,
+                claimsAreSelectable = state.claimsAreSelectable,
+            )
+            applyLocalizedNames(languageTags = languageTags, requestData = requestData)
         }
     }
 

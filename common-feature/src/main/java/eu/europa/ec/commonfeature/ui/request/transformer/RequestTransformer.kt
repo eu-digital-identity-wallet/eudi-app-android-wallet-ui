@@ -17,19 +17,20 @@
 package eu.europa.ec.commonfeature.ui.request.transformer
 
 import eu.europa.ec.businesslogic.provider.UuidProvider
-import eu.europa.ec.commonfeature.extension.toExpandableListItems
-import eu.europa.ec.commonfeature.extension.toSelectiveExpandableListItems
+import eu.europa.ec.businesslogic.util.LocaleUtils
+import eu.europa.ec.commonfeature.extension.toRequestClaimItems
 import eu.europa.ec.commonfeature.extension.userImageItemIds
 import eu.europa.ec.commonfeature.ui.request.model.DocumentFormatDomain
 import eu.europa.ec.commonfeature.ui.request.model.DocumentPayloadDomain
 import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
+import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
 import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
-import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.extension.toClaimPaths
 import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimItemId
 import eu.europa.ec.corelogic.model.ClaimPathDomain
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.OveraskedClaimDomain
 import eu.europa.ec.corelogic.model.PresentationCombinationDomain
 import eu.europa.ec.corelogic.model.PresentationMatchDomain
@@ -72,7 +73,6 @@ object RequestTransformer {
                     transformMatchToDomainItem(
                         storageDocuments = storageDocuments,
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider,
                         presentationMatchDomain = match,
                     )?.let { documentDomain -> match to documentDomain }
                 }
@@ -120,14 +120,12 @@ object RequestTransformer {
     fun transformToDomainItems(
         storageDocuments: List<IssuedDocument>,
         resourceProvider: ResourceProvider,
-        uuidProvider: UuidProvider,
         requestMatchesDomain: List<PresentationMatchDomain>,
     ): Result<List<DocumentPayloadDomain>> = runCatching {
         requestMatchesDomain.mapNotNull { presentationMatchDomain ->
             transformMatchToDomainItem(
                 storageDocuments = storageDocuments,
                 resourceProvider = resourceProvider,
-                uuidProvider = uuidProvider,
                 presentationMatchDomain = presentationMatchDomain,
             )
         }
@@ -136,14 +134,14 @@ object RequestTransformer {
     private fun transformMatchToDomainItem(
         storageDocuments: List<IssuedDocument>,
         resourceProvider: ResourceProvider,
-        uuidProvider: UuidProvider,
         presentationMatchDomain: PresentationMatchDomain,
     ): DocumentPayloadDomain? {
         val storageDocument = storageDocuments.firstOrNull { document ->
             document.id == presentationMatchDomain.documentId
         } ?: return null
 
-        val claimsPaths = storageDocument.data.claims.flatMap { claim -> claim.toClaimPaths() }
+        val documentClaims = storageDocument.data.claims
+        val claimsPaths = documentClaims.flatMap { claim -> claim.toClaimPaths() }
         val filteredPaths = claimsPaths.filter { available ->
             presentationMatchDomain.requestedClaims.any { requested ->
                 requested.matches(available)
@@ -151,14 +149,21 @@ object RequestTransformer {
         }
         val domainClaims = transformPathsToDomainClaims(
             paths = filteredPaths,
-            claims = storageDocument.data.claims,
+            claims = documentClaims,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
         )
         if (domainClaims.isEmpty()) return null
 
         return DocumentPayloadDomain(
-            docName = storageDocument.localizedName(resourceProvider.getLocale()),
+            docName = LocalizedLabel(
+                fallback = storageDocument.name,
+                translations = storageDocument.issuerMetadata?.display.orEmpty().map { display ->
+                    LocalizedLabel.Translation(
+                        locale = display.locale,
+                        text = display.name
+                    )
+                }
+            ),
             docId = storageDocument.id,
             docFormatDomain = DocumentFormatDomain.getFormat(format = storageDocument.format),
             docClaimsDomain = domainClaims,
@@ -180,6 +185,7 @@ object RequestTransformer {
         claimsAreSelectable: Boolean,
         userImageClaimKeys: Set<String>,
     ): List<RequestDocumentItemUi> {
+        val locale = resourceProvider.getLocale()
         return documentsDomain.map { documentDomain ->
             RequestDocumentItemUi(
                 domainPayload = documentDomain,
@@ -189,7 +195,9 @@ object RequestTransformer {
                             docId = documentDomain.docId,
                             queryId = documentDomain.queryId,
                         ).encode(),
-                        mainContentData = ListItemMainContentDataUi.Text(text = documentDomain.docName),
+                        mainContentData = ListItemMainContentDataUi.Text(
+                            text = documentDomain.docName.resolve(locale),
+                        ),
                         supportingContentData = ListItemSupportingContentDataUi.Text(
                             text = resourceProvider.getString(R.string.request_collapsed_supporting_text),
                         ),
@@ -197,14 +205,65 @@ object RequestTransformer {
                             iconData = AppIcons.KeyboardArrowDown
                         )
                     ),
-                    nestedItems = if (claimsAreSelectable) {
-                        documentDomain.toSelectiveExpandableListItems(userImageClaimKeys = userImageClaimKeys)
-                    } else {
-                        documentDomain.toExpandableListItems(userImageClaimKeys = userImageClaimKeys)
-                    },
+                    nestedItems = documentDomain.toRequestClaimItems(
+                        userImageClaimKeys = userImageClaimKeys,
+                        claimsAreSelectable = claimsAreSelectable,
+                        locale = locale,
+                        currentItems = emptyList(),
+                    ),
                     isExpanded = false,
                 ),
                 userImageItemIds = documentDomain.userImageItemIds(userImageClaimKeys = userImageClaimKeys),
+            )
+        }
+    }
+
+    /** Updates document and claim names in every combination, preserving each card's selections and expansion state. */
+    fun updateLocalizedNames(
+        request: RequestDataUi,
+        languageTags: String,
+        claimsAreSelectable: Boolean,
+        userImageClaimKeys: Set<String>,
+    ): RequestDataUi {
+        val locale = LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+
+        fun localize(combination: RequestCombinationUi): RequestCombinationUi = combination.copy(
+            documents = combination.documents.map { document ->
+                val payload = document.domainPayload
+                val card = document.headerUi
+
+                val header = card.header.copy(
+                    mainContentData = ListItemMainContentDataUi.Text(
+                        text = payload.docName.resolve(locale)
+                    )
+                )
+
+                val claimItems = payload.toRequestClaimItems(
+                    userImageClaimKeys = userImageClaimKeys,
+                    claimsAreSelectable = claimsAreSelectable,
+                    locale = locale,
+                    currentItems = card.nestedItems,
+                )
+
+                document.copy(
+                    headerUi = card.copy(
+                        header = header,
+                        nestedItems = claimItems,
+                    )
+                )
+            }
+        )
+
+        return when (request) {
+            is RequestDataUi.Initial, is RequestDataUi.NoData, is RequestDataUi.Declined -> request
+            is RequestDataUi.Single -> request.copy(
+                combination = localize(request.combination)
+            )
+
+            is RequestDataUi.Multiple -> request.copy(
+                combinations = request.combinations.map { combination ->
+                    localize(combination)
+                }
             )
         }
     }

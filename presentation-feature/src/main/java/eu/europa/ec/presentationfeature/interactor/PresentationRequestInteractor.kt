@@ -23,6 +23,7 @@ import eu.europa.ec.commonfeature.config.toDomainConfig
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractor
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractorDelegate
 import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
+import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.transformer.RequestTransformer
 import eu.europa.ec.corelogic.controller.TransferEventPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
@@ -35,8 +36,11 @@ import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.config.ConfigUILogic
 import eu.europa.ec.uilogic.navigation.helper.IntentAction
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.withContext
 
 sealed class PresentationRequestInteractorPartialState {
     data class Success(
@@ -62,6 +66,13 @@ sealed class PresentationRequestInteractorPartialState {
 
 interface PresentationRequestInteractor : ScopedPresentationInteractor {
     fun getRequestDocuments(): Flow<PresentationRequestInteractorPartialState>
+
+    suspend fun updateLocalizedNames(
+        request: RequestDataUi,
+        languageTags: String,
+        claimsAreSelectable: Boolean,
+    ): RequestDataUi
+
     fun stopPresentation()
     fun declineRequest()
     fun updateRequestedDocuments(selectedCombination: RequestCombinationUi?)
@@ -73,6 +84,7 @@ class PresentationRequestInteractorImpl(
     private val uuidProvider: UuidProvider,
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val configUILogic: ConfigUILogic,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     walletCorePresentationController: WalletCorePresentationController? = null
 ) : PresentationRequestInteractor,
     ScopedPresentationInteractorDelegate(walletCorePresentationController) {
@@ -180,11 +192,26 @@ class PresentationRequestInteractorImpl(
 
                 else -> null
             }
-        }.safeAsync {
+        }.safeAsync(dispatcher = dispatcher) {
             PresentationRequestInteractorPartialState.Failure(
                 error = it.localizedMessage ?: genericErrorMsg
             )
         }
+
+    override suspend fun updateLocalizedNames(
+        request: RequestDataUi,
+        languageTags: String,
+        claimsAreSelectable: Boolean,
+    ): RequestDataUi = withContext(dispatcher) {
+        runCatching {
+            RequestTransformer.updateLocalizedNames(
+                request = request,
+                languageTags = languageTags,
+                claimsAreSelectable = claimsAreSelectable,
+                userImageClaimKeys = configUILogic.userImageClaimKeys,
+            )
+        }.getOrDefault(request)
+    }
 
     override fun stopPresentation() {
         walletCorePresentationController.stopPresentation()

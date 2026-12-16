@@ -31,6 +31,8 @@ data class ClaimPathDomain(
     val type: ClaimType,
 ) {
 
+    fun child(segment: ClaimPathSegment): ClaimPathDomain = copy(segments = segments + segment)
+
     companion object {
         fun List<ClaimPathSegment>.toClaimPathDomain(type: ClaimType): ClaimPathDomain {
             return ClaimPathDomain(
@@ -48,20 +50,6 @@ data class ClaimPathDomain(
                 segments = names.map {
                     ClaimPathSegment.Key(name = it)
                 },
-                type = type
-            )
-        }
-
-        /**
-         * Builds a [ClaimPathDomain] for a UI-only group node in the rendered claim tree. It is
-         * never matched against a real disclosure path; it only gives the group a stable identity,
-         * so [groupId] must be unique within the tree.
-         */
-        fun forUiGroup(groupId: String, type: ClaimType): ClaimPathDomain {
-            return ClaimPathDomain(
-                segments = listOf(
-                    ClaimPathSegment.Key(name = groupId)
-                ),
                 type = type
             )
         }

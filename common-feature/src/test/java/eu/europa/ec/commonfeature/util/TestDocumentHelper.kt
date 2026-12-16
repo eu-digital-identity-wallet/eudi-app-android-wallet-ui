@@ -17,11 +17,11 @@
 package eu.europa.ec.commonfeature.util
 
 import eu.europa.ec.businesslogic.extension.encodeToBase64String
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimPathSegment
 import eu.europa.ec.corelogic.model.ClaimType
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.sdjwt.vc.ClaimPathElement
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocClaim
@@ -35,7 +35,6 @@ import eu.europa.ec.testfeature.util.mockedMdocMdlNameSpace
 import eu.europa.ec.testfeature.util.mockedMdocPidNameSpace
 import eu.europa.ec.testfeature.util.mockedSdJwtVcClaim
 import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
-import eu.europa.ec.testfeature.util.mockedUuid
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,9 +58,6 @@ class TestDocumentHelper {
     @Mock
     private lateinit var resourceProvider: ResourceProvider
 
-    @Mock
-    private lateinit var uuidProvider: UuidProvider
-
     private lateinit var closeable: AutoCloseable
 
     @Before
@@ -69,7 +65,6 @@ class TestDocumentHelper {
         closeable = MockitoAnnotations.openMocks(this)
 
         mockTransformToUiItemsStrings(resourceProvider)
-        whenever(uuidProvider.provideUuid()).thenReturn(mockedUuid)
     }
 
     @After
@@ -261,8 +256,7 @@ class TestDocumentHelper {
     // 1. item is a plain (non-date) String.
     //
     // Case 1 Expected Result:
-    // One Primitive: key = groupKey, displayTitle = the metadata-resolved name (fallback =
-    // groupKey, metadata null), path = the disclosure path, value = the string as-is.
+    // One primitive uses the group key as its fallback title and retains the path and value.
     @Test
     fun `Given Case 1, When createKeyValue is called, Then Case 1 Expected Result is returned`() {
         // Given
@@ -273,8 +267,8 @@ class TestDocumentHelper {
             item = "Some value",
             groupKey = "test_claim",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -284,7 +278,7 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Primitive(
                     key = "test_claim",
-                    displayTitle = "test_claim",
+                    title = LocalizedLabel("test_claim"),
                     path = mockedMdocPidDisclosurePath,
                     isRequired = false,
                     value = "Some value",
@@ -309,8 +303,8 @@ class TestDocumentHelper {
             item = "1985-03-30",
             groupKey = "birth_date",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -334,8 +328,8 @@ class TestDocumentHelper {
             item = LocalDate.of(1985, 3, 30),
             groupKey = "birth_date",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -360,8 +354,8 @@ class TestDocumentHelper {
             item = true,
             groupKey = "age_over_18",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = trueItems,
         )
@@ -369,8 +363,8 @@ class TestDocumentHelper {
             item = false,
             groupKey = "age_over_65",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = falseItems,
         )
@@ -398,8 +392,8 @@ class TestDocumentHelper {
             item = "1",
             groupKey = "sex",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = mappedItems,
         )
@@ -407,8 +401,8 @@ class TestDocumentHelper {
             item = "5",
             groupKey = "sex",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = unmappedItems,
         )
@@ -433,8 +427,8 @@ class TestDocumentHelper {
             item = "Sm9obiBEb2U",
             groupKey = "user_pseudonym",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -459,8 +453,8 @@ class TestDocumentHelper {
             item = bytes,
             groupKey = "portrait",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -492,8 +486,8 @@ class TestDocumentHelper {
             ),
             groupKey = "place_of_birth",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -503,19 +497,19 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "place_of_birth",
-                    displayTitle = "place_of_birth",
-                    path = mockedMdocPidUiGroupPath,
+                    title = LocalizedLabel("place_of_birth"),
+                    path = mockedMdocPidDisclosurePath,
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "locality",
-                            displayTitle = "locality",
+                            title = LocalizedLabel("locality"),
                             path = mockedMdocPidDisclosurePath,
                             isRequired = false,
                             value = "KATRINEHOLM",
                         ),
                         ClaimDomain.Primitive(
                             key = "country",
-                            displayTitle = "country",
+                            title = LocalizedLabel("country"),
                             path = mockedMdocPidDisclosurePath,
                             isRequired = false,
                             value = "SE",
@@ -545,8 +539,8 @@ class TestDocumentHelper {
             ),
             groupKey = "driving_privileges",
             disclosurePath = mockedMdocMdlDisclosurePath,
+            groupPath = mockedMdocMdlDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -556,19 +550,19 @@ class TestDocumentHelper {
             listOf(
                 ClaimDomain.Primitive(
                     key = "vehicle_category_code",
-                    displayTitle = "vehicle_category_code",
+                    title = LocalizedLabel("vehicle_category_code"),
                     path = mockedMdocMdlDisclosurePath,
                     isRequired = false,
                     value = "A",
                 ),
                 ClaimDomain.Group(
                     key = "codes",
-                    displayTitle = "codes",
-                    path = mockedMdlUiGroupPath,
+                    title = LocalizedLabel("codes"),
+                    path = mdlGroupPath(ClaimPathSegment.Key("codes")),
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "codes",
-                            displayTitle = "codes",
+                            title = LocalizedLabel("codes"),
                             path = mockedMdocMdlDisclosurePath,
                             isRequired = false,
                             value = "S01",
@@ -596,8 +590,8 @@ class TestDocumentHelper {
             item = listOf("SE", "DK"),
             groupKey = "nationality",
             disclosurePath = mockedMdocPidDisclosurePath,
+            groupPath = mockedMdocPidDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -607,19 +601,19 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "nationality",
-                    displayTitle = "nationality",
-                    path = mockedMdocPidUiGroupPath,
+                    title = LocalizedLabel("nationality"),
+                    path = mockedMdocPidDisclosurePath,
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "nationality",
-                            displayTitle = "nationality",
+                            title = LocalizedLabel("nationality"),
                             path = mockedMdocPidDisclosurePath,
                             isRequired = false,
                             value = "SE",
                         ),
                         ClaimDomain.Primitive(
                             key = "nationality",
-                            displayTitle = "nationality",
+                            title = LocalizedLabel("nationality"),
                             path = mockedMdocPidDisclosurePath,
                             isRequired = false,
                             value = "DK",
@@ -658,8 +652,8 @@ class TestDocumentHelper {
             ),
             groupKey = "driving_privileges",
             disclosurePath = mockedMdocMdlDisclosurePath,
+            groupPath = mockedMdocMdlDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -669,29 +663,29 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "driving_privileges",
-                    displayTitle = "driving_privileges",
-                    path = mockedMdlUiGroupPath,
+                    title = LocalizedLabel("driving_privileges"),
+                    path = mockedMdocMdlDisclosurePath,
                     items = listOf(
                         ClaimDomain.Group(
                             key = "driving_privileges-1",
-                            displayTitle = "driving_privileges 1",
-                            path = mockedMdlUiGroupPath,
+                            title = LocalizedLabel("driving_privileges 1"),
+                            path = mdlGroupPath(ClaimPathSegment.Index(0)),
                             items = listOf(
                                 ClaimDomain.Primitive(
                                     key = "vehicle_category_code",
-                                    displayTitle = "vehicle_category_code",
+                                    title = LocalizedLabel("vehicle_category_code"),
                                     path = mockedMdocMdlDisclosurePath,
                                     isRequired = false,
                                     value = "A",
                                 ),
                                 ClaimDomain.Group(
                                     key = "codes",
-                                    displayTitle = "codes",
-                                    path = mockedMdlUiGroupPath,
+                                    title = LocalizedLabel("codes"),
+                                    path = mdlGroupPath(ClaimPathSegment.Index(0), ClaimPathSegment.Key("codes")),
                                     items = listOf(
                                         ClaimDomain.Primitive(
                                             key = "codes",
-                                            displayTitle = "codes",
+                                            title = LocalizedLabel("codes"),
                                             path = mockedMdocMdlDisclosurePath,
                                             isRequired = false,
                                             value = "S01",
@@ -702,24 +696,24 @@ class TestDocumentHelper {
                         ),
                         ClaimDomain.Group(
                             key = "driving_privileges-2",
-                            displayTitle = "driving_privileges 2",
-                            path = mockedMdlUiGroupPath,
+                            title = LocalizedLabel("driving_privileges 2"),
+                            path = mdlGroupPath(ClaimPathSegment.Index(1)),
                             items = listOf(
                                 ClaimDomain.Primitive(
                                     key = "vehicle_category_code",
-                                    displayTitle = "vehicle_category_code",
+                                    title = LocalizedLabel("vehicle_category_code"),
                                     path = mockedMdocMdlDisclosurePath,
                                     isRequired = false,
                                     value = "B",
                                 ),
                                 ClaimDomain.Group(
                                     key = "codes",
-                                    displayTitle = "codes",
-                                    path = mockedMdlUiGroupPath,
+                                    title = LocalizedLabel("codes"),
+                                    path = mdlGroupPath(ClaimPathSegment.Index(1), ClaimPathSegment.Key("codes")),
                                     items = listOf(
                                         ClaimDomain.Primitive(
                                             key = "codes",
-                                            displayTitle = "codes",
+                                            title = LocalizedLabel("codes"),
                                             path = mockedMdocMdlDisclosurePath,
                                             isRequired = false,
                                             value = "S02",
@@ -756,8 +750,8 @@ class TestDocumentHelper {
             ),
             groupKey = "driving_privileges",
             disclosurePath = mockedMdocMdlDisclosurePath,
+            groupPath = mockedMdocMdlDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -786,8 +780,8 @@ class TestDocumentHelper {
             item = "Some value",
             groupKey = "test_claim",
             disclosurePath = mockedSdJwtDisclosurePath,
+            groupPath = mockedSdJwtDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -797,7 +791,7 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Primitive(
                     key = "test_claim",
-                    displayTitle = "test_claim",
+                    title = LocalizedLabel("test_claim"),
                     path = mockedSdJwtDisclosurePath,
                     isRequired = false,
                     value = "Some value",
@@ -823,8 +817,8 @@ class TestDocumentHelper {
             item = listOf("SE", "DK"),
             groupKey = "nationalities",
             disclosurePath = mockedSdJwtDisclosurePath,
+            groupPath = mockedSdJwtDisclosurePath,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             claimMetaData = null,
             allItems = allItems,
         )
@@ -834,19 +828,19 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "nationalities",
-                    displayTitle = "nationalities",
-                    path = mockedUiGroupPath,
+                    title = LocalizedLabel("nationalities"),
+                    path = mockedSdJwtDisclosurePath,
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "nationalities",
-                            displayTitle = "nationalities",
+                            title = LocalizedLabel("nationalities"),
                             path = mockedSdJwtDisclosurePath,
                             isRequired = false,
                             value = "SE",
                         ),
                         ClaimDomain.Primitive(
                             key = "nationalities",
-                            displayTitle = "nationalities",
+                            title = LocalizedLabel("nationalities"),
                             path = mockedSdJwtDisclosurePath,
                             isRequired = false,
                             value = "DK",
@@ -856,6 +850,44 @@ class TestDocumentHelper {
             ),
             allItems,
         )
+    }
+
+    // Case 15:
+    // An SD-JWT leaf contains nested objects in an array with a missing middle entry.
+    //
+    // Case 15 Expected Result:
+    // UI groups retain their original array positions and object keys. All fields still
+    // represent the original leaf, even when intermediate objects are flattened.
+    @Test
+    fun `Given a structured SD-JWT value, When creating groups, Then paths keep source indices and disclosure`() {
+        // Given
+        val path = mockedSdJwtDisclosurePath
+        val groups = mutableListOf<ClaimDomain>()
+
+        // When
+        createKeyValue(
+            item = listOf(
+                mapOf("contact" to mapOf("city" to "Athens")),
+                null,
+                mapOf("contact" to mapOf("city" to "Berlin")),
+            ),
+            groupKey = "test_claim",
+            disclosurePath = path,
+            groupPath = path,
+            resourceProvider = resourceProvider,
+            claimMetaData = null,
+            allItems = groups,
+        )
+
+        // Then
+        val expected = listOf(0, 2).map { index ->
+            path.copy(segments = path.segments + ClaimPathSegment.Index(index) + ClaimPathSegment.Key("contact"))
+        }
+        assertEquals(expected, groups.map { group -> group.path })
+        groups.forEach { group ->
+            val leaf = (group as ClaimDomain.Group).items.single() as ClaimDomain.Primitive
+            assertEquals(path, leaf.path)
+        }
     }
 
     //endregion
@@ -940,7 +972,6 @@ class TestDocumentHelper {
                 mockedMdocClaim(dataElementName = "family_name", value = "ANDERSSON"),
             ),
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
         )
 
         // Then
@@ -948,14 +979,14 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Primitive(
                     key = "family_name",
-                    displayTitle = "family_name",
+                    title = LocalizedLabel("family_name"),
                     path = familyNamePath,
                     isRequired = false,
                     value = "ANDERSSON",
                 ),
                 ClaimDomain.Primitive(
                     key = "given_name",
-                    displayTitle = "given_name",
+                    title = LocalizedLabel("given_name"),
                     path = givenNamePath,
                     isRequired = false,
                     value = "JAN",
@@ -993,7 +1024,6 @@ class TestDocumentHelper {
             paths = listOf(disclosurePath),
             claims = listOf(placeOfBirth),
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
         )
 
         // Then
@@ -1001,7 +1031,7 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "place_of_birth",
-                    displayTitle = "place_of_birth",
+                    title = LocalizedLabel("place_of_birth"),
                     path = ClaimPathDomain.ofPlainKeys(
                         names = listOf("place_of_birth"),
                         type = ClaimType.SdJwtVc,
@@ -1009,7 +1039,7 @@ class TestDocumentHelper {
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "locality",
-                            displayTitle = "locality",
+                            title = LocalizedLabel("locality"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "KATRINEHOLM",
@@ -1035,7 +1065,6 @@ class TestDocumentHelper {
                 mockedMdocClaim(dataElementName = "family_name", value = "ANDERSSON"),
             ),
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
         )
 
         // Then
@@ -1056,7 +1085,6 @@ class TestDocumentHelper {
                 mockedMdocClaim(dataElementName = "family_name", value = null),
             ),
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
         )
 
         // Then
@@ -1070,9 +1098,8 @@ class TestDocumentHelper {
     //    MULTIPLE locales (Greek + the user's English, English last).
     //
     // Case 5 Expected Result:
-    // A Group chain mirroring the nesting — each Group's path is the corresponding path
-    // PREFIX, each display title is the level's user-locale translation — ending in the
-    // leaf Primitive (full path, translated title, raw value).
+    // Each group keeps its path prefix and all title translations. The leaf keeps its
+    // full path, its own translations and its raw value.
     @Test
     fun `Given Case 5, When transformPathsToDomainClaims is called, Then Case 5 Expected Result is returned`() {
         // Given
@@ -1106,7 +1133,6 @@ class TestDocumentHelper {
             paths = listOf(disclosurePath),
             claims = listOf(address),
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
         )
 
         // Then
@@ -1114,7 +1140,7 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "address",
-                    displayTitle = "Address",
+                    title = mockedLabel("address", "el" to "Διεύθυνση", "en" to "Address"),
                     path = ClaimPathDomain.ofPlainKeys(
                         names = listOf("address"),
                         type = ClaimType.SdJwtVc,
@@ -1122,7 +1148,7 @@ class TestDocumentHelper {
                     items = listOf(
                         ClaimDomain.Group(
                             key = "region",
-                            displayTitle = "Region",
+                            title = mockedLabel("region", "en" to "Region"),
                             path = ClaimPathDomain.ofPlainKeys(
                                 names = listOf("address", "region"),
                                 type = ClaimType.SdJwtVc,
@@ -1130,7 +1156,7 @@ class TestDocumentHelper {
                             items = listOf(
                                 ClaimDomain.Primitive(
                                     key = "municipality",
-                                    displayTitle = "Municipality",
+                                    title = mockedLabel("municipality", "en" to "Municipality"),
                                     path = disclosurePath,
                                     isRequired = false,
                                     value = "KATRINEHOLM",
@@ -1151,9 +1177,8 @@ class TestDocumentHelper {
     //    have NULL metadata.
     //
     // Case 6 Expected Result:
-    // ONE Group for the array envelope (translated title; both paths fold into it) holding
-    // one Primitive per element — keyed/titled by the index's string form ("0"/"1"), each
-    // carrying its full typed Index path and element value.
+    // One group retains the array's translations. Each child uses its index as its key
+    // and fallback title and keeps its full path and value.
     @Test
     fun `Given Case 6, When transformPathsToDomainClaims is called, Then Case 6 Expected Result is returned`() {
         // Given
@@ -1182,7 +1207,6 @@ class TestDocumentHelper {
             paths = listOf(firstElementPath, secondElementPath),
             claims = listOf(nationalities),
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
         )
 
         // Then
@@ -1190,7 +1214,7 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "nationalities",
-                    displayTitle = "Nationalities",
+                    title = mockedLabel("nationalities", "el" to "Υπηκοότητες", "en" to "Nationalities"),
                     path = ClaimPathDomain.ofPlainKeys(
                         names = listOf("nationalities"),
                         type = ClaimType.SdJwtVc,
@@ -1198,14 +1222,14 @@ class TestDocumentHelper {
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "0",
-                            displayTitle = "0",
+                            title = LocalizedLabel("0"),
                             path = firstElementPath,
                             isRequired = false,
                             value = "SE",
                         ),
                         ClaimDomain.Primitive(
                             key = "1",
-                            displayTitle = "1",
+                            title = LocalizedLabel("1"),
                             path = secondElementPath,
                             isRequired = false,
                             value = "DK",
@@ -1223,8 +1247,7 @@ class TestDocumentHelper {
     // 2. The claim carries multi-locale translations.
     //
     // Case 7 Expected Result:
-    // One wrapper Group titled with the user-locale translation,
-    // mdoc-typed UI-group path, children sorted alphabetically.
+    // The group retains all translations and the mdoc element path. Its children are sorted alphabetically.
     @Test
     fun `Given Case 7, When transformPathsToDomainClaims is called, Then Case 7 Expected Result is returned`() {
         // Given
@@ -1248,7 +1271,6 @@ class TestDocumentHelper {
                 ),
             ),
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
         )
 
         // Then
@@ -1256,19 +1278,21 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "place_of_birth",
-                    displayTitle = "Place of birth",
-                    path = mockedMdocPidUiGroupPath,
+                    title = mockedLabel(
+                        "place_of_birth", "el" to "Τόπος γέννησης", "sv" to "Födelseort", "en" to "Place of birth",
+                    ),
+                    path = disclosurePath,
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "country",
-                            displayTitle = "country",
+                            title = LocalizedLabel("country"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "SE",
                         ),
                         ClaimDomain.Primitive(
                             key = "locality",
-                            displayTitle = "locality",
+                            title = LocalizedLabel("locality"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "KATRINEHOLM",
@@ -1284,12 +1308,11 @@ class TestDocumentHelper {
     // 1. An mdoc claim shaped like a real stored mDL `driving_privileges` element: an ARRAY of
     //    two entry maps, each holding a `codes` ARRAY OF MAPS (one + three named fields),
     //    two date strings, and a primitive — array > map > array > map.
-    // 2. The claim carries issuer metadata with an English display ("Driving Privileges").
+    // 2. The claim carries English and Greek displays, including on each numbered group.
     //
     // Case 8 Expected Result:
-    // One outer Group with the TRANSLATED title; one NUMBERED sub-group per entry; each
-    // codes element wraps as its own sibling "codes" Group; date strings render formatted;
-    // every level sorted by title.
+    // The outer group and its numbered children retain both translations. Each codes
+    // element has its own group. Dates are formatted and every level is sorted by title.
     @Test
     fun `Given Case 8, When transformPathsToDomainClaims is called, Then Case 8 Expected Result is returned`() {
         // Given
@@ -1323,27 +1346,33 @@ class TestDocumentHelper {
                     ),
                     issuerMetadata = mockedTranslatedClaimMetaData(
                         englishName = "Driving Privileges",
+                        "el" to "Κατηγορίες οδήγησης",
                     ),
                 ),
             ),
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
         )
 
         // Then
         val expectedFirstEntryGroup = ClaimDomain.Group(
             key = "driving_privileges-1",
-            displayTitle = "Driving Privileges 1",
-            path = mockedMdlUiGroupPath,
+            title = mockedLabel(
+                "driving_privileges 1", "el" to "Κατηγορίες οδήγησης 1", "en" to "Driving Privileges 1",
+            ),
+            path = mdlGroupPath(ClaimPathSegment.Index(0)),
             items = listOf(
                 ClaimDomain.Group(
                     key = "codes",
-                    displayTitle = "codes",
-                    path = mockedMdlUiGroupPath,
+                    title = LocalizedLabel("codes"),
+                    path = mdlGroupPath(
+                        ClaimPathSegment.Index(0),
+                        ClaimPathSegment.Key("codes"),
+                        ClaimPathSegment.Index(0),
+                    ),
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "code",
-                            displayTitle = "code",
+                            title = LocalizedLabel("code"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "78",
@@ -1352,26 +1381,30 @@ class TestDocumentHelper {
                 ),
                 ClaimDomain.Group(
                     key = "codes",
-                    displayTitle = "codes",
-                    path = mockedMdlUiGroupPath,
+                    title = LocalizedLabel("codes"),
+                    path = mdlGroupPath(
+                        ClaimPathSegment.Index(0),
+                        ClaimPathSegment.Key("codes"),
+                        ClaimPathSegment.Index(1),
+                    ),
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "code",
-                            displayTitle = "code",
+                            title = LocalizedLabel("code"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "S02",
                         ),
                         ClaimDomain.Primitive(
                             key = "sign",
-                            displayTitle = "sign",
+                            title = LocalizedLabel("sign"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "<=",
                         ),
                         ClaimDomain.Primitive(
                             key = "value",
-                            displayTitle = "value",
+                            title = LocalizedLabel("value"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "5",
@@ -1380,21 +1413,21 @@ class TestDocumentHelper {
                 ),
                 ClaimDomain.Primitive(
                     key = "expiry_date",
-                    displayTitle = "expiry_date",
+                    title = LocalizedLabel("expiry_date"),
                     path = disclosurePath,
                     isRequired = false,
                     value = "31 Dec 2040",
                 ),
                 ClaimDomain.Primitive(
                     key = "issue_date",
-                    displayTitle = "issue_date",
+                    title = LocalizedLabel("issue_date"),
                     path = disclosurePath,
                     isRequired = false,
                     value = "1 Jan 2000",
                 ),
                 ClaimDomain.Primitive(
                     key = "vehicle_category_code",
-                    displayTitle = "vehicle_category_code",
+                    title = LocalizedLabel("vehicle_category_code"),
                     path = disclosurePath,
                     isRequired = false,
                     value = "B",
@@ -1403,31 +1436,37 @@ class TestDocumentHelper {
         )
         val expectedSecondEntryGroup = ClaimDomain.Group(
             key = "driving_privileges-2",
-            displayTitle = "Driving Privileges 2",
-            path = mockedMdlUiGroupPath,
+            title = mockedLabel(
+                "driving_privileges 2", "el" to "Κατηγορίες οδήγησης 2", "en" to "Driving Privileges 2",
+            ),
+            path = mdlGroupPath(ClaimPathSegment.Index(1)),
             items = listOf(
                 ClaimDomain.Group(
                     key = "codes",
-                    displayTitle = "codes",
-                    path = mockedMdlUiGroupPath,
+                    title = LocalizedLabel("codes"),
+                    path = mdlGroupPath(
+                        ClaimPathSegment.Index(1),
+                        ClaimPathSegment.Key("codes"),
+                        ClaimPathSegment.Index(0),
+                    ),
                     items = listOf(
                         ClaimDomain.Primitive(
                             key = "code",
-                            displayTitle = "code",
+                            title = LocalizedLabel("code"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "S03",
                         ),
                         ClaimDomain.Primitive(
                             key = "sign",
-                            displayTitle = "sign",
+                            title = LocalizedLabel("sign"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "<=",
                         ),
                         ClaimDomain.Primitive(
                             key = "value",
-                            displayTitle = "value",
+                            title = LocalizedLabel("value"),
                             path = disclosurePath,
                             isRequired = false,
                             value = "125",
@@ -1436,21 +1475,21 @@ class TestDocumentHelper {
                 ),
                 ClaimDomain.Primitive(
                     key = "expiry_date",
-                    displayTitle = "expiry_date",
+                    title = LocalizedLabel("expiry_date"),
                     path = disclosurePath,
                     isRequired = false,
                     value = "31 Dec 2040",
                 ),
                 ClaimDomain.Primitive(
                     key = "issue_date",
-                    displayTitle = "issue_date",
+                    title = LocalizedLabel("issue_date"),
                     path = disclosurePath,
                     isRequired = false,
                     value = "1 Jan 2000",
                 ),
                 ClaimDomain.Primitive(
                     key = "vehicle_category_code",
-                    displayTitle = "vehicle_category_code",
+                    title = LocalizedLabel("vehicle_category_code"),
                     path = disclosurePath,
                     isRequired = false,
                     value = "A",
@@ -1461,8 +1500,10 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "driving_privileges",
-                    displayTitle = "Driving Privileges",
-                    path = mockedMdlUiGroupPath,
+                    title = mockedLabel(
+                        "driving_privileges", "el" to "Κατηγορίες οδήγησης", "en" to "Driving Privileges",
+                    ),
+                    path = disclosurePath,
                     items = listOf(
                         expectedFirstEntryGroup,
                         expectedSecondEntryGroup,
@@ -1470,6 +1511,135 @@ class TestDocumentHelper {
                 )
             ),
             result,
+        )
+    }
+
+    // Case 9:
+    // 1. The English titles sort in the opposite order from the claim keys and Greek titles.
+    // 2. Greek is the first published language and the selected language is English.
+    //
+    // Case 9 Expected Result:
+    // The initial claim order follows the English titles.
+    @Test
+    fun `Given translated claims, When building the tree, Then the selected language determines the order`() {
+        // Given
+        val claims = listOf(
+            mockedMdocClaim(
+                dataElementName = "family_name",
+                value = "ANDERSSON",
+                issuerMetadata = mockedTranslatedClaimMetaData("Last name", "el" to "Επώνυμο"),
+            ),
+            mockedMdocClaim(
+                dataElementName = "given_name",
+                value = "JAN",
+                issuerMetadata = mockedTranslatedClaimMetaData("First name", "el" to "Όνομα"),
+            ),
+        )
+
+        // When
+        val result = transformPathsToDomainClaims(
+            paths = listOf(mdocPath("family_name"), mdocPath("given_name")),
+            claims = claims,
+            resourceProvider = resourceProvider,
+        )
+
+        // Then
+        assertEquals(listOf("given_name", "family_name"), result.map { claim -> claim.key })
+    }
+
+    /**
+     * Case 10:
+     * 1. Only the first mDL driving privilege has a restriction.
+     *
+     * Case 10 Expected Result:
+     * Each category keeps its source index. The restriction belongs to the first privilege
+     * and all fields share the driving privileges disclosure.
+     */
+    @Test
+    fun `Given privileges with and without codes, When building the tree, Then each keeps its source path`() {
+        // Given
+        val privileges = mockedMdocClaim(
+            dataElementName = "driving_privileges",
+            nameSpace = mockedMdocMdlNameSpace,
+            value = listOf(
+                mapOf("vehicle_category_code" to "B", "codes" to listOf(mapOf("code" to "78"))),
+                mapOf("vehicle_category_code" to "A"),
+            ),
+        )
+
+        // When
+        val result = transformPathsToDomainClaims(
+            paths = listOf(mockedMdocMdlDisclosurePath),
+            claims = listOf(privileges),
+            resourceProvider = resourceProvider,
+        )
+
+        // Then
+        assertEquals(2, result.size)
+        val groups = result.filterIsInstance<ClaimDomain.Group>()
+        val restricted = groups.single { group -> group.path == mdlGroupPath(ClaimPathSegment.Index(0)) }
+        val unrestricted = groups.single { group -> group.path == mdlGroupPath(ClaimPathSegment.Index(1)) }
+        val codes = restricted.items.filterIsInstance<ClaimDomain.Group>().single()
+        assertEquals(
+            mdlGroupPath(ClaimPathSegment.Index(0), ClaimPathSegment.Key("codes"), ClaimPathSegment.Index(0)),
+            codes.path,
+        )
+        val category = restricted.items.filterIsInstance<ClaimDomain.Primitive>().single()
+        val restriction = codes.items.single() as ClaimDomain.Primitive
+        val otherCategory = unrestricted.items.single() as ClaimDomain.Primitive
+        assertEquals("B", category.value)
+        assertEquals("78", restriction.value)
+        assertEquals("A", otherCategory.value)
+        listOf(category, restriction, otherCategory).forEach { field ->
+            assertEquals(mockedMdocMdlDisclosurePath, field.path)
+        }
+    }
+
+    /**
+     * Case 11:
+     * 1. A PDA1 mdoc stores two workplaces inside the places_of_work data element.
+     *
+     * Case 11 Expected Result:
+     * Each workplace path includes the enclosing object key and the original array index.
+     * Its fields share the enclosing mdoc disclosure.
+     */
+    @Test
+    fun `Given two PDA1 workplaces, When building the tree, Then both paths include the nested array key`() {
+        // Given
+        val namespace = "eu.europa.ec.eudi.pda1.1"
+        val first = mapOf("company" to "Beta", "country_code" to "PT")
+        val second = mapOf("company" to "Alpha", "country_code" to "ES")
+        val places = mockedMdocClaim(
+            dataElementName = "places_of_work",
+            nameSpace = namespace,
+            value = mapOf("place_of_work" to listOf(first, second)),
+        )
+        val disclosure = ClaimPathDomain.ofPlainKeys(
+            names = listOf("places_of_work"),
+            type = ClaimType.MsoMdoc(namespace),
+        )
+
+        // When
+        val result = transformPathsToDomainClaims(
+            paths = listOf(disclosure),
+            claims = listOf(places),
+            resourceProvider = resourceProvider,
+        )
+
+        // Then
+        val workplaces = disclosure.child(ClaimPathSegment.Key("place_of_work"))
+        assertEquals(2, result.size)
+        val fieldsByPath = result.associate { group ->
+            val fields = (group as ClaimDomain.Group).items.map { item -> item as ClaimDomain.Primitive }
+            fields.forEach { field -> assertEquals(disclosure, field.path) }
+            group.path to fields.associate { field -> field.key to field.value }
+        }
+        assertEquals(
+            mapOf(
+                workplaces.child(ClaimPathSegment.Index(0)) to first,
+                workplaces.child(ClaimPathSegment.Index(1)) to second,
+            ),
+            fieldsByPath,
         )
     }
 
@@ -1492,23 +1662,8 @@ class TestDocumentHelper {
         type = ClaimType.SdJwtVc,
     )
 
-    /** The path of every UI-only group built under an SD-JWT disclosure path. */
-    private val mockedUiGroupPath: ClaimPathDomain = ClaimPathDomain.forUiGroup(
-        groupId = mockedUuid,
-        type = ClaimType.SdJwtVc,
-    )
-
-    /** [mockedUiGroupPath]'s twin for groups built under an mdoc disclosure path. */
-    private val mockedMdocPidUiGroupPath: ClaimPathDomain = ClaimPathDomain.forUiGroup(
-        groupId = mockedUuid,
-        type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace),
-    )
-
-    /** [mockedMdocPidUiGroupPath]'s mDL-namespaced twin. */
-    private val mockedMdlUiGroupPath: ClaimPathDomain = ClaimPathDomain.forUiGroup(
-        groupId = mockedUuid,
-        type = ClaimType.MsoMdoc(namespace = mockedMdocMdlNameSpace),
-    )
+    private fun mdlGroupPath(vararg segments: ClaimPathSegment): ClaimPathDomain =
+        mockedMdocMdlDisclosurePath.copy(segments = mockedMdocMdlDisclosurePath.segments + segments)
 
     private fun mdocPath(dataElementName: String): ClaimPathDomain =
         ClaimPathDomain.ofPlainKeys(
@@ -1531,6 +1686,13 @@ class TestDocumentHelper {
         whenever(display.locale).thenReturn(locale)
         return display
     }
+
+    private fun mockedLabel(fallback: String, vararg names: Pair<String, String>) = LocalizedLabel(
+        fallback = fallback,
+        translations = names.map { (languageTag, text) ->
+            LocalizedLabel.Translation(locale = Locale.forLanguageTag(languageTag), text = text)
+        },
+    )
 
     private fun mockedClaimMetaData(vararg displays: IssuerMetadata.Claim.Display): IssuerMetadata.Claim {
         val claimMetaData = mock<IssuerMetadata.Claim>()

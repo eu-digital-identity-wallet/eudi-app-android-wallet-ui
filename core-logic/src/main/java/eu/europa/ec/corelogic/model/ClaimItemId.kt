@@ -17,11 +17,10 @@
 package eu.europa.ec.corelogic.model
 
 /**
- * Stable identity of a single request-screen row — a document card header
- * ([DocumentHeader]) or a claim row ([Claim]).
+ * Stable identity of a document header, expandable group or claim row.
  *
- * Identity is structural: two ids are equal iff their typed fields are equal, so a header and a
- * claim, `Key("0")` and `Index(0)`, or `queryId = null` and `queryId = ""` can never collide.
+ * The row kind and typed fields identify a row. A group and a claim can share a path
+ * while retaining distinct IDs, just as `Key("0")` and `Index(0)` stay distinct.
  *
  * [encode] flattens it to the `String` the UI keys each row by — deterministic (the request flow
  * re-encodes a stored claim path to recover a row's id) and only ever compared for
@@ -49,27 +48,39 @@ sealed interface ClaimItemId {
         )
     }
 
-    /**
-     * A claim row. Identity is `(docId, queryId, path)` — [path] carries the credential
-     * [type][ClaimType] and the typed [segments][ClaimPathSegment], so two queries targeting
-     * the same physical document, or the same claim name under different formats, stay distinct.
-     */
+    /** An expandable header identified by its path in the original claim tree. */
+    data class Group(
+        val docId: String,
+        val queryId: String?,
+        val path: ClaimPathDomain,
+    ) : ClaimItemId {
+        override fun encode(): String = encodePath(KIND_GROUP, docId, queryId, path)
+    }
+
+    /** A leaf identified by its disclosure path. Several fields can share one disclosure. */
     data class Claim(
         val docId: String,
         val queryId: String?,
         val path: ClaimPathDomain,
     ) : ClaimItemId {
-        override fun encode(): String = encodeParts(
-            buildList {
-                add(KIND_CLAIM)
-                add(docId)
-                addAll(queryIdParts(queryId))
-                addAll(typeParts(path.type))
-                path.segments.forEach { segment -> addAll(segmentParts(segment)) }
-            }
-        )
+        override fun encode(): String = encodePath(KIND_CLAIM, docId, queryId, path)
     }
 }
+
+private fun encodePath(
+    kind: String,
+    docId: String,
+    queryId: String?,
+    path: ClaimPathDomain,
+): String = encodeParts(
+    buildList {
+        add(kind)
+        add(docId)
+        addAll(queryIdParts(queryId))
+        addAll(typeParts(path.type))
+        path.segments.forEach { segment -> addAll(segmentParts(segment)) }
+    }
+)
 
 /**
  * Length-prefixed encoding: each part is emitted as `<length>:<value>`. Because every part
@@ -112,6 +123,7 @@ private const val LENGTH_VALUE_SEPARATOR = ':'
 // pairwise distinct; the length prefix keeps them from colliding with arbitrary docId /
 // name / namespace values, so a claim named "header" or "index" is still unambiguous.
 private const val KIND_HEADER = "header"
+private const val KIND_GROUP = "group"
 private const val KIND_CLAIM = "claim"
 private const val QUERY_ABSENT = "query-absent"
 private const val QUERY_PRESENT = "query"
