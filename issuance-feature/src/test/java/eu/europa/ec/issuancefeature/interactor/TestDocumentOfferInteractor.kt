@@ -102,6 +102,7 @@ import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import java.net.URI
 import java.net.URL
@@ -957,6 +958,130 @@ class TestDocumentOfferInteractor {
             // Then
             assertNull(failed)
             assertEquals(mockedIssuerName, english?.issuerName)
+        }
+
+    //endregion
+
+    //region getLocalizedIssuerName
+
+    /**
+     * Case 1:
+     * 1. The cached offer has English and Greek issuer names.
+     * 2. The language changes from English to Greek and back.
+     *
+     * Case 1 Expected Result:
+     * The name follows the first language tag without resolving the offer, reading its
+     * documents or requesting the issuer logo.
+     */
+    @Test
+    fun `Given a cached offer, When the language changes, Then only the issuer name is selected`() =
+        coroutineRule.runTest {
+            // Given
+            val offer = mockBilingualOffer()
+            interactor.credentialOffers[mockedUriPath1] = offer
+
+            // When
+            val initial = interactor.getLocalizedIssuerName(mockedUriPath1, "en-US")
+            val greek = interactor.getLocalizedIssuerName(mockedUriPath1, "el-GR,en-US")
+            val english = interactor.getLocalizedIssuerName(mockedUriPath1, "en-GB")
+
+            // Then
+            assertEquals(mockedIssuerName, initial)
+            assertEquals(mockedGreekIssuerName, greek)
+            assertEquals(initial, english)
+            verify(offer, never()).offeredDocuments
+            verifyNoInteractions(walletCoreDocumentsController)
+        }
+
+    /**
+     * Case 2:
+     * 1. Two offers are cached and only the first issuer has a Greek name.
+     *
+     * Case 2 Expected Result:
+     * The second URI uses its own first published name when Greek is unavailable.
+     */
+    @Test
+    fun `Given two offers, When only one issuer has a translation, Then each URI uses its own name`() =
+        coroutineRule.runTest {
+            // Given
+            val secondIssuerName = "Second issuer"
+            interactor.credentialOffers[mockedUriPath1] = mockBilingualOffer()
+            interactor.credentialOffers[mockedUriPath2] = mockOffer(issuerName = secondIssuerName)
+
+            // When
+            val first = interactor.getLocalizedIssuerName(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+            val second = interactor.getLocalizedIssuerName(mockedUriPath2, mockedGreekLocale.toLanguageTag())
+
+            // Then
+            assertEquals(mockedGreekIssuerName, first)
+            assertEquals(secondIssuerName, second)
+        }
+
+    /**
+     * Case 3:
+     * 1. The issuer publishes no display entries.
+     *
+     * Case 3 Expected Result:
+     * The name falls back to the issuer host, as on the offer screen.
+     */
+    @Test
+    fun `Given no issuer display entries, When localizing the issuer name, Then the issuer host is returned`() =
+        coroutineRule.runTest {
+            // Given
+            val offer = mock<Offer>()
+            whenever(offer.issuerMetadata).thenReturn(
+                mockCredentialIssuerMetadata(display = emptyList(), docType = mockedOfferedDocumentDocType)
+            )
+            interactor.credentialOffers[mockedUriPath1] = offer
+
+            // When
+            val name = interactor.getLocalizedIssuerName(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+
+            // Then
+            assertEquals(URI.create(mockHttpUrl).host, name)
+        }
+
+    /**
+     * Case 4:
+     * 1. Only a different offer URI has been resolved.
+     *
+     * Case 4 Expected Result:
+     * No replacement name is returned and no resolve starts.
+     */
+    @Test
+    fun `Given an unknown offer URI, When localizing the issuer name, Then null is returned`() =
+        coroutineRule.runTest {
+            // Given
+            interactor.credentialOffers[mockedUriPath1] = mockBilingualOffer()
+
+            // When
+            val name = interactor.getLocalizedIssuerName(mockedUriPath2, mockedGreekLocale.toLanguageTag())
+
+            // Then
+            assertNull(name)
+            verifyNoInteractions(walletCoreDocumentsController)
+        }
+
+    /**
+     * Case 5:
+     * 1. Reading issuer metadata from the cached offer fails.
+     *
+     * Case 5 Expected Result:
+     * No replacement name is returned.
+     */
+    @Test
+    fun `Given unavailable issuer metadata, When localizing the issuer name, Then null is returned`() =
+        coroutineRule.runTest {
+            // Given
+            val offer = mock<Offer>()
+            whenever(offer.issuerMetadata).thenThrow(mockedExceptionWithMessage)
+            interactor.credentialOffers[mockedUriPath1] = offer
+
+            // When
+            val name = interactor.getLocalizedIssuerName(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+
+            // Then
+            assertNull(name)
         }
 
     //endregion

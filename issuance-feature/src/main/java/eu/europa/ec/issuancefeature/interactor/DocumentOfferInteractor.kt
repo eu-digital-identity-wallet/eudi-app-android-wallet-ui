@@ -119,6 +119,8 @@ interface DocumentOfferInteractor {
 
     suspend fun getLocalizedOffer(offerUri: String, languageTags: String): DocumentOfferUi?
 
+    suspend fun getLocalizedIssuerName(offerUri: String, languageTags: String): String?
+
     fun issueDocuments(
         offerUri: String,
         issuerName: String,
@@ -239,6 +241,16 @@ class DocumentOfferInteractorImpl(
         runCatching {
             val locale = LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
             credentialOffers[offerUri]?.toDocumentOfferUi(locale)
+        }.getOrNull()
+    }
+
+    override suspend fun getLocalizedIssuerName(
+        offerUri: String,
+        languageTags: String,
+    ): String? = withContext(dispatcher) {
+        runCatching {
+            val locale = LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+            credentialOffers[offerUri]?.getIssuerName(locale)
         }.getOrNull()
     }
 

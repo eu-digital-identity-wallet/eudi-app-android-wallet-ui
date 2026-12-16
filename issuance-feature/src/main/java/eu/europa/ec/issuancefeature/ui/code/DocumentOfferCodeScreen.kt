@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -122,6 +123,11 @@ fun DocumentOfferCodeScreen(
                 )
             }
         }
+    }
+
+    val languageTags = LocalConfiguration.current.locales.toLanguageTags()
+    LaunchedEffect(viewModel, languageTags) {
+        viewModel.setEvent(Event.LanguageTagsChanged(languageTags))
     }
 }
 
