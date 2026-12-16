@@ -19,6 +19,7 @@ package eu.europa.ec.dashboardfeature.interactor
 import eu.europa.ec.businesslogic.config.ConfigLogic
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.businesslogic.validator.FilterValidator
+import eu.europa.ec.businesslogic.validator.FilterValidatorImpl
 import eu.europa.ec.businesslogic.validator.FilterValidatorPartialState
 import eu.europa.ec.businesslogic.validator.model.FilterAction
 import eu.europa.ec.businesslogic.validator.model.FilterElement.FilterItem
@@ -45,6 +46,7 @@ import eu.europa.ec.eudi.wallet.document.DeferredDocument
 import eu.europa.ec.eudi.wallet.document.Document
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.UnsignedDocument
+import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testfeature.util.copy
@@ -55,6 +57,7 @@ import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
+import eu.europa.ec.testfeature.util.mockedIssuerIdentifier
 import eu.europa.ec.testfeature.util.mockedMdocPidFormat
 import eu.europa.ec.testfeature.util.mockedPlainFailureMessage
 import eu.europa.ec.testlogic.extension.runFlowTest
@@ -66,6 +69,8 @@ import eu.europa.ec.uilogic.component.ListItemDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ListItemSupportingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -128,14 +133,7 @@ class TestDocumentsInteractor {
             )
         }
 
-        interactor = DocumentsInteractorImpl(
-            resourceProvider = resourceProvider,
-            walletCoreDocumentsController = walletCoreDocumentsController,
-            filterValidator = filterValidator,
-            configLogic = configLogic,
-            prefKeys = prefKeys,
-            deferredIssuanceScheduler = deferredIssuanceScheduler,
-        )
+        interactor = createInteractor(filterValidator)
 
         whenever(resourceProvider.genericErrorMessage()).thenReturn(mockedGenericErrorMessage)
         whenever(configLogic.forcePidActivation).thenReturn(true)
@@ -153,7 +151,6 @@ class TestDocumentsInteractor {
         name: String = "PID",
         issuedDate: Instant? = null,
         expiryDate: Instant? = null,
-        issuer: String = "Issuer",
         category: DocumentCategory = DocumentCategory.Government,
         isRevoked: Boolean = false,
     ): DocumentsFilterableAttributes =
@@ -162,7 +159,8 @@ class TestDocumentsInteractor {
             name = name,
             expiryDate = expiryDate,
             issuedDate = issuedDate,
-            issuer = issuer,
+            issuerId = mockedIssuerIdentifier,
+            issuerName = "Issuer",
             category = category,
             isRevoked = isRevoked,
         )
@@ -330,12 +328,7 @@ class TestDocumentsInteractor {
         coroutineRule.runTest {
             // Given
             val issued = getMockedPidWithLocalizedMetadata()
-            val metadata = issued.issuerMetadata
-            val pending = mock<DeferredDocument>()
-            whenever(pending.id).thenReturn("pending")
-            whenever(pending.name).thenReturn("Pending")
-            whenever(pending.format).thenReturn(mockedMdocPidFormat)
-            whenever(pending.issuerMetadata).thenReturn(metadata)
+            val pending = mockDeferredDocument(id = "pending", metadata = issued.issuerMetadata)
             mockShowBatchIssuanceCounterPreference(response = false)
             mockGetDocumentsBaseCalls(documents = listOf(issued, pending), mainPid = issued)
             mockGetDocumentsResourceStrings()
@@ -350,9 +343,18 @@ class TestDocumentsInteractor {
                     val row = (item.payload as DocumentUi).uiData
                     val attributes = item.attributes as DocumentsFilterableAttributes
                     assertEquals(ListItemMainContentDataUi.Text("Ταυτότητα"), row.mainContentData)
+                    assertEquals("Εκδότης", row.overlineText)
                     assertEquals("Ταυτότητα", attributes.name)
+                    assertEquals(mockedIssuerIdentifier, attributes.issuerId)
+                    assertEquals("Εκδότης", attributes.issuerName)
                     assertEquals(listOf("Ταυτότητα", "Εκδότης"), attributes.searchTags)
                 }
+                val filters = interactor.addDynamicFilters(state.allDocuments, interactor.getFilters())
+                val issuer = filters.filterGroups.single { group ->
+                    group.id == DocumentFilterIds.FILTER_BY_ISSUER_GROUP_ID
+                }.filters.single()
+                assertEquals(mockedIssuerIdentifier, issuer.id)
+                assertEquals("Εκδότης", issuer.name)
             }
         }
     }
@@ -750,6 +752,78 @@ class TestDocumentsInteractor {
 
     //region initializeFilters
 
+    /**
+     * Case 1:
+     * 1. Two issuers on the same host have different English names and the same Greek name.
+     * 2. The user deselects the first issuer and applies the filters in English.
+     *
+     * Case 1 Expected Result:
+     * Only the second issuer's document remains visible across both language changes.
+     * The full identifiers appear alongside the names only in Greek.
+     */
+    @Test
+    fun `Given an applied issuer filter, When names collide after a language change, Then the selection survives`() =
+        coroutineRule.runTest {
+            // Given
+            interactor = createInteractor(
+                FilterValidatorImpl(
+                    scope = coroutineRule.testScope.backgroundScope,
+                    sharingStarted = SharingStarted.Eagerly,
+                )
+            )
+            val issued = getMockedPidWithLocalizedMetadata()
+            val otherIssuerId = "$mockedIssuerIdentifier/other"
+            val greek = Locale.forLanguageTag("el")
+            val pending = mockDeferredDocument(
+                id = "pending",
+                metadata = issued.issuerMetadata!!.copy(
+                    credentialIssuerIdentifier = otherIssuerId,
+                    issuerDisplay = listOf(
+                        IssuerMetadata.IssuerDisplay(name = "Other", locale = mockedDefaultLocale),
+                        IssuerMetadata.IssuerDisplay(name = "Εκδότης", locale = greek),
+                    ),
+                ),
+            )
+            mockShowBatchIssuanceCounterPreference(response = false)
+            mockGetDocumentsBaseCalls(documents = listOf(issued, pending), mainPid = issued)
+            mockGetDocumentsResourceStrings()
+            val englishNames = mapOf(mockedIssuerIdentifier to "Issuer", otherIssuerId to "Other")
+
+            interactor.onFilterStateChange().runFlowTest {
+                interactor.initializeFilters(loadDocuments(mockedDefaultLocale))
+                interactor.applyFilters()
+                awaitItem()
+                interactor.updateFilter(
+                    filterGroupId = DocumentFilterIds.FILTER_BY_ISSUER_GROUP_ID,
+                    filterId = mockedIssuerIdentifier,
+                )
+                awaitItem()
+                interactor.applyFilters()
+                assertIssuerFilters(awaitItem(), englishNames, pending)
+
+                // When
+                interactor.initializeFilters(loadDocuments(greek))
+                interactor.applyFilters()
+
+                // Then
+                assertIssuerFilters(
+                    result = awaitItem(),
+                    expectedNames = mapOf(
+                        mockedIssuerIdentifier to "Εκδότης ($mockedIssuerIdentifier)",
+                        otherIssuerId to "Εκδότης ($otherIssuerId)",
+                    ),
+                    expectedDocument = pending,
+                )
+
+                // When
+                interactor.initializeFilters(loadDocuments(mockedDefaultLocale))
+                interactor.applyFilters()
+
+                // Then
+                assertIssuerFilters(awaitItem(), englishNames, pending)
+            }
+        }
+
     @Test
     fun `Given a filterable list, When initializeFilters is called, Then filterValidator#initializeValidator is invoked`() {
         // Given
@@ -976,26 +1050,36 @@ class TestDocumentsInteractor {
     }
 
     @Test
-    fun `Given issuer filter items, When the issuer filter predicate is applied, Then it matches by issuer name`() {
+    fun `Given issuer filters, When the predicate is applied, Then only the issuer ID determines a match`() {
         // Given
         whenever(resourceProvider.getString(any())).thenReturn("mocked")
-        val group = interactor.getFilters().filterGroups.first {
-            it.id == DocumentFilterIds.FILTER_BY_ISSUER_GROUP_ID
+        val group = interactor.getFilters().filterGroups.single { filterGroup ->
+            filterGroup.id == DocumentFilterIds.FILTER_BY_ISSUER_GROUP_ID
         }
 
         @Suppress("UNCHECKED_CAST")
         val action =
             (group as FilterGroup.MultipleSelectionFilterGroup<DocumentsFilterableAttributes>)
                 .filterableAction
-        val acmeFilter =
-            FilterItem(id = "Acme", name = "Acme", selected = true, isDefault = false)
-        val otherFilter =
-            FilterItem(id = "Other", name = "Other", selected = true, isDefault = false)
+        val attributes = documentsAttributes()
+        val translated = FilterItem(
+            id = mockedIssuerIdentifier,
+            name = "Εκδότης",
+            selected = true,
+            isDefault = true,
+        )
+        val sameName = translated.copy(
+            id = "$mockedIssuerIdentifier/other",
+            name = attributes.issuerName,
+        )
+
+        // When
+        val matchesTranslated = action.predicate(attributes, translated)
+        val matchesSameName = action.predicate(attributes, sameName)
 
         // Then
-        assertTrue(action.predicate(documentsAttributes(issuer = "Acme"), acmeFilter))
-        assertTrue(!action.predicate(documentsAttributes(issuer = "Other"), acmeFilter))
-        assertTrue(action.predicate(documentsAttributes(issuer = "Other"), otherFilter))
+        assertTrue(matchesTranslated)
+        assertFalse(matchesSameName)
     }
 
     @Test
@@ -1115,38 +1199,93 @@ class TestDocumentsInteractor {
 
     //region addDynamicFilters & period predicates
 
+    /**
+     * Case 1:
+     * 1. Two documents have missing or blank issuer identifiers.
+     * 2. Another issuer has an identifier but no display name.
+     *
+     * Case 1 Expected Result:
+     * The unknown documents share one filter. Only the known issuer displays an identifier.
+     */
     @Test
-    fun `Given a documents list with issuers and categories, When addDynamicFilters is called, Then the ISSUER and CATEGORY groups are populated`() {
+    fun `Given incomplete issuer metadata, When filters are built, Then only real identifiers appear in labels`() =
+        coroutineRule.runTest {
+            // Given
+            val issued = getMockedPidWithLocalizedMetadata()
+            val metadata = issued.issuerMetadata!!
+            val unnamed = issued.copy(issuerMetadata = metadata.copy(issuerDisplay = emptyList()))
+            val missing = mockDeferredDocument(id = "missing", metadata = null)
+            val blank = mockDeferredDocument(
+                id = "blank",
+                metadata = metadata.copy(credentialIssuerIdentifier = "   "),
+            )
+            mockShowBatchIssuanceCounterPreference(response = false)
+            mockGetDocumentsBaseCalls(documents = listOf(blank, missing, unnamed), mainPid = unnamed)
+            mockGetDocumentsResourceStrings()
+            whenever(resourceProvider.getString(R.string.documents_screen_filters_unknown_issuer))
+                .thenReturn("Unknown")
+            val documents = loadDocuments(mockedDefaultLocale)
+
+            // When
+            val result = interactor.addDynamicFilters(documents, interactor.getFilters())
+
+            // Then
+            val issuers = result.filterGroups.single { group ->
+                group.id == DocumentFilterIds.FILTER_BY_ISSUER_GROUP_ID
+            }.filters
+            assertEquals(2, issuers.size)
+            assertEquals(
+                mapOf(
+                    DocumentFilterIds.FILTER_BY_ISSUER_UNKNOWN to "Unknown",
+                    mockedIssuerIdentifier to "Unknown ($mockedIssuerIdentifier)",
+                ),
+                issuers.associate { issuer -> issuer.id to issuer.name },
+            )
+        }
+
+    /**
+     * Case 2:
+     * 1. Two documents from one issuer carry different versions of its name.
+     * 2. A second issuer uses the same name as the first document's issuer.
+     * 3. A third issuer has a unique name.
+     *
+     * Case 2 Expected Result:
+     * Each issuer has one filter. Only duplicate names include IDs. Both categories remain.
+     */
+    @Test
+    fun `Given several documents per issuer, When filters are built, Then only conflicting names include IDs`() {
         // Given
         whenever(resourceProvider.getString(any())).thenReturn("mocked")
-        val itemAcme = FilterableItem(
-            payload = stubDocumentUi(),
-            attributes = documentsAttributes(
-                issuer = "Acme",
-                category = DocumentCategory.Government,
-            ),
+        val firstId = "$mockedIssuerIdentifier/first"
+        val secondId = "$mockedIssuerIdentifier/second"
+        val acme = documentsAttributes(category = DocumentCategory.Government)
+            .copy(issuerId = firstId, issuerName = "Acme")
+        val school = documentsAttributes(category = DocumentCategory.Education)
+            .copy(issuerId = "$mockedIssuerIdentifier/school", issuerName = "School")
+        val documents = FilterableList(
+            items = listOf(
+                acme,
+                acme.copy(issuerName = "Old name"),
+                acme.copy(issuerId = secondId),
+                school,
+            ).map { attributes -> FilterableItem(payload = stubDocumentUi(), attributes = attributes) }
         )
-        val itemSchool = FilterableItem(
-            payload = stubDocumentUi(),
-            attributes = documentsAttributes(
-                issuer = "School",
-                category = DocumentCategory.Education,
-            ),
-        )
-        val documents = FilterableList(items = listOf(itemAcme, itemSchool))
         val initialFilters = interactor.getFilters()
 
         // When
         val result = interactor.addDynamicFilters(documents, initialFilters)
 
         // Then
-        val issuerGroup = result.filterGroups.first {
-            it.id == DocumentFilterIds.FILTER_BY_ISSUER_GROUP_ID
+        val issuerGroup = result.filterGroups.single { group ->
+            group.id == DocumentFilterIds.FILTER_BY_ISSUER_GROUP_ID
         }
-        val categoryGroup = result.filterGroups.first {
-            it.id == DocumentFilterIds.FILTER_BY_DOCUMENT_CATEGORY_GROUP_ID
+        val categoryGroup = result.filterGroups.single { group ->
+            group.id == DocumentFilterIds.FILTER_BY_DOCUMENT_CATEGORY_GROUP_ID
         }
-        assertEquals(2, issuerGroup.filters.size)
+        assertEquals(
+            listOf("Acme ($firstId)", "Acme ($secondId)", "School"),
+            issuerGroup.filters.map { filter -> filter.name },
+        )
         assertEquals(2, categoryGroup.filters.size)
     }
 
@@ -1270,7 +1409,57 @@ class TestDocumentsInteractor {
     }
     //endregion
 
-    //region Mock Calls of the Dependencies
+    //region helper functions
+    private fun createInteractor(filterValidator: FilterValidator) = DocumentsInteractorImpl(
+        resourceProvider = resourceProvider,
+        walletCoreDocumentsController = walletCoreDocumentsController,
+        filterValidator = filterValidator,
+        configLogic = configLogic,
+        prefKeys = prefKeys,
+        deferredIssuanceScheduler = deferredIssuanceScheduler,
+    )
+
+    private fun mockDeferredDocument(id: String, metadata: IssuerMetadata?): DeferredDocument {
+        val pending = mock<DeferredDocument>()
+        whenever(pending.id).thenReturn(id)
+        whenever(pending.name).thenReturn("Pending")
+        whenever(pending.format).thenReturn(mockedMdocPidFormat)
+        whenever(pending.issuerMetadata).thenReturn(metadata)
+        return pending
+    }
+
+    private suspend fun loadDocuments(locale: Locale): FilterableList {
+        whenever(resourceProvider.getLocale()).thenReturn(locale)
+        val result = interactor.getDocuments().single()
+        assertTrue(result is DocumentInteractorGetDocumentsPartialState.Success)
+        return result.allDocuments
+    }
+
+    private fun assertIssuerFilters(
+        result: DocumentInteractorFilterPartialState,
+        expectedNames: Map<String, String>,
+        expectedDocument: Document,
+    ) {
+        assertTrue(result is DocumentInteractorFilterPartialState.FilterApplyResult)
+        val issuers = result.filters.single { group ->
+            group.header.itemId == DocumentFilterIds.FILTER_BY_ISSUER_GROUP_ID
+        }.nestedItems
+        val names = issuers.associate { issuer ->
+            val name = issuer.header.mainContentData as ListItemMainContentDataUi.Text
+            issuer.header.itemId to name.text
+        }
+        val selected = issuers.single { issuer ->
+            val checkbox = issuer.header.trailingContentData as ListItemTrailingContentDataUi.Checkbox
+            checkbox.checkboxData.isChecked
+        }
+        assertEquals(expectedNames, names)
+        assertEquals(
+            expectedDocument.issuerMetadata?.credentialIssuerIdentifier,
+            selected.header.itemId,
+        )
+        assertEquals(expectedDocument.id, result.documents.single().second.single().uiData.itemId)
+    }
+
     private fun mockShowBatchIssuanceCounterPreference(response: Boolean) {
         whenever(suspend { prefKeys.getShowBatchIssuanceCounter() }).thenReturn(response)
     }

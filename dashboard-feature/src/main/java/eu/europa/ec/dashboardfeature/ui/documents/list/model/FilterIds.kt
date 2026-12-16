@@ -25,6 +25,7 @@ object DocumentFilterIds {
     const val FILTER_BY_DOCUMENT_CATEGORY_GROUP_ID = "category_group_id"
 
     const val FILTER_BY_ISSUER_GROUP_ID = "issuer_group_id"
+    const val FILTER_BY_ISSUER_UNKNOWN = "issuer_unknown"
 
     const val FILTER_BY_PERIOD_GROUP_ID = "by_period_group_id"
     const val FILTER_BY_PERIOD_DEFAULT = "by_period_default"
