@@ -863,6 +863,38 @@ suspend fun getMockedPidWithBasicFieldsAndMetadata() = getMockedFullPid().copy(
     )
 )
 
+suspend fun getMockedPidWithLocalizedMetadata(): IssuedDocument {
+    val greek = Locale.forLanguageTag("el")
+    val metadata = mockedIssuerMetadata.copy(
+        display = listOf(
+            IssuerMetadata.Display(name = mockedPidDocName, locale = Locale.ENGLISH),
+            IssuerMetadata.Display(name = "Ταυτότητα", locale = greek),
+        ),
+        issuerDisplay = listOf(
+            IssuerMetadata.IssuerDisplay(name = "Issuer", locale = Locale.ENGLISH),
+            IssuerMetadata.IssuerDisplay(name = "Εκδότης", locale = greek),
+        ),
+        claims = listOf(
+            IssuerMetadata.Claim(
+                path = listOf(mockedMdocPidNameSpace, "given_name"),
+                display = listOf(
+                    IssuerMetadata.Claim.Display(name = "Given name", locale = Locale.ENGLISH),
+                    IssuerMetadata.Claim.Display(name = "Όνομα", locale = greek),
+                ),
+            ),
+            IssuerMetadata.Claim(
+                path = listOf(mockedMdocPidNameSpace, "family_name"),
+                display = listOf(IssuerMetadata.Claim.Display(name = "Family name", locale = Locale.ENGLISH)),
+            ),
+        ),
+    )
+    val document = getMockedPidWithBasicFields()
+    return document.copy(
+        issuerMetadata = metadata,
+        data = (document.data as MsoMdocData).copy(issuerMetadata = metadata),
+    )
+}
+
 suspend fun getMockedSdJwtPidWithBasicFields() = getMockedSdJwtFullPid().copy(
     data = SdJwtVcData(
         format = mockedSdJwtPidFormat,

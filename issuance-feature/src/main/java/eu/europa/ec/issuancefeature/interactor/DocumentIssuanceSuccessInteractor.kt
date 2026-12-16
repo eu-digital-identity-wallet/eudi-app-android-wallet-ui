@@ -23,6 +23,7 @@ import eu.europa.ec.commonfeature.extension.toExpandableListItems
 import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
+import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.extension.toClaimPaths
 import eu.europa.ec.corelogic.extension.toIssuerVerificationTextResId
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
@@ -137,7 +138,9 @@ class DocumentIssuanceSuccessInteractorImpl(
                     val documentUi = ExpandableListItemUi.NestedListItem(
                         header = ListItemDataUi(
                             itemId = documentId,
-                            mainContentData = ListItemMainContentDataUi.Text(text = document.name),
+                            mainContentData = ListItemMainContentDataUi.Text(
+                                text = document.localizedName(userLocale),
+                            ),
                             supportingContentData = if (documentIssuerIsTrusted) {
                                 ListItemSupportingContentDataUi.Text(
                                     text = resourceProvider.getString(R.string.document_success_collapsed_supporting_text),

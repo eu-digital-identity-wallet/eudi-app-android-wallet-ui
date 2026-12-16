@@ -45,7 +45,7 @@ class DocumentIssuanceSuccessViewModel(
             copy(isLoading = true)
         }
 
-        viewModelScope.launch {
+        loadItemsJob = viewModelScope.launch {
             interactor.getUiItems(
                 documentIds = deserializedIssuanceSuccessUiConfig.documentIds,
                 notIssuedDocuments = deserializedIssuanceSuccessUiConfig.notIssuedDocuments,

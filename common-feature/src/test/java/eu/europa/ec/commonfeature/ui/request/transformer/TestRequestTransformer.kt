@@ -42,6 +42,7 @@ import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransformT
 import eu.europa.ec.testfeature.util.copy
 import eu.europa.ec.testfeature.util.getMockedMdlWithBasicFields
 import eu.europa.ec.testfeature.util.getMockedPidWithBasicFields
+import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.getMockedSdJwtFullPid
 import eu.europa.ec.testfeature.util.mockedMdlId
 import eu.europa.ec.testfeature.util.mockedMdocMdlDocType
@@ -82,6 +83,7 @@ import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import java.util.Locale
 
 class TestRequestTransformer {
 
@@ -1164,6 +1166,32 @@ class TestRequestTransformer {
             assertTrue(combination.documents.isEmpty())
             assertNull(combination.transactionData)
         }
+
+    // Case 25:
+    // 1. A request matches a PID whose Greek title is its second display entry.
+    //
+    // Case 25 Expected Result:
+    // The request card shows the Greek title for the matched document ID.
+    @Test
+    fun `Given a multilingual PID, When a request is shown in Greek, Then its header uses the Greek title`() {
+        coroutineRule.runTest {
+            // Given
+            val document = getMockedPidWithLocalizedMetadata()
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+
+            // When
+            val combinations = transform(
+                storageDocuments = listOf(document),
+                combinationsDomain = listOf(PresentationCombinationDomain(matches = listOf(pidMatch("given_name")))),
+                claimsAreSelectable = mockedSelectableClaims,
+            )
+
+            // Then
+            val card = combinations.single().documents.single()
+            assertEquals(document.id, card.domainPayload.docId)
+            assertEquals(ListItemMainContentDataUi.Text("Ταυτότητα"), card.headerUi.header.mainContentData)
+        }
+    }
 
     //endregion
 

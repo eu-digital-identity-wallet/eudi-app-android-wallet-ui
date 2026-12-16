@@ -28,6 +28,7 @@ import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.util.CoreActions
 import eu.europa.ec.eudi.statium.Status
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
+import eu.europa.ec.resourceslogic.provider.ResourceProviderImpl
 import eu.europa.ec.storagelogic.dao.RevokedDocumentDao
 import eu.europa.ec.storagelogic.dao.StatusRefreshFailureDao
 import eu.europa.ec.storagelogic.model.RevocationStatus
@@ -592,6 +593,7 @@ class TestRevocationWorkManager {
                         walletCoreDCAPIRegistrationController =
                             walletCoreDCAPIRegistrationController,
                         logController = logController,
+                        resourceProvider = ResourceProviderImpl(appContext),
                     )
                 })
                 .build()

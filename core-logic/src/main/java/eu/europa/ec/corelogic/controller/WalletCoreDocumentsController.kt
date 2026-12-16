@@ -27,11 +27,14 @@ import eu.europa.ec.corelogic.config.WalletCoreConfig
 import eu.europa.ec.corelogic.di.WalletCoreScope
 import eu.europa.ec.corelogic.di.getOrCreateKoinScope
 import eu.europa.ec.corelogic.extension.documentIdentifier
+import eu.europa.ec.corelogic.extension.getFailedDocumentName
 import eu.europa.ec.corelogic.extension.getIssuerLogo
 import eu.europa.ec.corelogic.extension.getLocalizedDisplayName
+import eu.europa.ec.corelogic.extension.getLocalizedDocumentName
 import eu.europa.ec.corelogic.extension.isDeferredTrustVerdict
 import eu.europa.ec.corelogic.extension.isUnknownDeferredTransaction
 import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
+import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.extension.toIssuerRegistrationDomain
 import eu.europa.ec.corelogic.extension.toIssuerTrustVerdict
 import eu.europa.ec.corelogic.extension.toIssuerTrustVerdictDomain
@@ -67,6 +70,7 @@ import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
+import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import eu.europa.ec.eudi.wallet.issue.openid4vci.DeferredIssueResult
 import eu.europa.ec.eudi.wallet.issue.openid4vci.IssueEvent
 import eu.europa.ec.eudi.wallet.issue.openid4vci.Offer
@@ -1029,7 +1033,8 @@ class WalletCoreDocumentsControllerImpl(
                                                 DeferredDocumentDataDomain(
                                                     documentId = deferredIssuanceResult.documentId,
                                                     formatType = deferredIssuanceResult.docType,
-                                                    docName = deferredIssuanceResult.name
+                                                    docName = deferredIssuanceResult.document
+                                                        .localizedName(resourceProvider.getLocale()),
                                                 )
                                             )
                                         )
@@ -1042,7 +1047,8 @@ class WalletCoreDocumentsControllerImpl(
                                             DeferredDocumentDataDomain(
                                                 documentId = deferredIssuanceResult.documentId,
                                                 formatType = deferredIssuanceResult.docType,
-                                                docName = deferredIssuanceResult.name
+                                                docName = deferredIssuanceResult.document
+                                                    .localizedName(resourceProvider.getLocale()),
                                             ),
                                             interval = deferredIssuanceResult.interval,
                                         )
@@ -1346,6 +1352,10 @@ class WalletCoreDocumentsControllerImpl(
 
         var totalDocumentsToBeIssued = 0
         val issuanceStart = coroutineContext[IssuanceStart]
+        // Core deletes failed documents before notifying us. Keep the offer and any metadata
+        // exposed during user authentication to resolve their display names.
+        var offer: Offer? = null
+        val metadataByDocumentId = mutableMapOf<DocumentId, IssuerMetadata>()
         val untrustedDocuments: MutableMap<FormatType, String> = mutableMapOf()
         val nonIssuedDocuments: MutableMap<FormatType, String> = mutableMapOf()
         val deferredDocuments: MutableMap<DocumentId, FormatType> = mutableMapOf()
@@ -1356,14 +1366,23 @@ class WalletCoreDocumentsControllerImpl(
         val listener = OpenId4VciManager.OnIssueEvent { event ->
             when (event) {
                 is IssueEvent.DocumentFailed -> {
+                    val locale = resourceProvider.getLocale()
+                    val name = metadataByDocumentId[event.documentId]
+                        ?.getLocalizedDocumentName(userLocale = locale, fallback = event.name)
+                        ?: offer.getFailedDocumentName(
+                            docType = event.docType,
+                            storedName = event.name,
+                            locale = locale,
+                        )
                     if (event.cause.toUntrustedIssuerReasonOrNull() != null) {
-                        untrustedDocuments[event.docType] = event.name
+                        untrustedDocuments[event.docType] = name
                     } else {
-                        nonIssuedDocuments[event.docType] = event.name
+                        nonIssuedDocuments[event.docType] = name
                     }
                 }
 
                 is IssueEvent.DocumentRequiresCreateSettings -> {
+                    offer = event.offeredDocument.offer
                     when (event) {
                         is IssueEvent.DocumentRequiresCreateSettings.MandatoryReusePolicy -> {
                             val (secureAreaId, createKeySettings) = eudiWallet.getDefaultCreateKeySettings()
@@ -1412,6 +1431,9 @@ class WalletCoreDocumentsControllerImpl(
                 }
 
                 is IssueEvent.DocumentRequiresUserAuth -> {
+                    event.document.issuerMetadata?.let { metadata ->
+                        metadataByDocumentId[event.documentId] = metadata
+                    }
                     launch {
                         val keyUnlockDataMap =
                             event.keysRequireAuth.mapValues { (keyAlias, secureArea) ->

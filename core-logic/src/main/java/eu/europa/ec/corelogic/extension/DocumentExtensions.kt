@@ -24,6 +24,9 @@ import java.time.Instant
 import java.util.Locale
 import kotlin.time.toJavaInstant
 
+fun Document.localizedName(userLocale: Locale): String =
+    issuerMetadata.getLocalizedDocumentName(userLocale = userLocale, fallback = name)
+
 fun Document.localizedIssuerMetadata(locale: Locale): IssuerMetadata.IssuerDisplay? {
     return issuerMetadata?.issuerDisplay.getLocalizedValue(
         userLocale = locale,

@@ -51,6 +51,7 @@ import eu.europa.ec.testfeature.util.createMockedNamespaceData
 import eu.europa.ec.testfeature.util.getMockedMdlWithBasicFields
 import eu.europa.ec.testfeature.util.getMockedOldestPidWithBasicFields
 import eu.europa.ec.testfeature.util.getMockedPidWithBasicFields
+import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.getMockedSdJwtPidWithBasicFields
 import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedDocumentAvailableCredentials
@@ -90,6 +91,7 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import java.net.URI
+import java.util.Locale
 
 class TestDocumentDetailsInteractor {
 
@@ -823,6 +825,38 @@ class TestDocumentDetailsInteractor {
                 result as DocumentDetailsInteractorPartialState.Success
                 assertEquals(null, result.documentCredentialsInfoUi)
             }
+        }
+    }
+
+    /**
+     * Case 12:
+     * 1. The stored PID has English and Greek issuer, document and given-name labels.
+     * 2. Its family-name label is available only in English.
+     *
+     * Case 12 Expected Result:
+     * Each field selects its own display entry.
+     */
+    @Test
+    fun `Given partial Greek metadata, When details are loaded in Greek, Then each label uses its own language match`() {
+        coroutineRule.runTest {
+            // Given
+            mockShowBatchIssuanceCounterPreference(response = false)
+            mockRetrieveBookmarkCall(response = false)
+            mockGetDocumentDetailsStrings(resourceProvider)
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+            mockGetDocumentByIdCall(response = getMockedPidWithLocalizedMetadata())
+
+            // When
+            interactor.getDocumentDetails(documentId = mockedPidId, wasIssuerDetailsExpanded = null)
+                .runFlowTest {
+                    // Then
+                    val details = awaitItem() as DocumentDetailsInteractorPartialState.Success
+                    val claims = details.documentDetailsDomain.documentClaims.associateBy { claim -> claim.key }
+                    assertEquals("Ταυτότητα", details.documentDetailsDomain.docName)
+                    assertEquals("Εκδότης", details.issuerDetails.issuerName)
+                    assertEquals("Όνομα", claims.getValue("given_name").displayTitle)
+                    assertEquals("Family name", claims.getValue("family_name").displayTitle)
+                }
         }
     }
 

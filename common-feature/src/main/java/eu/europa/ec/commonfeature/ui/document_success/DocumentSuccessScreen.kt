@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -65,7 +66,6 @@ import eu.europa.ec.uilogic.component.preview.PreviewTheme
 import eu.europa.ec.uilogic.component.preview.ThemeModePreviews
 import eu.europa.ec.uilogic.component.toColor
 import eu.europa.ec.uilogic.component.utils.DEFAULT_ICON_SIZE
-import eu.europa.ec.uilogic.component.utils.OncePerViewModelEffect
 import eu.europa.ec.uilogic.component.utils.SPACING_EXTRA_SMALL
 import eu.europa.ec.uilogic.component.utils.SPACING_MEDIUM
 import eu.europa.ec.uilogic.component.utils.SPACING_SMALL
@@ -172,8 +172,9 @@ fun DocumentSuccessScreen(
         )
     }
 
-    OncePerViewModelEffect(viewModel) {
-        viewModel.setEvent(Event.DoWork)
+    val languageTags = LocalConfiguration.current.locales.toLanguageTags()
+    LaunchedEffect(viewModel, languageTags) {
+        viewModel.setEvent(Event.DoWork(languageTags))
     }
 }
 

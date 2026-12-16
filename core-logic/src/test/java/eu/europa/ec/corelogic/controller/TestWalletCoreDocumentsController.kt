@@ -582,7 +582,9 @@ class TestWalletCoreDocumentsController {
         coroutineRule.runTest {
             // Given
             givenTwoIssuers()
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.ENGLISH)
             val notIssued: UnsignedDocument = mock {
+                on { id } doReturn "failed-mdl"
                 on { name } doReturn "mDL"
                 on { format } doReturn MsoMdocFormat(MDL_TYPE)
             }

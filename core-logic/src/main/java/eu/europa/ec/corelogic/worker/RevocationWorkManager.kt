@@ -23,11 +23,13 @@ import androidx.work.WorkerParameters
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.controller.WalletCoreDCAPIRegistrationController
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
+import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.model.RevokedDocumentDataDomain
 import eu.europa.ec.corelogic.util.CoreActions
 import eu.europa.ec.corelogic.util.CoreActions.REVOCATION_IDS_DETAILS_EXTRA
 import eu.europa.ec.eudi.statium.Status
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
+import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.storagelogic.dao.RevokedDocumentDao
 import eu.europa.ec.storagelogic.dao.StatusRefreshFailureDao
 import eu.europa.ec.storagelogic.model.RevocationStatus
@@ -80,6 +82,7 @@ class RevocationWorkManager(
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val walletCoreDCAPIRegistrationController: WalletCoreDCAPIRegistrationController,
     private val logController: LogController,
+    private val resourceProvider: ResourceProvider,
 ) : CoroutineWorker(appContext, workerParams) {
 
     companion object {
@@ -208,13 +211,17 @@ class RevocationWorkManager(
     }
 
     private fun sendRevocationMessage(revokedDocuments: List<IssuedDocument>) {
+        val userLocale = resourceProvider.getLocale()
         val messageIntent = Intent(CoreActions.REVOCATION_WORK_MESSAGE_ACTION).apply {
             setPackage(applicationContext.packageName)
             putParcelableArrayListExtra(
                 CoreActions.REVOCATION_IDS_EXTRA,
                 ArrayList(
-                    revokedDocuments.map {
-                        RevokedDocumentDataDomain(name = it.name, id = it.id)
+                    revokedDocuments.map { document ->
+                        RevokedDocumentDataDomain(
+                            name = document.localizedName(userLocale),
+                            id = document.id,
+                        )
                     }
                 )
             )

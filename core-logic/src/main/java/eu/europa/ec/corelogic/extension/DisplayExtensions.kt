@@ -77,15 +77,11 @@ fun CredentialMetadata?.getLocalizedDisplayName(
 /**
  * Retrieves the localized display name of a document based on the user's locale.
  *
- * This function attempts to find a localized version of the document's name
- * within the [IssuerMetadata.display] property of the [IssuerMetadata] object. If a localized
- * version matching the user's locale is found, it is returned. If no matching
- * localized version is found, a fallback string is returned instead.
+ * Selects the first name in [IssuerMetadata.display] in the user's language, then the
+ * first published name. Uses [fallback] when neither provides a name.
  *
  * @param userLocale The user's locale, used to find a matching localized name.
- * @param fallback The string to return if no matching localized name is found.
- * @return The localized document name, or the fallback string if no matching localized name is available.
- * If [IssuerMetadata] or its display is null, it will return the [fallback].
+ * @param fallback The stored document name to use when the metadata supplies no name.
  *
  * @see getLocalizedString
  */

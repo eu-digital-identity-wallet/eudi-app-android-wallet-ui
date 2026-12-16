@@ -51,7 +51,9 @@ import eu.europa.ec.uilogic.navigation.helper.generateComposableArguments
 import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.navigation.helper.hasDeepLink
 import eu.europa.ec.uilogic.serializer.UiSerializer
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 data class State(
     val isLoading: Boolean = true,
@@ -159,15 +161,20 @@ class DocumentDetailsViewModel(
     private val configUILogic: ConfigUILogic,
     private val documentId: DocumentId,
 ) : MviViewModel<Event, State, Effect>() {
+    private var detailsLocale: Locale? = null
+    private var loadDetailsJob: Job? = null
+
     override fun setInitialState(): State = State()
 
     override fun handleEvents(event: Event) {
         when (event) {
             is Event.Init -> {
-                if (viewState.value.documentDetailsUi == null) {
-                    getDocumentDetails(event)
-                } else {
+                val hasDetails = viewState.value.documentDetailsUi != null
+                if (hasDetails) {
                     handleDeepLink(event.deepLink)
+                }
+                if (!hasDetails || detailsLocale != resourceProvider.getLocale()) {
+                    getDocumentDetails(event)
                 }
             }
 
@@ -311,6 +318,8 @@ class DocumentDetailsViewModel(
     }
 
     private fun getDocumentDetails(event: Event) {
+        loadDetailsJob?.cancel()
+        detailsLocale = resourceProvider.getLocale()
         setState {
             copy(
                 isLoading = documentDetailsUi == null,
@@ -318,7 +327,7 @@ class DocumentDetailsViewModel(
             )
         }
 
-        viewModelScope.launch {
+        loadDetailsJob = viewModelScope.launch {
             documentDetailsInteractor.getDocumentDetails(
                 documentId = documentId,
                 wasIssuerDetailsExpanded = viewState.value.issuerDetails?.isExpanded
@@ -342,6 +351,7 @@ class DocumentDetailsViewModel(
                     }
 
                     is DocumentDetailsInteractorPartialState.Failure -> {
+                        detailsLocale = null
                         setState {
                             copy(
                                 isLoading = false,

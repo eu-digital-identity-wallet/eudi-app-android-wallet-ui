@@ -63,3 +63,25 @@ fun Offer.OfferedDocument.getName(locale: Locale): String? {
         }
     )
 }
+
+/**
+ * Core reports a failed document's stored name and mdoc type. Several configurations can
+ * share that name, especially for SD-JWT where the failure carries no credential type.
+ */
+internal fun Offer?.getFailedDocumentName(docType: String, storedName: String, locale: Locale): String {
+    val documents = this?.offeredDocuments ?: return storedName
+    val hasMatchingMdoc = documents.any { offered ->
+        (offered.documentFormat as? MsoMdocFormat)?.docType == docType
+    }
+    val offeredDocument = documents.singleOrNull { offered ->
+        val formatName = when (val format = offered.documentFormat) {
+            is MsoMdocFormat -> format.docType.takeIf { type -> type == docType }
+            is SdJwtVcFormat -> if (hasMatchingMdoc) null else format.vct
+            null -> null
+        } ?: return@singleOrNull false
+
+        val firstName = offered.configuration.credentialMetadata?.display?.firstOrNull()?.name
+        (firstName ?: formatName) == storedName
+    }
+    return offeredDocument?.getName(locale) ?: storedName
+}

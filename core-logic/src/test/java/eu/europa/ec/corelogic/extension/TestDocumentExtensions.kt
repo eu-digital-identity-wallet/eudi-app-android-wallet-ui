@@ -17,6 +17,7 @@
 package eu.europa.ec.corelogic.extension
 
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
+import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import org.junit.Assert.assertEquals
@@ -28,6 +29,7 @@ import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.multipaz.credential.SecureAreaBoundCredential
+import java.util.Locale
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 
@@ -35,6 +37,79 @@ class TestDocumentExtensions {
 
     @get:Rule
     val coroutineRule = CoroutineTestRule()
+
+    //region localizedName
+
+    /**
+     * Case 1:
+     * 1. The stored document has English first and Greek second.
+     * Case 1 Expected Result:
+     * The same document follows the current language, including a regional Greek locale.
+     */
+    @Test
+    fun `Given a bilingual document, When the language changes, Then its title follows the language`() {
+        // Given
+        val document = mockDocumentWithDisplay(
+            listOf(
+                IssuerMetadata.Display(name = "Identity card", locale = Locale.ENGLISH),
+                IssuerMetadata.Display(name = "Ταυτότητα", locale = Locale.forLanguageTag("el")),
+            )
+        )
+
+        // When
+        val greekTitle = document.localizedName(Locale.forLanguageTag("el-GR"))
+        val englishTitle = document.localizedName(Locale.ENGLISH)
+
+        // Then
+        assertEquals("Ταυτότητα", greekTitle)
+        assertEquals("Identity card", englishTitle)
+    }
+
+    /**
+     * Case 2:
+     * 1. Neither published name is in the user's language.
+     * Case 2 Expected Result:
+     * The issuer's first name is shown.
+     */
+    @Test
+    fun `Given no matching language, When localizedName is called, Then the first name is returned`() {
+        // Given
+        val document = mockDocumentWithDisplay(
+            listOf(
+                IssuerMetadata.Display(name = "Identité", locale = Locale.FRENCH),
+                IssuerMetadata.Display(name = "Identity card", locale = Locale.ENGLISH),
+            )
+        )
+
+        // When
+        val title = document.localizedName(Locale.GERMAN)
+
+        // Then
+        assertEquals("Identité", title)
+    }
+
+    /**
+     * Case 3:
+     * 1. One document has no issuer metadata and another has no display entries.
+     * Case 3 Expected Result:
+     * Both use their stored name.
+     */
+    @Test
+    fun `Given no display entries, When localizedName is called, Then the stored name is returned`() {
+        // Given
+        val legacyDocument = mockDocumentWithDisplay(null)
+        val emptyDisplayDocument = mockDocumentWithDisplay(emptyList())
+
+        // When
+        val legacyTitle = legacyDocument.localizedName(Locale.GERMAN)
+        val emptyDisplayTitle = emptyDisplayDocument.localizedName(Locale.GERMAN)
+
+        // Then
+        assertEquals("Stored PID", legacyTitle)
+        assertEquals("Stored PID", emptyDisplayTitle)
+    }
+
+    //endregion
 
     //region getExpiryDate
 
@@ -122,6 +197,22 @@ class TestDocumentExtensions {
     //endregion
 
     //region helper functions
+
+    private fun mockDocumentWithDisplay(display: List<IssuerMetadata.Display>?): IssuedDocument {
+        val document = mock<IssuedDocument>()
+        whenever(document.name).thenReturn("Stored PID")
+        val metadata = display?.let { names ->
+            IssuerMetadata(
+                documentConfigurationIdentifier = "pid",
+                display = names,
+                claims = null,
+                credentialIssuerIdentifier = "issuer",
+                issuerDisplay = null,
+            )
+        }
+        whenever(document.issuerMetadata).thenReturn(metadata)
+        return document
+    }
 
     private suspend fun mockDocumentWithCredentials(vararg validUntil: Instant): IssuedDocument {
         val credentials = validUntil.map { instant ->

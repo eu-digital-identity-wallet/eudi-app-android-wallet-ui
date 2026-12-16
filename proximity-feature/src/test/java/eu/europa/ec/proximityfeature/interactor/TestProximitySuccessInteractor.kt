@@ -25,6 +25,7 @@ import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransformToUiItemsStrings
 import eu.europa.ec.testfeature.util.getMockedFullPid
+import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.mockedDocumentSuccessBannerText
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
@@ -56,6 +57,7 @@ import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.util.Locale
 
 class TestProximitySuccessInteractor {
 
@@ -196,13 +198,13 @@ class TestProximitySuccessInteractor {
     // Case 2:
     // 1. walletCorePresentationController.disclosedDocuments returns a list with one DisclosedDocument
     //    referencing the mocked PID with one non-empty disclosed item.
-    // 2. walletCoreDocumentsController.getDocumentById returns the mocked PID IssuedDocument.
+    // 2. The stored PID has English and Greek titles and the device language is Greek.
     // 3. walletCorePresentationController.verifierName returns a non-empty name.
     // 4. walletCorePresentationController.verifierIsFullyVerified returns true.
 
     // Case 2 Expected Result:
     // Success state with:
-    //  - documentsUi containing one NestedListItem with the document's id/name/supporting text/icon
+    //  - documentsUi containing one NestedListItem with the document's id, Greek title, supporting text and icon
     //    and non-empty nested claims items,
     //  - headerConfig whose description is the standard string,
     //  - relyingPartyData with the verifier's name and isVerified = true.
@@ -210,7 +212,7 @@ class TestProximitySuccessInteractor {
     fun `Given Case 2, When getUiItems is called, Then Case 2 Expected Result is returned`() {
         coroutineRule.runTest {
             // Given
-            val pid = getMockedFullPid()
+            val pid = getMockedPidWithLocalizedMetadata()
             val disclosedDocument = mockedMdocPresentationSelection(
                 documentId = mockedPidId,
                 namespace = mockedMdocPidNameSpace,
@@ -225,6 +227,7 @@ class TestProximitySuccessInteractor {
             whenever(walletCorePresentationController.verifierIsFullyVerified).thenReturn(true)
             mockSuccessHeaderStrings()
             mockTransformToUiItemsStrings(resourceProvider)
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
             whenever(uuidProvider.provideUuid()).thenReturn(mockedUuid)
 
             // When
@@ -244,7 +247,7 @@ class TestProximitySuccessInteractor {
                     docUi.header.itemId
                 )
                 assertEquals(
-                    ListItemMainContentDataUi.Text(text = pid.name),
+                    ListItemMainContentDataUi.Text(text = "Ταυτότητα"),
                     docUi.header.mainContentData
                 )
                 assertEquals(

@@ -50,6 +50,7 @@ import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testfeature.util.copy
 import eu.europa.ec.testfeature.util.getMockedFullDocuments
 import eu.europa.ec.testfeature.util.getMockedFullPid
+import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
@@ -85,6 +86,7 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import kotlin.test.assertTrue
 
 class TestDocumentsInteractor {
@@ -319,6 +321,38 @@ class TestDocumentsInteractor {
                 assertTrue(state is DocumentInteractorGetDocumentsPartialState.Success)
                 assertEquals(true, state.shouldAllowUserInteraction)
                 assertEquals(mockedFullDocuments.size, state.allDocuments.items.size)
+            }
+        }
+    }
+
+    @Test
+    fun `Given multilingual issued and pending documents, When loaded in Greek, Then display search and sort use the Greek title`() {
+        coroutineRule.runTest {
+            // Given
+            val issued = getMockedPidWithLocalizedMetadata()
+            val metadata = issued.issuerMetadata
+            val pending = mock<DeferredDocument>()
+            whenever(pending.id).thenReturn("pending")
+            whenever(pending.name).thenReturn("Pending")
+            whenever(pending.format).thenReturn(mockedMdocPidFormat)
+            whenever(pending.issuerMetadata).thenReturn(metadata)
+            mockShowBatchIssuanceCounterPreference(response = false)
+            mockGetDocumentsBaseCalls(documents = listOf(issued, pending), mainPid = issued)
+            mockGetDocumentsResourceStrings()
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+
+            // When
+            interactor.getDocuments().runFlowTest {
+                // Then
+                val state = awaitItem() as DocumentInteractorGetDocumentsPartialState.Success
+                assertEquals(2, state.allDocuments.items.size)
+                state.allDocuments.items.forEach { item ->
+                    val row = (item.payload as DocumentUi).uiData
+                    val attributes = item.attributes as DocumentsFilterableAttributes
+                    assertEquals(ListItemMainContentDataUi.Text("Ταυτότητα"), row.mainContentData)
+                    assertEquals("Ταυτότητα", attributes.name)
+                    assertEquals(listOf("Ταυτότητα", "Εκδότης"), attributes.searchTags)
+                }
             }
         }
     }

@@ -48,7 +48,7 @@ class PresentationSuccessViewModel(
             copy(isLoading = true)
         }
 
-        viewModelScope.launch {
+        loadItemsJob = viewModelScope.launch {
 
             interactor.setScopeId(presentationScopeId)
 

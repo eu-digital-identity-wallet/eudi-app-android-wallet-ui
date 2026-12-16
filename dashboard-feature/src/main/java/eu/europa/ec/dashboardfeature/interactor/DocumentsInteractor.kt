@@ -40,6 +40,7 @@ import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.extension.getExpiryDate
 import eu.europa.ec.corelogic.extension.isExpired
 import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
+import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.model.DocumentCategory
 import eu.europa.ec.corelogic.model.toDocumentCategory
 import eu.europa.ec.corelogic.model.toDocumentIdentifier
@@ -286,7 +287,7 @@ class DocumentsInteractorImpl(
                                 allCategories = documentCategories
                             )
 
-                            val documentName = document.name
+                            val documentName = document.localizedName(userLocale)
 
                             val documentSearchTags = buildList {
                                 add(documentName)
@@ -409,7 +410,7 @@ class DocumentsInteractorImpl(
                                 allCategories = documentCategories
                             )
 
-                            val documentName = document.name
+                            val documentName = document.localizedName(userLocale)
 
                             val documentSearchTags = buildList {
                                 add(documentName)
