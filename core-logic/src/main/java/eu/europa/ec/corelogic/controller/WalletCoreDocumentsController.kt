@@ -136,7 +136,7 @@ sealed class IssueDocumentsPartialState {
 
     data class PartialSuccess(
         val documentIds: List<DocumentId>,
-        val nonIssuedDocuments: Map<String, String>,
+        val nonIssuedDocuments: Map<DocumentId, String>,
     ) : IssueDocumentsPartialState()
 
     /**
@@ -146,8 +146,8 @@ sealed class IssueDocumentsPartialState {
      */
     data class PartialSuccessWithUntrustedIssuer(
         val issuedDocumentIds: List<DocumentId>,
-        val untrustedDocuments: Map<FormatType, String>,
-        val nonIssuedDocuments: Map<FormatType, String>,
+        val untrustedDocuments: Map<DocumentId, String>,
+        val nonIssuedDocuments: Map<DocumentId, String>,
     ) : IssueDocumentsPartialState()
 
     data class Failure(val errorMessage: String) : IssueDocumentsPartialState()
@@ -1352,8 +1352,8 @@ class WalletCoreDocumentsControllerImpl(
         // exposed during user authentication to resolve their display names.
         var offer: Offer? = null
         val metadataByDocumentId = mutableMapOf<DocumentId, IssuerMetadata>()
-        val untrustedDocuments: MutableMap<FormatType, String> = mutableMapOf()
-        val nonIssuedDocuments: MutableMap<FormatType, String> = mutableMapOf()
+        val untrustedDocuments: MutableMap<DocumentId, String> = mutableMapOf()
+        val nonIssuedDocuments: MutableMap<DocumentId, String> = mutableMapOf()
         val deferredDocuments: MutableMap<DocumentId, FormatType> = mutableMapOf()
         val issuedDocuments: MutableMap<DocumentId, FormatType> = mutableMapOf()
         val issuerTrustWrites: MutableList<Job> = mutableListOf()
@@ -1371,9 +1371,9 @@ class WalletCoreDocumentsControllerImpl(
                             locale = locale,
                         )
                     if (event.cause.toUntrustedIssuerReasonOrNull() != null) {
-                        untrustedDocuments[event.docType] = name
+                        untrustedDocuments[event.documentId] = name
                     } else {
-                        nonIssuedDocuments[event.docType] = name
+                        nonIssuedDocuments[event.documentId] = name
                     }
                 }
 

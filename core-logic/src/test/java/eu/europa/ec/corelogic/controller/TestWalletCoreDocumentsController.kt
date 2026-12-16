@@ -27,10 +27,13 @@ import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadata
 import eu.europa.ec.eudi.openid4vci.CredentialOffer
 import eu.europa.ec.eudi.wallet.EudiWallet
 import eu.europa.ec.eudi.wallet.document.DeferredDocument
+import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.Outcome
 import eu.europa.ec.eudi.wallet.document.UnsignedDocument
+import eu.europa.ec.eudi.wallet.document.format.DocumentFormat
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
+import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
 import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import eu.europa.ec.eudi.wallet.issue.openid4vci.DeferredIssueResult
 import eu.europa.ec.eudi.wallet.issue.openid4vci.IssueEvent
@@ -155,6 +158,8 @@ class TestWalletCoreDocumentsController {
         on { id } doReturn "otherPid"
         on { format } doReturn MsoMdocFormat(pidType)
     }
+    private val failedMdl = mockUnsignedDocument("failed-mdl", "mDL", MsoMdocFormat(MDL_TYPE))
+    private val failedCard = mockUnsignedDocument("failed-card", "Card", SdJwtVcFormat("urn:example:card"))
 
     @Before
     fun before() {
@@ -577,34 +582,18 @@ class TestWalletCoreDocumentsController {
             verifyNoInteractions(firstIssuerManager, configuredIssuerManager)
         }
 
+    //region issueDocuments
+
+    // Case 1:
+    // 1. The PID is issued and the mDL fails.
+    //
+    // Case 1 Expected Result:
+    // PartialSuccess associates the mDL name with the failed document's ID.
     @Test
     fun `Given the issuer issues only part of a request, When issueDocuments is called, Then the documents not issued are passed on`() =
         coroutineRule.runTest {
             // Given
-            givenTwoIssuers()
-            whenever(resourceProvider.getLocale()).thenReturn(Locale.ENGLISH)
-            val notIssued: UnsignedDocument = mock {
-                on { id } doReturn "failed-mdl"
-                on { name } doReturn "mDL"
-                on { format } doReturn MsoMdocFormat(MDL_TYPE)
-            }
-            doAnswer { invocation ->
-                val onIssueEvent = invocation.getArgument<OpenId4VciManager.OnIssueEvent>(4)
-                onIssueEvent(IssueEvent.Started(total = 2))
-                onIssueEvent(
-                    IssueEvent.DocumentFailed(
-                        notIssued,
-                        IllegalStateException("not issued")
-                    )
-                )
-                onIssueEvent(IssueEvent.Finished(issuedDocuments = listOf("pid")))
-            }.whenever(configuredIssuerManager).issueDocumentByConfigurationIdentifiers(
-                eq(CONFIGURED_ISSUER),
-                any(),
-                anyOrNull(),
-                anyOrNull(),
-                any(),
-            )
+            mockPartialIssuance(IssueEvent.DocumentFailed(failedMdl, IllegalStateException()))
 
             // When
             val result = controller.issueDocuments(
@@ -616,12 +605,91 @@ class TestWalletCoreDocumentsController {
             // Then
             assertEquals(
                 IssueDocumentsPartialState.PartialSuccess(
-                    documentIds = listOf("pid"),
-                    nonIssuedDocuments = mapOf(MDL_TYPE to "mDL"),
+                    documentIds = listOf(pid.id),
+                    nonIssuedDocuments = mapOf(failedMdl.id to failedMdl.name),
                 ),
                 result
             )
         }
+
+    // Case 2:
+    // 1. The PID is issued and two SD-JWTs with different VCTs fail.
+    // 2. Core reports the same docType for both failures.
+    //
+    // Case 2 Expected Result:
+    // PartialSuccess keeps both names under their respective document IDs.
+    @Test
+    fun `Given two failed SD-JWTs, When issueDocuments is called, Then both failures are kept by ID`() =
+        coroutineRule.runTest {
+            // Given
+            val photoId = mockUnsignedDocument("photo", "Photo ID", SdJwtVcFormat("urn:example:photo"))
+            mockPartialIssuance(
+                IssueEvent.DocumentFailed(photoId, IllegalStateException()),
+                IssueEvent.DocumentFailed(failedCard, IllegalStateException()),
+            )
+
+            // When
+            val result = controller.issueDocuments(
+                issuanceMethod = IssuanceMethod.OPENID4VCI,
+                configIds = listOf("pid", "photo-id", "card"),
+                issuerId = CONFIGURED_ISSUER,
+            ).first()
+
+            // Then
+            assertEquals(
+                IssueDocumentsPartialState.PartialSuccess(
+                    documentIds = listOf(pid.id),
+                    nonIssuedDocuments = mapOf(
+                        photoId.id to photoId.name,
+                        failedCard.id to failedCard.name,
+                    ),
+                ),
+                result
+            )
+        }
+
+    // Case 3:
+    // 1. The PID is issued and two mDLs with the same docType and name are blocked.
+    // 2. Another document fails for a different reason.
+    //
+    // Case 3 Expected Result:
+    // Both blocked IDs survive and the other failure stays in its own map.
+    @Test
+    fun `Given two blocked mdocs of the same type, When issueDocuments is called, Then both blocked IDs are kept`() =
+        coroutineRule.runTest {
+            // Given
+            val otherMdl = mockUnsignedDocument("other-mdl", failedMdl.name, failedMdl.format)
+            val untrusted = IssuerNotTrustedException(
+                message = "untrusted",
+                cause = RuntimeException("untrusted chain"),
+            )
+            mockPartialIssuance(
+                IssueEvent.DocumentFailed(failedMdl, untrusted),
+                IssueEvent.DocumentFailed(failedCard, IllegalStateException()),
+                IssueEvent.DocumentFailed(otherMdl, untrusted),
+            )
+
+            // When
+            val result = controller.issueDocuments(
+                issuanceMethod = IssuanceMethod.OPENID4VCI,
+                configIds = listOf("pid", "first-mdl", "card", "second-mdl"),
+                issuerId = CONFIGURED_ISSUER,
+            ).first()
+
+            // Then
+            assertEquals(
+                IssueDocumentsPartialState.PartialSuccessWithUntrustedIssuer(
+                    issuedDocumentIds = listOf(pid.id),
+                    untrustedDocuments = mapOf(
+                        failedMdl.id to failedMdl.name,
+                        otherMdl.id to otherMdl.name,
+                    ),
+                    nonIssuedDocuments = mapOf(failedCard.id to failedCard.name),
+                ),
+                result
+            )
+        }
+    //endregion
 
     /**
      * 1. An issuance waits for its browser sign-in, then Core reports Started.
@@ -1018,6 +1086,36 @@ class TestWalletCoreDocumentsController {
         )
         whenever(resourceProvider.genericErrorMessage()).thenReturn("error")
     }
+
+    //region helper functions
+    private fun mockUnsignedDocument(
+        documentId: DocumentId,
+        documentName: String,
+        documentFormat: DocumentFormat,
+    ): UnsignedDocument = mock {
+        on { id } doReturn documentId
+        on { name } doReturn documentName
+        on { format } doReturn documentFormat
+    }
+
+    private fun mockPartialIssuance(vararg failures: IssueEvent.DocumentFailed) {
+        givenTwoIssuers()
+        whenever(resourceProvider.getLocale()).thenReturn(Locale.ENGLISH)
+        doAnswer { invocation ->
+            val onIssueEvent = invocation.getArgument<OpenId4VciManager.OnIssueEvent>(4)
+            onIssueEvent(IssueEvent.Started(total = failures.size + 1))
+            onIssueEvent(IssueEvent.DocumentIssued(pid))
+            failures.forEach { failure -> onIssueEvent(failure) }
+            onIssueEvent(IssueEvent.Finished(issuedDocuments = listOf(pid.id)))
+        }.whenever(configuredIssuerManager).issueDocumentByConfigurationIdentifiers(
+            eq(CONFIGURED_ISSUER),
+            any(),
+            anyOrNull(),
+            anyOrNull(),
+            any(),
+        )
+    }
+    //endregion
 
     private fun mockedDeferredDocument(): DeferredDocument {
         val metadata: IssuerMetadata =

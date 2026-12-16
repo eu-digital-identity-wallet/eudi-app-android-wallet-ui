@@ -51,10 +51,13 @@ import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
 import eu.europa.ec.testfeature.util.mockedIssuerIdentifier
+import eu.europa.ec.testfeature.util.mockedMdlDocName
+import eu.europa.ec.testfeature.util.mockedMdlId
 import eu.europa.ec.testfeature.util.mockedMdocAgeVerificationDocType
 import eu.europa.ec.testfeature.util.mockedMdocMdlFormat
 import eu.europa.ec.testfeature.util.mockedMdocPidFormat
 import eu.europa.ec.testfeature.util.mockedNotifyOnAuthenticationFailure
+import eu.europa.ec.testfeature.util.mockedPhotoIdDocName
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedPlainFailureMessage
 import eu.europa.ec.testfeature.util.mockedSdJwtPidVct
@@ -804,7 +807,7 @@ class TestAddDocumentInteractor {
             ).thenReturn(
                 IssueDocumentsPartialState.PartialSuccess(
                     documentIds = listOf(mockedPidId),
-                    nonIssuedDocuments = mapOf("org.iso.18013.5.1.mDL" to "mDL"),
+                    nonIssuedDocuments = mapOf(mockedMdlId to mockedMdlDocName),
                 ).toFlow()
             )
 
@@ -818,7 +821,7 @@ class TestAddDocumentInteractor {
                 assertEquals(
                     AddDocumentInteractorIssueDocumentsPartialState.Success(
                         documentIds = listOf(mockedPidId),
-                        notIssuedDocuments = listOf("mDL"),
+                        notIssuedDocuments = listOf(mockedMdlDocName),
                     ),
                     awaitItem()
                 )
@@ -839,8 +842,8 @@ class TestAddDocumentInteractor {
             ).thenReturn(
                 IssueDocumentsPartialState.PartialSuccessWithUntrustedIssuer(
                     issuedDocumentIds = listOf(mockedPidId),
-                    untrustedDocuments = mapOf("org.iso.18013.5.1.mDL" to "mDL"),
-                    nonIssuedDocuments = mapOf("eu.europa.ec.eudi.photoid.1" to "Photo ID"),
+                    untrustedDocuments = mapOf(mockedMdlId to mockedMdlDocName),
+                    nonIssuedDocuments = mapOf("failed-photo-id" to mockedPhotoIdDocName),
                 ).toFlow()
             )
 
@@ -854,7 +857,7 @@ class TestAddDocumentInteractor {
                 assertEquals(
                     AddDocumentInteractorIssueDocumentsPartialState.Success(
                         documentIds = listOf(mockedPidId),
-                        notIssuedDocuments = listOf("mDL", "Photo ID"),
+                        notIssuedDocuments = listOf(mockedMdlDocName, mockedPhotoIdDocName),
                     ),
                     awaitItem()
                 )

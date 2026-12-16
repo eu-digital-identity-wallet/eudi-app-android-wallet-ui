@@ -26,7 +26,6 @@ import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.ResolveDocumentOfferPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
-import eu.europa.ec.corelogic.model.FormatType
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.eudi.openid4vci.CredentialConfiguration
 import eu.europa.ec.eudi.openid4vci.CredentialConfigurationIdentifier
@@ -39,7 +38,6 @@ import eu.europa.ec.eudi.openid4vci.MsoMdocCredential
 import eu.europa.ec.eudi.openid4vci.SdJwtVcCredential
 import eu.europa.ec.eudi.openid4vci.TxCode
 import eu.europa.ec.eudi.openid4vci.TxCodeInputMode
-import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.issue.openid4vci.Offer
@@ -74,6 +72,7 @@ import eu.europa.ec.testfeature.util.mockedNotifyOnAuthenticationFailure
 import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedPlainFailureMessage
+import eu.europa.ec.testfeature.util.mockedSdJwtPidId
 import eu.europa.ec.testfeature.util.mockedSdJwtPidVct
 import eu.europa.ec.testfeature.util.mockedUriPath1
 import eu.europa.ec.testfeature.util.mockedUriPath2
@@ -1316,63 +1315,24 @@ class TestDocumentOfferInteractor {
         }
 
     // Case 6:
-    // 1. walletCoreDocumentsController.issueDocumentsByOffer emits
-    //    IssueDocumentsPartialState.PartialSuccess with:
-    //    - successfully issued documentIds.
-    //    - nonIssuedDocuments map containing mockDeferredPendingDocId1 to mockDeferredPendingType1
-    //      and mockDeferredPendingDocId2 to mockDeferredPendingType2.
-    // 2. nonIssuedDocsNames is formed by combining the document types of non-issued documents:
-    //    "eu.europa.ec.eudi.pid.1, org.iso.18013.5.1.mDL"
-    // 3. mocked string resources
-    // 7. uiSerializer.toBase64() serializes the SuccessUIConfig object into mockedArguments.
+    // 1. The SD-JWT PID was issued and both the mdoc PID and mDL failed.
 
     // Case 6 Expected Result:
-    // IssueDocumentsInteractorPartialState.Success state, with:
-    // - successRoute equal to "SUCCESS?successConfig=mockedArguments"
+    // Success lists both failed document names in the order received.
     @Test
     fun `Given Case 6, When issueDocuments is called, Then Case 6 Expected Result is returned`() =
         coroutineRule.runTest {
             // Given
-            val mockSuccessfullyIssuedDocId = "0000"
-
-            val mockDeferredPendingDocId1 = mockedPidId
-            val mockDeferredPendingType1 = mockedMdocPidDocType
-
-            val mockDeferredPendingDocId2 = mockedMdlId
-            val mockDeferredPendingType2 = mockedMdocMdlDocType
-
-            val nonIssuedDeferredDocuments: Map<DocumentId, FormatType> = mapOf(
-                mockDeferredPendingDocId1 to mockDeferredPendingType1,
-                mockDeferredPendingDocId2 to mockDeferredPendingType2
-            )
-
             mockWalletDocumentsControllerIssueByUriEventEmission(
                 offerUri = mockedUriPath1,
                 event = IssueDocumentsPartialState.PartialSuccess(
-                    documentIds = listOf(mockSuccessfullyIssuedDocId),
-                    nonIssuedDocuments = nonIssuedDeferredDocuments
+                    documentIds = listOf(mockedSdJwtPidId),
+                    nonIssuedDocuments = mapOf(
+                        mockedPidId to mockedPidDocName,
+                        mockedMdlId to mockedMdlDocName,
+                    ),
                 )
             )
-
-            val config = SuccessUIConfig(
-                textElementsConfig = mockedTripleObject.first,
-                imageConfig = mockedTripleObject.second,
-                buttonConfig = listOf(
-                    SuccessUIConfig.ButtonConfig(
-                        text = mockedTripleObject.third,
-                        style = SuccessUIConfig.ButtonConfig.Style.PRIMARY,
-                        navigation = mockedConfigNavigationTypePop
-                    )
-                ),
-                onBackScreenToNavigate = mockedConfigNavigationTypePop
-            )
-
-            whenever(
-                uiSerializer.toBase64(
-                    model = config,
-                    parser = SuccessUIConfig.Parser
-                )
-            ).thenReturn(mockedRouteArguments)
 
             // When
             interactor.issueDocuments(
@@ -1382,8 +1342,8 @@ class TestDocumentOfferInteractor {
                 txCode = securePin(mockedTxCode)
             ).runFlowTest {
                 val expectedResult = IssueDocumentsInteractorPartialState.Success(
-                    documentIds = listOf(mockSuccessfullyIssuedDocId),
-                    notIssuedDocuments = nonIssuedDeferredDocuments.values.toList(),
+                    documentIds = listOf(mockedSdJwtPidId),
+                    notIssuedDocuments = listOf(mockedPidDocName, mockedMdlDocName),
                 )
 
                 // Then
@@ -1392,37 +1352,21 @@ class TestDocumentOfferInteractor {
         }
 
     // Case 7:
-    // 1. walletCoreDocumentsController.issueDocumentsByOffer emits IssueDocumentsPartialState.PartialSuccess
-    // 2. The interactor is called with the given offerUri, issuerName, navigation and txCode.
+    // 1. The PID was issued and the mDL failed.
 
     // Case 7 Expected Result:
-    // IssueDocumentsInteractorPartialState.Success state, with:
-    // - successRoute equal to "SUCCESS?successConfig=mockedArguments".
+    // Success contains the PID's ID and the failed mDL's name.
     @Test
     fun `Given Case 7, When issueDocuments is called, Then Case 7 Expected Result is returned`() =
         coroutineRule.runTest {
             // Given
-            val mockSuccessfullyIssuedDocId = "0000"
-            val mockDeferredPendingDocName = mockedMdlDocName
-            val mockDeferredPendingType1 = mockedMdocMdlDocType
-            val nonIssuedDeferredDocuments: Map<FormatType, DocumentId> = mapOf(
-                mockDeferredPendingType1 to mockDeferredPendingDocName
-            )
-
             mockWalletDocumentsControllerIssueByUriEventEmission(
                 offerUri = mockedUriPath1,
                 event = IssueDocumentsPartialState.PartialSuccess(
-                    documentIds = listOf(mockSuccessfullyIssuedDocId),
-                    nonIssuedDocuments = nonIssuedDeferredDocuments
+                    documentIds = listOf(mockedPidId),
+                    nonIssuedDocuments = mapOf(mockedMdlId to mockedMdlDocName),
                 )
             )
-
-            whenever(
-                uiSerializer.toBase64(
-                    model = mockedSuccessUiConfig,
-                    parser = SuccessUIConfig.Parser
-                )
-            ).thenReturn(mockedRouteArguments)
 
             // When
             interactor.issueDocuments(
@@ -1432,8 +1376,8 @@ class TestDocumentOfferInteractor {
                 txCode = securePin(mockedTxCode)
             ).runFlowTest {
                 val expectedResult = IssueDocumentsInteractorPartialState.Success(
-                    documentIds = listOf(mockSuccessfullyIssuedDocId),
-                    notIssuedDocuments = nonIssuedDeferredDocuments.values.toList(),
+                    documentIds = listOf(mockedPidId),
+                    notIssuedDocuments = listOf(mockedMdlDocName),
                 )
 
                 // Then
@@ -1574,14 +1518,10 @@ class TestDocumentOfferInteractor {
         }
 
     // Case 12:
-    // 1. walletCoreDocumentsController.issueDocumentsByOffer emits
-    // IssueDocumentsPartialState.PartialSuccessWithUntrustedIssuer with:
-    // - an issued (mDL) documentId, and
-    // - an untrusted, trust-blocked document (a PID).
+    // 1. The SD-JWT PID was issued, the mdoc PID was blocked and the mDL failed.
 
     // Case 12 Expected Result:
-    // IssueDocumentsInteractorPartialState.PartialSuccessWithUntrustedIssuer with:
-    // - the same issued documentIds (the trust-blocked document is dropped).
+    // PartialSuccessWithUntrustedIssuer lists blocked documents before other failures.
     @Test
     fun `Given Case 12, When issueDocuments is called, Then Case 12 Expected Result is returned`() =
         coroutineRule.runTest {
@@ -1589,9 +1529,9 @@ class TestDocumentOfferInteractor {
             mockWalletDocumentsControllerIssueByUriEventEmission(
                 offerUri = mockedUriPath1,
                 event = IssueDocumentsPartialState.PartialSuccessWithUntrustedIssuer(
-                    issuedDocumentIds = listOf(mockedMdlId),
-                    untrustedDocuments = mapOf(mockedMdocPidDocType to mockedOfferedDocumentName),
-                    nonIssuedDocuments = mapOf("org.iso.18013.5.1.mDL" to "mDL"),
+                    issuedDocumentIds = listOf(mockedSdJwtPidId),
+                    untrustedDocuments = mapOf(mockedPidId to mockedPidDocName),
+                    nonIssuedDocuments = mapOf(mockedMdlId to mockedMdlDocName),
                 )
             )
 
@@ -1605,8 +1545,8 @@ class TestDocumentOfferInteractor {
                 // Then
                 assertEquals(
                     IssueDocumentsInteractorPartialState.PartialSuccessWithUntrustedIssuer(
-                        issuedDocumentIds = listOf(mockedMdlId),
-                        notIssuedDocuments = listOf(mockedOfferedDocumentName, "mDL"),
+                        issuedDocumentIds = listOf(mockedSdJwtPidId),
+                        notIssuedDocuments = listOf(mockedPidDocName, mockedMdlDocName),
                     ),
                     awaitItem()
                 )
@@ -1643,6 +1583,44 @@ class TestDocumentOfferInteractor {
                 assertEquals(
                     IssueDocumentsInteractorPartialState.IssuerNotTrusted(
                         reason = UntrustedIssuerReasonDomain.REGISTRATION_CERTIFICATE
+                    ),
+                    awaitItem()
+                )
+            }
+        }
+
+    // Case 14:
+    // 1. The mDL was issued and two PIDs with different IDs and the same name failed.
+    //
+    // Case 14 Expected Result:
+    // Success keeps one name per failed document, including identical names.
+    @Test
+    fun `Given two failed PIDs with the same name, When issueDocuments is called, Then both names are kept`() =
+        coroutineRule.runTest {
+            // Given
+            mockWalletDocumentsControllerIssueByUriEventEmission(
+                offerUri = mockedUriPath1,
+                event = IssueDocumentsPartialState.PartialSuccess(
+                    documentIds = listOf(mockedMdlId),
+                    nonIssuedDocuments = mapOf(
+                        mockedPidId to mockedPidDocName,
+                        mockedSdJwtPidId to mockedPidDocName,
+                    ),
+                )
+            )
+
+            // When
+            interactor.issueDocuments(
+                offerUri = mockedUriPath1,
+                issuerName = mockedIssuerName,
+                navigation = mockedConfigNavigationTypePop,
+                txCode = securePin(mockedTxCode)
+            ).runFlowTest {
+                // Then
+                assertEquals(
+                    IssueDocumentsInteractorPartialState.Success(
+                        documentIds = listOf(mockedMdlId),
+                        notIssuedDocuments = listOf(mockedPidDocName, mockedPidDocName),
                     ),
                     awaitItem()
                 )
@@ -1919,32 +1897,5 @@ class TestDocumentOfferInteractor {
     )
 
     private val mockHttpUrl = "https://issuer.eudiw.dev"
-
-    private val mockedTripleObject by lazy {
-        Triple(
-            first = SuccessUIConfig.TextElementsConfig(
-                text = mockedSuccessText,
-                description = mockedSuccessDescription,
-                color = ThemeColorKey.Success
-            ),
-            second = SuccessUIConfig.ImageConfig(),
-            third = mockedPrimaryButtonText
-        )
-    }
-
-    private val mockedSuccessUiConfig by lazy {
-        SuccessUIConfig(
-            textElementsConfig = mockedTripleObject.first,
-            imageConfig = mockedTripleObject.second,
-            buttonConfig = listOf(
-                SuccessUIConfig.ButtonConfig(
-                    text = mockedTripleObject.third,
-                    style = SuccessUIConfig.ButtonConfig.Style.PRIMARY,
-                    navigation = mockedConfigNavigationTypePop
-                )
-            ),
-            onBackScreenToNavigate = mockedConfigNavigationTypePop
-        )
-    }
     //endregion
 }
