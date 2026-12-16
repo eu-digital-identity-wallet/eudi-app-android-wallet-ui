@@ -17,6 +17,7 @@
 package eu.europa.ec.corelogic.extension
 
 import eu.europa.ec.businesslogic.extension.getLocalizedString
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.openid4vci.CredentialMetadata
 import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import java.util.Locale
@@ -47,32 +48,14 @@ fun List<IssuerMetadata.Claim.Display>?.getLocalizedClaimName(
     )
 }
 
-/**
- * Retrieves the localized display name of a document based on the user's locale.
- *
- * This function attempts to find a localized version of the document's name
- * within the [CredentialMetadata.display] property of the [CredentialMetadata] object. If a localized
- * version matching the user's locale is found, it is returned. If no matching
- * localized version is found, a fallback string is returned instead.
- *
- * @param userLocale The user's locale, used to find a matching localized name.
- * @param fallback The string to return if no matching localized name is found.
- * @return The localized document name, or the fallback string if no matching localized name is available.
- * If [CredentialMetadata] or its display is null, it will return the [fallback].
- *
- * @see getLocalizedString
- */
-fun CredentialMetadata?.getLocalizedDisplayName(
-    userLocale: Locale,
-    fallback: String,
-): String {
-    return this?.display.getLocalizedString(
-        userLocale = userLocale,
-        localeExtractor = { it.locale },
-        stringExtractor = { it.name },
+/** Keeps the issuer's display names in the order used for language fallback. */
+internal fun CredentialMetadata?.toLocalizedLabel(fallback: String): LocalizedLabel =
+    LocalizedLabel(
         fallback = fallback,
+        translations = this?.display.orEmpty().map { display ->
+            LocalizedLabel.Translation(locale = display.locale, text = display.name)
+        },
     )
-}
 
 /**
  * Retrieves the localized display name of a document based on the user's locale.

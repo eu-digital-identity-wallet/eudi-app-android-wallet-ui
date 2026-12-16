@@ -17,7 +17,7 @@
 package eu.europa.ec.corelogic.model
 
 data class ScopedDocumentDomain(
-    val name: String,
+    val name: LocalizedLabel,
     val configurationId: String,
     val credentialIssuerId: String,
     val credentialIssuerOrder: Int,

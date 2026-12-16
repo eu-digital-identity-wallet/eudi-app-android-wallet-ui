@@ -704,7 +704,7 @@ class TestWalletCoreDocumentsController {
 
             // When
             val result = coroutineRule.testScope.async {
-                controller.getScopedDocuments(Locale.ENGLISH)
+                controller.getScopedDocuments()
             }
             coroutineRule.testScope.runCurrent()
 
@@ -740,7 +740,7 @@ class TestWalletCoreDocumentsController {
             }
 
             // When
-            val result = controller.getScopedDocuments(Locale.ENGLISH)
+            val result = controller.getScopedDocuments()
 
             // Then
             assertEquals(FetchScopedDocumentsPartialState.NoTrustedIssuers, result)

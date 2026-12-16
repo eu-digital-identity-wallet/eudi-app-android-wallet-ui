@@ -29,7 +29,6 @@ import eu.europa.ec.corelogic.di.getOrCreateKoinScope
 import eu.europa.ec.corelogic.extension.documentIdentifier
 import eu.europa.ec.corelogic.extension.getFailedDocumentName
 import eu.europa.ec.corelogic.extension.getIssuerLogo
-import eu.europa.ec.corelogic.extension.getLocalizedDisplayName
 import eu.europa.ec.corelogic.extension.getLocalizedDocumentName
 import eu.europa.ec.corelogic.extension.isDeferredTrustVerdict
 import eu.europa.ec.corelogic.extension.isUnknownDeferredTransaction
@@ -38,6 +37,7 @@ import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.extension.toIssuerRegistrationDomain
 import eu.europa.ec.corelogic.extension.toIssuerTrustVerdict
 import eu.europa.ec.corelogic.extension.toIssuerTrustVerdictDomain
+import eu.europa.ec.corelogic.extension.toLocalizedLabel
 import eu.europa.ec.corelogic.extension.toUntrustedIssuerReasonOrNull
 import eu.europa.ec.corelogic.extension.withAuthenticationObserver
 import eu.europa.ec.corelogic.model.DeferredDocumentDataDomain
@@ -335,7 +335,7 @@ interface WalletCoreDocumentsController {
 
     fun resumeOpenId4VciWithAuthorization(uri: String): Boolean
 
-    suspend fun getScopedDocuments(locale: Locale): FetchScopedDocumentsPartialState
+    suspend fun getScopedDocuments(): FetchScopedDocumentsPartialState
 
     fun getAllDocumentCategories(): DocumentCategories
 
@@ -492,7 +492,7 @@ class WalletCoreDocumentsControllerImpl(
                 .toMap()
         }
 
-    override suspend fun getScopedDocuments(locale: Locale): FetchScopedDocumentsPartialState {
+    override suspend fun getScopedDocuments(): FetchScopedDocumentsPartialState {
         return withContext(dispatcher) {
             runCatching {
 
@@ -514,12 +514,6 @@ class WalletCoreDocumentsControllerImpl(
                     resolvedMetadata.flatMap { (vciConfig, meta) ->
                         meta.credentialConfigurationsSupported.map { (id, credentialConfig) ->
 
-                            val name: String =
-                                credentialConfig.credentialMetadata.getLocalizedDisplayName(
-                                    userLocale = locale,
-                                    fallback = id.value
-                                )
-
                             val isPid = when (credentialConfig) {
                                 is MsoMdocCredential -> credentialConfig.docType
                                     .toDocumentIdentifier() == DocumentIdentifier.MdocPid
@@ -537,7 +531,9 @@ class WalletCoreDocumentsControllerImpl(
                             }
 
                             ScopedDocumentDomain(
-                                name = name,
+                                name = credentialConfig.credentialMetadata.toLocalizedLabel(
+                                    fallback = id.value
+                                ),
                                 configurationId = id.value,
                                 credentialIssuerId = vciConfig.issuerUrl,
                                 credentialIssuerOrder = vciConfig.order,

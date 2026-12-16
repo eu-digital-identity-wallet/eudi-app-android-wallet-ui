@@ -21,6 +21,7 @@ import eu.europa.ec.corelogic.model.ClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimPathDomain.Companion.toClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimPathSegment
 import eu.europa.ec.corelogic.model.ClaimType
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.ScopedDocumentDomain
 import eu.europa.ec.eudi.openid4vci.TxCode
 import eu.europa.ec.eudi.openid4vci.TxCodeInputMode
@@ -69,6 +70,7 @@ private const val mockedConfigIssuerId = "configurationId"
 internal val mockedPidOptionItemUi = AddDocumentUi(
     credentialIssuerId = mockedIssuerId,
     configurationIds = listOf(mockedConfigIssuerId),
+    title = LocalizedLabel(mockedCombinedPid),
     itemData = ListItemDataUi(
         itemId = "${mockedIssuerId}_$mockedConfigIssuerId",
         mainContentData = ListItemMainContentDataUi.Text(text = mockedCombinedPid),
@@ -79,6 +81,7 @@ internal val mockedPidOptionItemUi = AddDocumentUi(
 internal val mockedMdlOptionItemUi = AddDocumentUi(
     credentialIssuerId = mockedIssuerId,
     configurationIds = listOf(mockedConfigIssuerId),
+    title = LocalizedLabel(mockedMdlDocName),
     itemData = ListItemDataUi(
         itemId = mockedConfigIssuerId,
         mainContentData = ListItemMainContentDataUi.Text(text = mockedMdlDocName),
@@ -89,6 +92,7 @@ internal val mockedMdlOptionItemUi = AddDocumentUi(
 internal val mockedAgeOptionItemUi = AddDocumentUi(
     credentialIssuerId = mockedIssuerId,
     configurationIds = listOf(mockedConfigIssuerId),
+    title = LocalizedLabel(mockedAgeVerificationDocName),
     itemData = ListItemDataUi(
         itemId = mockedConfigIssuerId,
         mainContentData = ListItemMainContentDataUi.Text(text = mockedAgeVerificationDocName),
@@ -99,6 +103,7 @@ internal val mockedAgeOptionItemUi = AddDocumentUi(
 internal val mockedPhotoIdOptionItemUi = AddDocumentUi(
     credentialIssuerId = mockedIssuerId,
     configurationIds = listOf(mockedConfigIssuerId),
+    title = LocalizedLabel(mockedPhotoIdDocName),
     itemData = ListItemDataUi(
         itemId = mockedConfigIssuerId,
         mainContentData = ListItemMainContentDataUi.Text(text = mockedPhotoIdDocName),
@@ -109,7 +114,7 @@ internal val mockedPhotoIdOptionItemUi = AddDocumentUi(
 internal val mockedScopedDocuments: List<ScopedDocumentDomain>
     get() = listOf(
         ScopedDocumentDomain(
-            name = mockedPidDocName,
+            name = LocalizedLabel(mockedPidDocName),
             configurationId = mockedConfigIssuerId,
             credentialIssuerId = mockedIssuerId,
             credentialIssuerOrder = mockedIssuerOrder,
@@ -117,7 +122,7 @@ internal val mockedScopedDocuments: List<ScopedDocumentDomain>
             formatType = mockedMdocPidFormat.docType
         ),
         ScopedDocumentDomain(
-            name = mockedMdlDocName,
+            name = LocalizedLabel(mockedMdlDocName),
             configurationId = mockedConfigIssuerId,
             credentialIssuerId = mockedIssuerId,
             credentialIssuerOrder = mockedIssuerOrder,
@@ -125,7 +130,7 @@ internal val mockedScopedDocuments: List<ScopedDocumentDomain>
             formatType = mockedMdocMdlFormat.docType
         ),
         ScopedDocumentDomain(
-            name = mockedAgeVerificationDocName,
+            name = LocalizedLabel(mockedAgeVerificationDocName),
             configurationId = mockedConfigIssuerId,
             credentialIssuerId = mockedIssuerId,
             credentialIssuerOrder = mockedIssuerOrder,
@@ -133,14 +138,14 @@ internal val mockedScopedDocuments: List<ScopedDocumentDomain>
             formatType = mockedMdocAgeVerificationFormat.docType
         ),
         ScopedDocumentDomain(
-            name = mockedPhotoIdDocName,
+            name = LocalizedLabel(mockedPhotoIdDocName),
             configurationId = mockedConfigIssuerId,
             credentialIssuerId = mockedIssuerId,
             isPid = false,
             credentialIssuerOrder = mockedIssuerOrder,
             formatType = mockedMdocPhotoIdFormat.docType
         )
-    ).sortedBy { it.name.lowercase() }
+    )
 
 internal val mockedOfferTxCodeFourDigits = TxCode(
     inputMode = TxCodeInputMode.NUMERIC,

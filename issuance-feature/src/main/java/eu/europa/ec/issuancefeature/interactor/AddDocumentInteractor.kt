@@ -21,6 +21,7 @@ import eu.europa.ec.authenticationlogic.controller.authentication.BiometricsAvai
 import eu.europa.ec.authenticationlogic.controller.authentication.DeviceAuthenticationResult
 import eu.europa.ec.authenticationlogic.model.BiometricCrypto
 import eu.europa.ec.businesslogic.extension.safeAsync
+import eu.europa.ec.businesslogic.util.LocaleUtils
 import eu.europa.ec.commonfeature.config.IssuanceFlowType
 import eu.europa.ec.commonfeature.config.SuccessUIConfig
 import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
@@ -29,8 +30,11 @@ import eu.europa.ec.corelogic.controller.IssuanceMethod
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.model.FormatType
+import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.corelogic.model.ScopedDocumentDomain
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.eudi.wallet.document.DocumentId
+import eu.europa.ec.issuancefeature.ui.add.model.AddDocumentOptions
 import eu.europa.ec.issuancefeature.ui.add.model.AddDocumentUi
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
@@ -48,8 +52,12 @@ import eu.europa.ec.uilogic.navigation.IssuanceScreens
 import eu.europa.ec.uilogic.navigation.helper.generateComposableArguments
 import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.serializer.UiSerializer
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 sealed class AddDocumentInteractorIssueDocumentsPartialState {
     /**
@@ -76,9 +84,7 @@ sealed class AddDocumentInteractorIssueDocumentsPartialState {
 }
 
 sealed class AddDocumentInteractorScopedPartialState {
-    data class Success(val options: List<Pair<String, List<AddDocumentUi>>>) :
-        AddDocumentInteractorScopedPartialState()
-
+    data class Success(val options: AddDocumentOptions) : AddDocumentInteractorScopedPartialState()
     data class NoOptions(val errorMsg: String) : AddDocumentInteractorScopedPartialState()
     data class Failure(val error: String) : AddDocumentInteractorScopedPartialState()
 
@@ -89,6 +95,11 @@ interface AddDocumentInteractor {
     fun getAddDocumentOption(
         flowType: IssuanceFlowType,
     ): Flow<AddDocumentInteractorScopedPartialState>
+
+    suspend fun updateLocalizedNames(
+        currentOptions: AddDocumentOptions,
+        languageTags: String,
+    ): AddDocumentOptions
 
     fun issueDocuments(
         issuanceMethod: IssuanceMethod,
@@ -112,7 +123,8 @@ class AddDocumentInteractorImpl(
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val deviceAuthenticationInteractor: DeviceAuthenticationInteractor,
     private val resourceProvider: ResourceProvider,
-    private val uiSerializer: UiSerializer
+    private val uiSerializer: UiSerializer,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : AddDocumentInteractor {
 
     private val genericErrorMsg
@@ -122,10 +134,7 @@ class AddDocumentInteractorImpl(
         flowType: IssuanceFlowType,
     ): Flow<AddDocumentInteractorScopedPartialState> =
         flow {
-            val state =
-                walletCoreDocumentsController.getScopedDocuments(resourceProvider.getLocale())
-
-            when (state) {
+            when (val state = walletCoreDocumentsController.getScopedDocuments()) {
                 is FetchScopedDocumentsPartialState.Failure -> emit(
                     AddDocumentInteractorScopedPartialState.Failure(
                         error = state.errorMessage
@@ -137,74 +146,14 @@ class AddDocumentInteractorImpl(
                 )
 
                 is FetchScopedDocumentsPartialState.Success -> {
-
                     val formatType: FormatType? =
                         (flowType as? IssuanceFlowType.ExtraDocument)?.formatType
+                    val documents = state.documents.filter { document ->
+                        (formatType == null || document.formatType == formatType) &&
+                                (flowType !is IssuanceFlowType.NoDocument || document.isPid)
+                    }
 
-                    val options: List<Pair<String, List<AddDocumentUi>>> =
-                        state.documents
-                            .asSequence()
-                            .filter { doc ->
-                                (formatType == null || doc.formatType == formatType) &&
-                                        (flowType !is IssuanceFlowType.NoDocument || doc.isPid)
-                            }
-                            .sortedBy { it.credentialIssuerOrder }
-                            .groupBy { it.credentialIssuerId }
-                            .map { (issuer, docs) ->
-
-                                val (pidDocs, otherDocs) = docs.partition { it.isPid }
-                                val pidIds = pidDocs.map { it.configurationId }
-
-                                val combinedPid: List<AddDocumentUi> =
-                                    if (pidDocs.isNotEmpty()) {
-                                        listOf(
-                                            AddDocumentUi(
-                                                credentialIssuerId = issuer,
-                                                configurationIds = pidIds,
-                                                itemData = ListItemDataUi(
-                                                    itemId = "${issuer}_${pidIds.joinToString(",")}",
-                                                    mainContentData = ListItemMainContentDataUi.Text(
-                                                        text = resourceProvider.getString(
-                                                            R.string.issuance_add_document_pid_combined
-                                                        )
-                                                    ),
-                                                    trailingContentData = ListItemTrailingContentDataUi.Icon(
-                                                        iconData = AppIcons.Add
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    } else {
-                                        emptyList()
-                                    }
-
-                                val mappedOthers: List<AddDocumentUi> =
-                                    otherDocs.map { doc ->
-                                        AddDocumentUi(
-                                            credentialIssuerId = issuer,
-                                            configurationIds = listOf(doc.configurationId),
-                                            itemData = ListItemDataUi(
-                                                itemId = doc.configurationId,
-                                                mainContentData = ListItemMainContentDataUi.Text(
-                                                    text = doc.name
-                                                ),
-                                                trailingContentData = ListItemTrailingContentDataUi.Icon(
-                                                    iconData = AppIcons.Add
-                                                )
-                                            )
-                                        )
-                                    }
-
-                                val items = (combinedPid + mappedOthers)
-                                    .sortedBy {
-                                        (it.itemData.mainContentData as ListItemMainContentDataUi.Text)
-                                            .text
-                                            .lowercase()
-                                    }
-                                issuer to items
-                            }
-
-                    if (options.isEmpty()) {
+                    if (documents.isEmpty()) {
                         emit(
                             AddDocumentInteractorScopedPartialState.NoOptions(
                                 errorMsg = resourceProvider.getString(R.string.issuance_add_document_no_options)
@@ -213,17 +162,91 @@ class AddDocumentInteractorImpl(
                     } else {
                         emit(
                             AddDocumentInteractorScopedPartialState.Success(
-                                options = options
+                                options = buildOptions(documents, resourceProvider.getLocale()),
                             )
                         )
                     }
                 }
             }
-        }.safeAsync {
+        }.safeAsync(dispatcher) {
             AddDocumentInteractorScopedPartialState.Failure(
                 error = it.localizedMessage ?: genericErrorMsg
             )
         }
+
+    override suspend fun updateLocalizedNames(
+        currentOptions: AddDocumentOptions,
+        languageTags: String,
+    ): AddDocumentOptions = withContext(dispatcher) {
+        runCatching {
+            val locale = LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+            currentOptions.map { (issuer, items) ->
+                issuer to items.map { option ->
+                    val title = ListItemMainContentDataUi.Text(text = option.title.resolve(locale))
+                    option.copy(itemData = option.itemData.copy(mainContentData = title))
+                }.sortedByTitle()
+            }
+        }.getOrDefault(currentOptions)
+    }
+
+    private fun buildOptions(
+        documents: List<ScopedDocumentDomain>,
+        locale: Locale,
+    ): AddDocumentOptions = documents
+        .sortedBy { document -> document.credentialIssuerOrder }
+        .groupBy { document -> document.credentialIssuerId }
+        .map { (issuer, issuerDocuments) ->
+            val (pidDocuments, otherDocuments) = issuerDocuments.partition { document -> document.isPid }
+            val items = buildList {
+                if (pidDocuments.isNotEmpty()) {
+                    val pidIds = pidDocuments.map { document -> document.configurationId }
+                    add(
+                        createOption(
+                            issuer = issuer,
+                            configurationIds = pidIds,
+                            itemId = "${issuer}_${pidIds.joinToString(",")}",
+                            title = LocalizedLabel(
+                                resourceProvider.getString(R.string.issuance_add_document_pid_combined)
+                            ),
+                            locale = locale,
+                        )
+                    )
+                }
+                otherDocuments.forEach { document ->
+                    add(
+                        createOption(
+                            issuer = issuer,
+                            configurationIds = listOf(document.configurationId),
+                            itemId = document.configurationId,
+                            title = document.name,
+                            locale = locale,
+                        )
+                    )
+                }
+            }
+            issuer to items.sortedByTitle()
+        }
+
+    private fun List<AddDocumentUi>.sortedByTitle(): List<AddDocumentUi> = sortedBy { option ->
+        (option.itemData.mainContentData as ListItemMainContentDataUi.Text).text.lowercase()
+    }
+
+    private fun createOption(
+        issuer: String,
+        configurationIds: List<String>,
+        itemId: String,
+        title: LocalizedLabel,
+        locale: Locale,
+    ): AddDocumentUi = AddDocumentUi(
+        credentialIssuerId = issuer,
+        configurationIds = configurationIds,
+        title = title,
+        itemData = ListItemDataUi(
+            itemId = itemId,
+            mainContentData = ListItemMainContentDataUi.Text(text = title.resolve(locale)),
+            trailingContentData = ListItemTrailingContentDataUi.Icon(iconData = AppIcons.Add),
+        )
+    )
 
     override fun issueDocuments(
         issuanceMethod: IssuanceMethod,

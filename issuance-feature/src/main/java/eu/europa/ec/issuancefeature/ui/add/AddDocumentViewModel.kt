@@ -32,7 +32,7 @@ import eu.europa.ec.corelogic.controller.IssuanceMethod
 import eu.europa.ec.issuancefeature.interactor.AddDocumentInteractor
 import eu.europa.ec.issuancefeature.interactor.AddDocumentInteractorIssueDocumentsPartialState
 import eu.europa.ec.issuancefeature.interactor.AddDocumentInteractorScopedPartialState
-import eu.europa.ec.issuancefeature.ui.add.model.AddDocumentUi
+import eu.europa.ec.issuancefeature.ui.add.model.AddDocumentOptions
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.content.ContentErrorConfig
@@ -68,7 +68,7 @@ data class State(
 
     val title: String = "",
     val subtitle: String = "",
-    val options: List<Pair<String, List<AddDocumentUi>>> = emptyList(),
+    val options: AddDocumentOptions = emptyList(),
     val noOptions: Boolean = false,
 
     val isBottomSheetOpen: Boolean = false,
@@ -78,6 +78,7 @@ data class State(
 
 sealed class Event : ViewEvent {
     data class Init(val deepLink: Uri?) : Event()
+    data class LanguageTagsChanged(val languageTags: String) : Event()
     data object GoToQrScan : Event()
     data object OnBack : Event()
     data object Pop : Event()
@@ -132,6 +133,7 @@ class AddDocumentViewModel(
 ) : MviViewModel<Event, State, Effect>() {
 
     private var issuanceJob: Job? = null
+    private var displayLanguageTags: String? = null
 
     override fun setInitialState(): State {
         val deserializedConfig: IssuanceUiConfig = uiSerializer.fromBase64(
@@ -151,12 +153,15 @@ class AddDocumentViewModel(
     override fun handleEvents(event: Event) {
         when (event) {
             is Event.Init -> {
-                if (viewState.value.options.isEmpty()) {
+                val state = viewState.value
+                if (state.options.isEmpty() && !state.isLoading) {
                     getOptions(event, event.deepLink)
                 } else {
                     handleDeepLink(event.deepLink)
                 }
             }
+
+            is Event.LanguageTagsChanged -> onLanguageTagsChanged(event.languageTags)
 
             is Event.OnBack -> {
                 if (viewState.value.bottomSheetClosingInProgress) return
@@ -257,6 +262,24 @@ class AddDocumentViewModel(
                     setState { copy(bottomSheetClosingInProgress = true) }
                     hideBottomSheet()
                 }
+            }
+        }
+    }
+
+    private fun onLanguageTagsChanged(languageTags: String) {
+        val tags = languageTags.ifEmpty { resourceProvider.getLocale().toLanguageTag() }
+        if (displayLanguageTags == tags) return
+        displayLanguageTags = tags
+        val currentOptions = viewState.value.options
+        if (currentOptions.isEmpty()) return
+
+        viewModelScope.launch {
+            val options = addDocumentInteractor.updateLocalizedNames(
+                currentOptions = currentOptions,
+                languageTags = tags,
+            )
+            if (displayLanguageTags == tags) {
+                setState { copy(options = options) }
             }
         }
     }

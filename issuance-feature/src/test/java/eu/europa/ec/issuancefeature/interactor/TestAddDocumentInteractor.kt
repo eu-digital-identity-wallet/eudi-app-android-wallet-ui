@@ -27,7 +27,9 @@ import eu.europa.ec.corelogic.controller.FetchScopedDocumentsPartialState
 import eu.europa.ec.corelogic.controller.IssuanceMethod
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
+import eu.europa.ec.issuancefeature.ui.add.model.AddDocumentUi
 import eu.europa.ec.issuancefeature.util.mockedAgeOptionItemUi
 import eu.europa.ec.issuancefeature.util.mockedCombinedPid
 import eu.europa.ec.issuancefeature.util.mockedConfigNavigationTypePopToScreen
@@ -48,16 +50,21 @@ import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
+import eu.europa.ec.testfeature.util.mockedIssuerIdentifier
+import eu.europa.ec.testfeature.util.mockedMdocAgeVerificationDocType
+import eu.europa.ec.testfeature.util.mockedMdocMdlFormat
 import eu.europa.ec.testfeature.util.mockedMdocPidFormat
 import eu.europa.ec.testfeature.util.mockedNotifyOnAuthenticationFailure
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedPlainFailureMessage
+import eu.europa.ec.testfeature.util.mockedSdJwtPidVct
 import eu.europa.ec.testfeature.util.mockedUriPath1
 import eu.europa.ec.testlogic.extension.runFlowTest
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.extension.toFlow
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import eu.europa.ec.uilogic.component.AppIcons
+import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ThemeColorKey
 import eu.europa.ec.uilogic.component.utils.PERCENTAGE_25
 import eu.europa.ec.uilogic.serializer.UiSerializer
@@ -74,6 +81,7 @@ import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.util.Locale
 
 class TestAddDocumentInteractor {
 
@@ -112,7 +120,8 @@ class TestAddDocumentInteractor {
             walletCoreDocumentsController = walletCoreDocumentsController,
             deviceAuthenticationInteractor = deviceAuthenticationInteractor,
             resourceProvider = resourceProvider,
-            uiSerializer = uiSerializer
+            uiSerializer = uiSerializer,
+            dispatcher = coroutineRule.testDispatcher,
         )
 
         crypto = BiometricCrypto(cryptoObject = null)
@@ -358,7 +367,7 @@ class TestAddDocumentInteractor {
         coroutineRule.runTest {
             // Given
             whenever(
-                walletCoreDocumentsController.getScopedDocuments(any())
+                walletCoreDocumentsController.getScopedDocuments()
             ).thenThrow(mockedExceptionWithNoMessage)
 
             // When
@@ -387,7 +396,7 @@ class TestAddDocumentInteractor {
         coroutineRule.runTest {
             // Given
             whenever(
-                walletCoreDocumentsController.getScopedDocuments(any())
+                walletCoreDocumentsController.getScopedDocuments()
             ).thenThrow(mockedExceptionWithMessage)
 
             // When
@@ -430,7 +439,7 @@ class TestAddDocumentInteractor {
             // When
             interactor.getAddDocumentOption(
                 flowType = IssuanceFlowType.ExtraDocument(
-                    formatType = eu.europa.ec.testfeature.util.mockedMdocMdlFormat.docType
+                    formatType = mockedMdocMdlFormat.docType
                 )
             ).runFlowTest {
                 // Then
@@ -440,9 +449,7 @@ class TestAddDocumentInteractor {
                 )
                 result as AddDocumentInteractorScopedPartialState.Success
                 val firstGroup = result.options.first()
-                val titles: List<String> = firstGroup.second.map { item ->
-                    (item.itemData.mainContentData as eu.europa.ec.uilogic.component.ListItemMainContentDataUi.Text).text
-                }
+                val titles = firstGroup.second.titles()
                 org.junit.Assert.assertTrue(
                     titles.none { title -> title == mockedCombinedPid }
                 )
@@ -477,6 +484,127 @@ class TestAddDocumentInteractor {
             }
         }
     }
+
+    //endregion
+
+    //region updateLocalizedNames
+
+    /**
+     * Case 1:
+     * 1. Two issuers use the same configuration ID. The first also offers two PID formats.
+     * 2. The language changes from English to Greek and back after the options have loaded.
+     *
+     * Case 1 Expected Result:
+     * The translated options reorder within their issuer. The issuer URLs, combined PID and
+     * configuration IDs stay intact, and no further issuer metadata is requested.
+     */
+    @Test
+    fun `Given loaded options, When the language changes, Then titles reorder within each issuer without fetching again`() {
+        coroutineRule.runTest {
+            // Given
+            val firstIssuer = mockedIssuerIdentifier
+            val secondIssuer = "https://second.example"
+            val pid = mockedScopedDocuments.single { document -> document.isPid }.copy(
+                credentialIssuerId = firstIssuer,
+                name = localizedName(english = "Personal ID", greek = "Ταυτότητα"),
+            )
+            val age = pid.copy(
+                isPid = false,
+                formatType = mockedMdocAgeVerificationDocType,
+                configurationId = "age",
+                name = localizedName(english = "Age verification", greek = "Επαλήθευση ηλικίας"),
+            )
+            val licence = age.copy(
+                formatType = mockedMdocMdlFormat.docType,
+                configurationId = "mdl",
+                name = localizedName(english = "Driving licence", greek = "Άδεια οδήγησης"),
+            )
+            val otherIssuerAge = age.copy(
+                credentialIssuerId = secondIssuer,
+                credentialIssuerOrder = 1,
+                name = LocalizedLabel("Proof of age"),
+            )
+            mockGetScopedDocumentsResponse(
+                FetchScopedDocumentsPartialState.Success(
+                    documents = listOf(
+                        otherIssuerAge,
+                        licence,
+                        pid.copy(configurationId = "pid-mdoc"),
+                        age,
+                        pid.copy(configurationId = "pid-sd-jwt", formatType = mockedSdJwtPidVct),
+                    )
+                )
+            )
+            whenever(resourceProvider.getString(R.string.issuance_add_document_pid_combined))
+                .thenReturn(mockedCombinedPid)
+
+            // When
+            interactor.getAddDocumentOption(
+                flowType = IssuanceFlowType.ExtraDocument(formatType = null)
+            ).runFlowTest {
+                val initial = awaitItem() as AddDocumentInteractorScopedPartialState.Success
+                val greek = interactor.updateLocalizedNames(
+                    currentOptions = initial.options,
+                    languageTags = "el-GR,en-US",
+                )
+                val english = interactor.updateLocalizedNames(
+                    currentOptions = greek,
+                    languageTags = "en-GB",
+                )
+
+                // Then
+                assertEquals(
+                    listOf("Age verification", "Driving licence", mockedCombinedPid),
+                    initial.options.first().second.titles(),
+                )
+                assertEquals(listOf(firstIssuer, secondIssuer), greek.map { (issuer, _) -> issuer })
+                val options = greek.first().second
+                assertEquals(
+                    listOf(mockedCombinedPid, "Άδεια οδήγησης", "Επαλήθευση ηλικίας"),
+                    options.titles(),
+                )
+                assertEquals(
+                    listOf(listOf("pid-mdoc", "pid-sd-jwt"), listOf("mdl"), listOf("age")),
+                    options.map { option -> option.configurationIds },
+                )
+                assertEquals(initial.options.first().second.last(), options.first())
+                assertEquals(listOf("Proof of age"), greek.last().second.titles())
+                assertEquals(initial.options.last(), greek.last())
+                assertEquals(initial.options, english)
+                verify(walletCoreDocumentsController, times(1)).getScopedDocuments()
+                verify(resourceProvider, times(1)).getString(R.string.issuance_add_document_pid_combined)
+            }
+        }
+    }
+
+    /**
+     * Case 2:
+     * 1. Resolving a title from the loaded options fails during a language change.
+     *
+     * Case 2 Expected Result:
+     * The previously displayed options are retained.
+     */
+    @Test
+    fun `Given a title that fails to resolve, When the language changes, Then the previous options are retained`() {
+        coroutineRule.runTest {
+            // Given
+            val failingTitle = mock<LocalizedLabel>()
+            whenever(failingTitle.resolve(any())).thenThrow(mockedExceptionWithMessage)
+            val option = mockedMdlOptionItemUi.copy(title = failingTitle)
+            val currentOptions = listOf(mockedIssuerId to listOf(option))
+
+            // When
+            val options = interactor.updateLocalizedNames(
+                currentOptions = currentOptions,
+                languageTags = "el-GR",
+            )
+
+            // Then
+            assertEquals(currentOptions, options)
+        }
+    }
+
+    //endregion
 
     //region issueDocument
     @Test
@@ -1145,9 +1273,21 @@ class TestAddDocumentInteractor {
     //endregion
 
     //region helper functions
+    private fun localizedName(english: String, greek: String): LocalizedLabel = LocalizedLabel(
+        fallback = english,
+        translations = listOf(
+            LocalizedLabel.Translation(locale = mockedDefaultLocale, text = english),
+            LocalizedLabel.Translation(locale = Locale.forLanguageTag("el"), text = greek),
+        ),
+    )
+
+    private fun List<AddDocumentUi>.titles(): List<String> = map { option ->
+        (option.itemData.mainContentData as ListItemMainContentDataUi.Text).text
+    }
+
     private suspend fun mockGetScopedDocumentsResponse(response: FetchScopedDocumentsPartialState) {
         whenever(
-            walletCoreDocumentsController.getScopedDocuments(any())
+            walletCoreDocumentsController.getScopedDocuments()
         ).thenReturn(response)
     }
 
