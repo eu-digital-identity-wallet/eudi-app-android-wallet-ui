@@ -182,15 +182,27 @@ abstract class RequestViewModel(
 
     protected fun applyLocalizedNames(
         languageTags: String,
-        requestData: RequestDataUi,
+        originalRequest: RequestDataUi,
+        localizedRequest: RequestDataUi,
     ) {
         val state = viewState.value
         if (!state.isLoading || state.languageTags != languageTags) return
 
+        // During a retry, doWork() resets the request to RequestDataUi.Initial.
+        // Ignore pending language updates until the new request is loaded.
+        if (state.requestDataUi.selectedCombination == null) return
+
+        // Selections or expansion may have changed while resolving names.
+        // Resolve them again using the latest request to preserve the user's choices.
+        if (state.requestDataUi !== originalRequest) {
+            updateDocumentAndClaimNames(languageTags)
+            return
+        }
+
         setState {
             copy(
                 isLoading = false,
-                requestDataUi = requestData,
+                requestDataUi = localizedRequest,
             )
         }
     }

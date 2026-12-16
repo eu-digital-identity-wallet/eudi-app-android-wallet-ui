@@ -122,7 +122,11 @@ class PresentationRequestViewModel(
         setState {
             copy(
                 isLoading = true,
-                error = null
+                error = null,
+                // When the user taps Retry, the error's onRetry callback sends Event.DoWork,
+                // which calls doWork() again. Clear the previous request so that any pending
+                // language update cannot stop the loading indicator before the retry completes.
+                requestDataUi = RequestDataUi.Initial,
             )
         }
 
@@ -212,12 +216,16 @@ class PresentationRequestViewModel(
     override fun updateDocumentAndClaimNames(languageTags: String) {
         val state = viewState.value
         viewModelScope.launch {
-            val requestData = interactor.updateLocalizedNames(
+            val localizedRequest = interactor.updateLocalizedNames(
                 request = state.requestDataUi,
                 languageTags = languageTags,
                 claimsAreSelectable = state.claimsAreSelectable,
             )
-            applyLocalizedNames(languageTags = languageTags, requestData = requestData)
+            applyLocalizedNames(
+                languageTags = languageTags,
+                originalRequest = state.requestDataUi,
+                localizedRequest = localizedRequest,
+            )
         }
     }
 
