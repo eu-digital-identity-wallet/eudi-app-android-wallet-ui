@@ -27,7 +27,7 @@ materialIcons = "1.7.8"
 cameraCore = "1.7.0"
 
 # Coil (image loading)
-coil = "3.6.3"
+coil = "3.7.0"
 
 # Ktor (networking)
 ktor = "3.6.2"
