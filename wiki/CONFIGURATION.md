@@ -933,12 +933,14 @@ fun provideStorageConfig(
     context: Context,
     prefsController: PrefsController,
     authenticationConfig: AuthenticationConfig,
+    logController: LogController,
 ): StorageConfig = StorageConfigImpl(
     pinImpl = PrefsPinStorageProvider(prefsController),
     biometryImpl = PrefsBiometryStorageProvider(prefsController),
     pinThrottleImpl = PrefsPinThrottleProvider(
         prefsController = prefsController,
         authenticationConfig = authenticationConfig,
+        logController = logController,
         bootCount = {
             Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
         },
@@ -965,8 +967,11 @@ Lockout state is persisted in the encrypted *PrefsController* DataStore,
 so it survives process death. It runs on the elapsed real time, not the
 wall clock, so a device restart begins it again in full and a change of
 the date does not end it early; preferences that cannot be read count as
-the longest lockout. State is reset on any successful PIN or biometric
-authentication.
+the longest lockout. An update of the stored lockout that cannot be
+written (its new start after a restart, or its end once it has run its
+course) leaves the state as it is and is logged through *LogController*;
+see [PIN Throttle And Lockout](GO_LIVE.md#pin-throttle-and-lockout).
+State is reset on any successful PIN or biometric authentication.
 
 The policy is configurable via the *AuthenticationConfig* interface
 inside the authentication-logic module:
