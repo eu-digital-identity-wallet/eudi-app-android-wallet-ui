@@ -606,6 +606,57 @@ class TestAddDocumentInteractor {
         }
     }
 
+    /**
+     * Case 3:
+     * 1. Two configurations from the same issuer have identical English titles.
+     * 2. Their Greek titles sort in the opposite order to their item IDs.
+     *
+     * Case 3 Expected Result:
+     * Returning to English restores the item ID order after the Greek titles reversed it.
+     */
+    @Test
+    fun `Given identical English titles, When switching to Greek and back, Then item IDs break the tie`() {
+        coroutineRule.runTest {
+            // Given
+            val cardA = mockedScopedDocuments.first { document -> !document.isPid }.copy(
+                configurationId = "A",
+                name = mockedLocalizedName(english = "Card", greek = "Κάρτα Β"),
+            )
+            val cardB = cardA.copy(
+                configurationId = "B",
+                name = mockedLocalizedName(english = "Card", greek = "Κάρτα Α"),
+            )
+            mockGetScopedDocumentsResponse(
+                FetchScopedDocumentsPartialState.Success(documents = listOf(cardA, cardB))
+            )
+
+            // When
+            interactor.getAddDocumentOption(
+                flowType = IssuanceFlowType.ExtraDocument(formatType = null)
+            ).runFlowTest {
+                val initial = awaitItem() as AddDocumentInteractorScopedPartialState.Success
+                val greek = interactor.updateLocalizedNames(
+                    currentOptions = initial.options,
+                    languageTags = "el-GR",
+                )
+                val english = interactor.updateLocalizedNames(
+                    currentOptions = greek,
+                    languageTags = "en-GB",
+                )
+
+                // Then
+                val initialItems = initial.options.single().second
+                val greekItems = greek.single().second
+                val englishItems = english.single().second
+                assertEquals(listOf("A", "B"), initialItems.map { option -> option.itemData.itemId })
+                assertEquals(listOf("Κάρτα Α", "Κάρτα Β"), greekItems.titles())
+                assertEquals(listOf("B", "A"), greekItems.map { option -> option.itemData.itemId })
+                assertEquals(listOf("Card", "Card"), englishItems.titles())
+                assertEquals(listOf("A", "B"), englishItems.map { option -> option.itemData.itemId })
+            }
+        }
+    }
+
     //endregion
 
     //region issueDocument

@@ -227,9 +227,12 @@ class AddDocumentInteractorImpl(
             issuer to items.sortedByTitle()
         }
 
-    private fun List<AddDocumentUi>.sortedByTitle(): List<AddDocumentUi> = sortedBy { option ->
-        (option.itemData.mainContentData as ListItemMainContentDataUi.Text).text.lowercase()
-    }
+    private fun List<AddDocumentUi>.sortedByTitle(): List<AddDocumentUi> =
+        sortedWith(
+            compareBy<AddDocumentUi> { option ->
+                (option.itemData.mainContentData as ListItemMainContentDataUi.Text).text.lowercase()
+            }.thenBy { option -> option.itemData.itemId }
+        )
 
     private fun createOption(
         issuer: String,
