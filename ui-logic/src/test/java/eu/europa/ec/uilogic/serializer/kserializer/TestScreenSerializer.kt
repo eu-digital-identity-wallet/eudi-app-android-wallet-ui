@@ -18,8 +18,10 @@ package eu.europa.ec.uilogic.serializer.kserializer
 
 import eu.europa.ec.uilogic.navigation.IssuanceScreens
 import eu.europa.ec.uilogic.navigation.Screen
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TestScreenSerializer {
@@ -72,10 +74,15 @@ class TestScreenSerializer {
      * `name` is required on the Surrogate; decoding without it exercises the
      * compiler-generated `missing required field` branch in `$$serializer`.
      */
-    @Test(expected = Exception::class)
+    @Test
     fun `Given a payload missing the required name, When it is decoded, Then an exception is thrown`() {
+        // When
+        val error = runCatching {
+            json.decodeFromString(ScreenSerializer, """{"parameters":"?x={x}"}""")
+        }.exceptionOrNull()
+
         // Then
-        json.decodeFromString(ScreenSerializer, """{"parameters":"?x={x}"}""")
+        assertTrue(error is SerializationException)
     }
 
     /**

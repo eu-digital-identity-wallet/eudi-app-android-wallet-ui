@@ -30,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -150,17 +151,18 @@ class TestWalletCoreResetController {
      * ends.
      */
     @Test
-    fun `Given a step that throws an Error, When the wallet is reset, Then the status no longer says it runs`() {
+    fun `Given a step that throws an Error, When the wallet is reset, Then the Error is passed on and the status no longer says it runs`() {
         coroutineRule.runTest {
             // Given
             givenDocuments(emptyList(), mainPid = null)
 
             // When
-            runCatching {
+            val error = runCatching {
                 buildController(clearDatabase = { throw StackOverflowError() }).resetWallet()
-            }
+            }.exceptionOrNull()
 
             // Then
+            assertTrue(error is StackOverflowError)
             assertFalse(resetStatus.isResetting.value)
         }
     }

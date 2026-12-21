@@ -307,7 +307,7 @@ internal fun ToolBarActions(
         actions
             .sortedByDescending { it.order }
             .take(overflowThreshold)
-            .map { visibleToolbarAction ->
+            .forEach { visibleToolbarAction ->
                 ToolbarItem(toolbarAction = visibleToolbarAction)
             }
 
@@ -329,7 +329,7 @@ internal fun ToolBarActions(
                     actions
                         .sortedByDescending { it.order }
                         .drop(overflowThreshold)
-                        .map { dropDownMenuToolbarAction ->
+                        .forEach { dropDownMenuToolbarAction ->
                             ToolbarItem(
                                 toolbarAction = dropDownMenuToolbarAction,
                                 onItemClicked = { dropDownMenuExpanded = false }

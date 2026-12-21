@@ -48,7 +48,6 @@ fun DrawScope.qrBorderCanvas(
 
     val sweepAngle = 90 / 2 - gapAngle / 2f
 
-    strokeWidth.toPx().toInt()
     if (drawShadowLinesOnTheEdges) {
         for (i in 4..shadowSize.toPx().toInt() step 2) {
             drawRoundRect(
