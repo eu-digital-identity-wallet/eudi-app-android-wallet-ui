@@ -3,7 +3,7 @@
 kotlin = "2.4.21"
 kotlinxCoroutines = "1.11.0"
 kotlinxSerializationJson = "1.13.0"
-ksp = "2.3.15"
+ksp = "2.3.16"
 
 # AndroidX
 androidxBiometric = "1.4.0"
@@ -27,10 +27,10 @@ materialIcons = "1.7.8"
 cameraCore = "1.7.0"
 
 # Coil (image loading)
-coil = "3.6.3"
+coil = "3.7.0"
 
 # Ktor (networking)
-ktor = "3.6.2"
+ktor = "3.6.3"
 
 # Koin (dependency injection)
 koin = "4.2.2"
@@ -45,11 +45,11 @@ timber = "5.0.1"
 
 # Other libraries
 androidDesugarJdkLibs = "2.1.5"
-googlePhoneNumber = "9.0.45"
+googlePhoneNumber = "9.0.46"
 gson = "2.15.0"
 material = "1.14.0"
-sqlcipher = "4.21.0"
-zxing = "3.5.4"
+sqlcipher = "4.22.0"
+zxing = "3.6.0"
 
 # Testing
 androidxEspresso = "3.7.0"
@@ -69,7 +69,7 @@ baselineprofile = "1.5.0"
 dependencyGraphPlugin = "0.16.0"
 gmsPlugin = "4.6.0"
 kover = "0.9.11"
-owaspDependencyCheck = "13.0.0"
+owaspDependencyCheck = "13.1.0"
 secrets = "2.0.1"
 sonar = "7.6.0.18749"
 
