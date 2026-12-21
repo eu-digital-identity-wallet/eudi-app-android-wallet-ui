@@ -783,7 +783,7 @@ class TestDocumentDetailsInteractor {
             mockRetrieveBookmarkCall(response = false)
             mockGetDocumentDetailsStrings(resourceProvider)
             val locale = Locale.forLanguageTag("el-GR")
-            whenever(resourceProvider.getLocale()).thenReturn(locale)
+            whenever(resourceProvider.getLocale()).thenReturn(locale, mockedDefaultLocale)
             mockGetDocumentByIdCall(response = getMockedPidWithLocalizedMetadata())
 
             // When
@@ -797,6 +797,7 @@ class TestDocumentDetailsInteractor {
                 assertEquals("Εκδότης", details.issuerDetails.issuerName)
                 assertEquals(ListItemMainContentDataUi.Text("JAN"), claims.getValue("Όνομα"))
                 assertEquals(ListItemMainContentDataUi.Text("ANDERSSON"), claims.getValue("Family name"))
+                verify(resourceProvider, times(1)).getLocale()
             }
         }
     }

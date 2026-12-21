@@ -34,6 +34,7 @@ import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransactio
 import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransformToUiItemsStrings
 import eu.europa.ec.testfeature.util.getMockedMdlWithBasicFields
 import eu.europa.ec.testfeature.util.getMockedPidWithBasicFields
+import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
@@ -290,6 +291,7 @@ class TestPresentationRequestInteractor {
                             mockedValidMdlWithBasicFieldsRequestMatch
                         ),
                         resourceProvider = resourceProvider,
+                        locale = mockedDefaultLocale,
                     )
 
                     val expectedResult = PresentationRequestInteractorPartialState.Success(
@@ -302,6 +304,7 @@ class TestPresentationRequestInteractor {
                                     resourceProvider = resourceProvider,
                                     claimsAreSelectable = mockedSelectableClaims,
                                     userImageClaimKeys = mockedUserImageClaimKeys,
+                                    locale = mockedDefaultLocale,
                                 ),
                                 matches = listOf(
                                     mockedValidPidWithBasicFieldsRequestMatch,
@@ -522,6 +525,7 @@ class TestPresentationRequestInteractor {
                         ),
                         requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                         resourceProvider = resourceProvider,
+                        locale = mockedDefaultLocale,
                     )
 
                     val expectedResult = PresentationRequestInteractorPartialState.Success(
@@ -534,6 +538,7 @@ class TestPresentationRequestInteractor {
                                     resourceProvider = resourceProvider,
                                     claimsAreSelectable = mockedSelectableClaims,
                                     userImageClaimKeys = mockedUserImageClaimKeys,
+                                    locale = mockedDefaultLocale,
                                 ),
                                 matches = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                             )
@@ -624,6 +629,7 @@ class TestPresentationRequestInteractor {
                     storageDocuments = listOf(pid, mdl),
                     requestMatchesDomain = listOf(mdlMatch),
                     resourceProvider = resourceProvider,
+                    locale = mockedDefaultLocale,
                 )
                 val expectedResult = PresentationRequestInteractorPartialState.Success(
                     relyingParty = mockedRelyingPartyDomain,
@@ -635,6 +641,7 @@ class TestPresentationRequestInteractor {
                                 resourceProvider = resourceProvider,
                                 claimsAreSelectable = mockedSelectableClaims,
                                 userImageClaimKeys = mockedUserImageClaimKeys,
+                                locale = mockedDefaultLocale,
                             ),
                             matches = listOf(mdlMatch),
                         )
@@ -681,6 +688,7 @@ class TestPresentationRequestInteractor {
                     storageDocuments = listOf(pid, mdl),
                     requestMatchesDomain = listOf(keptMatch),
                     resourceProvider = resourceProvider,
+                    locale = mockedDefaultLocale,
                 )
                 val expectedResult = PresentationRequestInteractorPartialState.Success(
                     relyingParty = mockedRelyingPartyDomain,
@@ -692,6 +700,7 @@ class TestPresentationRequestInteractor {
                                 resourceProvider = resourceProvider,
                                 claimsAreSelectable = mockedSelectableClaims,
                                 userImageClaimKeys = mockedUserImageClaimKeys,
+                                locale = mockedDefaultLocale,
                             ),
                             matches = listOf(keptMatch),
                         )
@@ -825,6 +834,7 @@ class TestPresentationRequestInteractor {
                     storageDocuments = listOf(mockedPidWithBasicFields),
                     requestMatchesDomain = listOf(mockedValidPidWithBasicFieldsRequestMatch),
                     resourceProvider = resourceProvider,
+                    locale = mockedDefaultLocale,
                 )
 
                 val expectedResult = PresentationRequestInteractorPartialState.Success(
@@ -837,6 +847,7 @@ class TestPresentationRequestInteractor {
                                 resourceProvider = resourceProvider,
                                 claimsAreSelectable = mockedNonSelectableClaims,
                                 userImageClaimKeys = mockedUserImageClaimKeys,
+                                locale = mockedDefaultLocale,
                             ),
                             matches = listOf(mockedValidPidWithBasicFieldsRequestMatch),
                         )
@@ -1187,6 +1198,7 @@ class TestPresentationRequestInteractor {
                 storageDocuments = listOf(mockedMdlWithBasicFields),
                 requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                 resourceProvider = resourceProvider,
+                locale = mockedDefaultLocale,
             ).getOrThrow()
             val selectedCombination = RequestCombinationUi(
                 transactionData = null,
@@ -1195,6 +1207,7 @@ class TestPresentationRequestInteractor {
                     resourceProvider = resourceProvider,
                     claimsAreSelectable = mockedNonSelectableClaims,
                     userImageClaimKeys = mockedUserImageClaimKeys,
+                    locale = mockedDefaultLocale,
                 ),
                 matches = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
             )

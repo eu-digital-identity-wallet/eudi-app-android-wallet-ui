@@ -97,6 +97,8 @@ import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import java.util.Locale
 
@@ -282,6 +284,7 @@ class TestRequestTransformer {
             assertEquals(2, combinationsUi.size)
             assertEquals(mockedPidId, combinationsUi[0].documents.single().domainPayload.docId)
             assertEquals(mockedMdlId, combinationsUi[1].documents.single().domainPayload.docId)
+            verify(resourceProvider, times(1)).getLocale()
         }
     }
 
@@ -1192,7 +1195,7 @@ class TestRequestTransformer {
         coroutineRule.runTest {
             // Given
             val document = getMockedPidWithLocalizedMetadata()
-            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"), Locale.ENGLISH)
 
             // When
             val combinations = transform(
@@ -2550,16 +2553,19 @@ class TestRequestTransformer {
         storageDocuments: List<IssuedDocument>,
         matches: List<PresentationMatchDomain>,
     ): List<RequestDocumentItemUi> {
+        val locale = resourceProvider.getLocale()
         val domainItems = RequestTransformer.transformToDomainItems(
             storageDocuments = storageDocuments,
             resourceProvider = resourceProvider,
             requestMatchesDomain = matches,
+            locale = locale,
         ).getOrThrow()
         return RequestTransformer.transformToUiItems(
             documentsDomain = domainItems,
             resourceProvider = resourceProvider,
             claimsAreSelectable = mockedSelectableClaims,
             userImageClaimKeys = mockedUserImageClaimKeys,
+            locale = locale,
         )
     }
 

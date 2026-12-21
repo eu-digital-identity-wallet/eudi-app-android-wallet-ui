@@ -156,8 +156,7 @@ class TestDocumentDetailsTransformer {
         document: IssuedDocument,
         locale: Locale,
     ): List<ExpandableListItemUi> {
-        whenever(resourceProvider.getLocale()).thenReturn(locale)
-        return transformToDocumentDetailsDomain(document, resourceProvider).getOrThrow()
+        return transformToDocumentDetailsDomain(document, resourceProvider, locale).getOrThrow()
             .transformToDocumentDetailsUi(
                 userImageClaimKeys = mockedUserImageClaimKeys,
                 locale = locale,

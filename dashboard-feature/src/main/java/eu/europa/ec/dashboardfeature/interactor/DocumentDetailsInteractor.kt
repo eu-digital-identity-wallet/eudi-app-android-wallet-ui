@@ -171,6 +171,7 @@ class DocumentDetailsInteractorImpl(
                 val documentDetailsDomain = transformToDocumentDetailsDomain(
                     document = safeIssuedDocument,
                     resourceProvider = resourceProvider,
+                    locale = userLocale,
                 ).getOrThrow()
                 val documentDetailsUi = documentDetailsDomain.transformToDocumentDetailsUi(
                     userImageClaimKeys = configUILogic.userImageClaimKeys,

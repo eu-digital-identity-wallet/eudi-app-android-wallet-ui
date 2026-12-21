@@ -39,6 +39,7 @@ import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 fun extractValueFromDocumentOrEmpty(
     document: IssuedDocument,
@@ -415,8 +416,8 @@ fun transformPathsToDomainClaims(
     paths: List<ClaimPathDomain>,
     claims: List<DocumentClaim>,
     resourceProvider: ResourceProvider,
+    locale: Locale,
 ): List<ClaimDomain> {
-    val locale = resourceProvider.getLocale()
     return paths.fold<ClaimPathDomain, List<ClaimDomain>>(initial = emptyList()) { acc, path ->
         insertPath(
             tree = acc,

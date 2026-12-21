@@ -28,7 +28,7 @@ import eu.europa.ec.eudi.wallet.document.format.MsoMdocClaim
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocData
 import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
-import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransformToUiItemsStrings
+import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockCreateKeyValueStrings
 import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedMdocClaim
 import eu.europa.ec.testfeature.util.mockedMdocMdlNameSpace
@@ -64,7 +64,7 @@ class TestDocumentHelper {
     fun before() {
         closeable = MockitoAnnotations.openMocks(this)
 
-        mockTransformToUiItemsStrings(resourceProvider)
+        mockCreateKeyValueStrings(resourceProvider)
     }
 
     @After
@@ -878,6 +878,7 @@ class TestDocumentHelper {
                 mockedMdocClaim(dataElementName = "family_name", value = "ANDERSSON"),
             ),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -930,6 +931,7 @@ class TestDocumentHelper {
             paths = listOf(disclosurePath),
             claims = listOf(placeOfBirth),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -971,6 +973,7 @@ class TestDocumentHelper {
                 mockedMdocClaim(dataElementName = "family_name", value = "ANDERSSON"),
             ),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -991,6 +994,7 @@ class TestDocumentHelper {
                 mockedMdocClaim(dataElementName = "family_name", value = null),
             ),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -1039,6 +1043,7 @@ class TestDocumentHelper {
             paths = listOf(disclosurePath),
             claims = listOf(address),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -1113,6 +1118,7 @@ class TestDocumentHelper {
             paths = listOf(firstElementPath, secondElementPath),
             claims = listOf(nationalities),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -1177,6 +1183,7 @@ class TestDocumentHelper {
                 ),
             ),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -1257,6 +1264,7 @@ class TestDocumentHelper {
                 ),
             ),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -1422,10 +1430,10 @@ class TestDocumentHelper {
 
     // Case 9:
     // 1. The English titles sort in the opposite order from the claim keys and Greek titles.
-    // 2. Greek is the first published language and the selected language is English.
+    // 2. The same paths are mapped in English and Greek.
     //
     // Case 9 Expected Result:
-    // The initial claim order follows the English titles.
+    // Each tree follows the titles in the supplied locale.
     @Test
     fun `Given translated claims, When building the tree, Then the selected language determines the order`() {
         // Given
@@ -1441,16 +1449,25 @@ class TestDocumentHelper {
                 issuerMetadata = mockedTranslatedClaimMetaData("First name", "el" to "Όνομα"),
             ),
         )
+        val paths = listOf(mdocPath("family_name"), mdocPath("given_name"))
 
         // When
-        val result = transformPathsToDomainClaims(
-            paths = listOf(mdocPath("family_name"), mdocPath("given_name")),
+        val english = transformPathsToDomainClaims(
+            paths = paths,
             claims = claims,
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
+        )
+        val greek = transformPathsToDomainClaims(
+            paths = paths,
+            claims = claims,
+            resourceProvider = resourceProvider,
+            locale = Locale.forLanguageTag("el-GR"),
         )
 
         // Then
-        assertEquals(listOf("given_name", "family_name"), result.map { claim -> claim.key })
+        assertEquals(listOf("given_name", "family_name"), english.map { claim -> claim.key })
+        assertEquals(listOf("family_name", "given_name"), greek.map { claim -> claim.key })
     }
 
     /**
@@ -1478,6 +1495,7 @@ class TestDocumentHelper {
             paths = listOf(mockedMdocMdlDisclosurePath),
             claims = listOf(privileges),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -1530,6 +1548,7 @@ class TestDocumentHelper {
             paths = listOf(disclosure),
             claims = listOf(places),
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         )
 
         // Then
@@ -1579,6 +1598,7 @@ class TestDocumentHelper {
             paths = claims.map { claim -> mdocPath(claim.dataElementName) },
             claims = claims,
             resourceProvider = resourceProvider,
+            locale = mockedDefaultLocale,
         ).associate { claim -> claim.key to claim.title }
 
         // Then
@@ -1646,10 +1666,8 @@ class TestDocumentHelper {
     }
 
     /**
-     * The shared translation helper: claim metadata whose display list carries a name for the
-     * user's locale (English — what the stubbed [ResourceProvider.getLocale] returns) plus any
-     * extra `languageTag to name` locales. The English entry is deliberately LAST, so a passing
-     * test proves resolution picks by language, not by list position.
+     * Adds the English name after the supplied translations so tests can distinguish
+     * a language match from a fallback to the first display entry.
      */
     private fun mockedTranslatedClaimMetaData(
         englishName: String,

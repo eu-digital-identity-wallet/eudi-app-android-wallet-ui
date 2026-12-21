@@ -21,6 +21,7 @@ import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.controller.WalletCorePresentationController
 import eu.europa.ec.corelogic.model.ClaimItemId
+import eu.europa.ec.corelogic.model.PresentationSelectionDomain
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransformToUiItemsStrings
@@ -244,15 +245,15 @@ class TestPresentationSuccessInteractor {
     }
 
     // Case 2:
-    // 1. The disclosed PID contains given name and family name.
-    // 2. The device language is Greek. Only the family name lacks a Greek translation.
+    // 1. A PID and an mDL are disclosed together. The PID lacks a Greek family name.
+    // 2. The locale provider returns Greek on its first call and English on subsequent calls.
     // 3. walletCorePresentationController.verifierName returns a non-empty name.
     // 4. walletCorePresentationController.verifierIsFullyVerified returns true.
 
     // Case 2 Expected Result:
     // Success state with:
-    //  - documentsUi containing one NestedListItem with the document's id, Greek title, supporting text and icon
-    //    with the given name in Greek and the family name in English,
+    //  - both cards using the same Greek locale for sorting and display,
+    //  - the PID showing the given name in Greek and the family name in English,
     //  - headerConfig whose description is the standard string,
     //  - relyingPartyData with the verifier's name and isVerified = true.
     @Test
@@ -260,21 +261,22 @@ class TestPresentationSuccessInteractor {
         coroutineRule.runTest {
             // Given
             val pid = getMockedPidWithLocalizedMetadata()
-            val disclosedDocument = mockedMdocPresentationSelection(
+            val pidSelection = mockedMdocPresentationSelection(
                 documentId = mockedPidId,
                 namespace = mockedMdocPidNameSpace,
                 dataElements = listOf("given_name", "family_name"),
             )
+            val mdlSelection = mockMdlSelectionWithDrivingPrivileges()
 
             whenever(walletCorePresentationController.disclosedDocuments)
-                .thenReturn(mutableListOf(disclosedDocument))
+                .thenReturn(mutableListOf(pidSelection, mdlSelection))
             whenever(walletCoreDocumentsController.getDocumentById(documentId = mockedPidId))
                 .thenReturn(pid)
             whenever(walletCorePresentationController.verifierName).thenReturn(mockedVerifierName)
             whenever(walletCorePresentationController.verifierIsFullyVerified).thenReturn(true)
             mockSuccessHeaderStrings()
             mockTransformToUiItemsStrings(resourceProvider)
-            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"), Locale.ENGLISH)
 
             // When
             interactor.getUiItems().runFlowTest {
@@ -283,7 +285,8 @@ class TestPresentationSuccessInteractor {
                 assertTrue(result is PresentationSuccessInteractorGetUiItemsPartialState.Success)
                 result as PresentationSuccessInteractorGetUiItemsPartialState.Success
 
-                assertEquals(1, result.documentsUi.size)
+                verify(resourceProvider, times(1)).getLocale()
+                assertEquals(2, result.documentsUi.size)
                 val docUi = result.documentsUi.first()
                 assertEquals(
                     ClaimItemId.DocumentHeader(
@@ -310,6 +313,13 @@ class TestPresentationSuccessInteractor {
                 assertEquals(
                     listOf("Family name", "Όνομα"),
                     docUi.nestedItems.map { item -> item.header.overlineText },
+                )
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Κατηγορίες"),
+                        ListItemMainContentDataUi.Text("Τόπος κατοικίας"),
+                    ),
+                    result.documentsUi.last().nestedItems.map { group -> group.header.mainContentData },
                 )
 
                 assertEquals(
@@ -610,7 +620,9 @@ class TestPresentationSuccessInteractor {
     fun `Given a disclosed mDL, When the language changes, Then groups sort by their new titles and keep their IDs`() {
         coroutineRule.runTest {
             // Given
-            mockDisclosedMdlWithDrivingPrivileges()
+            val mdlSelection = mockMdlSelectionWithDrivingPrivileges()
+            whenever(walletCorePresentationController.disclosedDocuments)
+                .thenReturn(mutableListOf(mdlSelection))
             mockSuccessHeaderStrings()
             mockTransformToUiItemsStrings(resourceProvider)
             lateinit var englishGroupIds: List<String>
@@ -662,16 +674,15 @@ class TestPresentationSuccessInteractor {
         }
     }
 
-    private suspend fun mockDisclosedMdlWithDrivingPrivileges() {
+    private suspend fun mockMdlSelectionWithDrivingPrivileges(): PresentationSelectionDomain {
         val mdl = mockedMdlWithDrivingPrivileges()
-        val selection = mockedMdocPresentationSelection(
+        whenever(walletCoreDocumentsController.getDocumentById(documentId = mdl.id)).thenReturn(mdl)
+        return mockedMdocPresentationSelection(
             documentId = mdl.id,
             docType = mockedMdocMdlDocType,
             namespace = mockedMdocMdlNameSpace,
             dataElements = listOf("address", "driving_privileges"),
         )
-        whenever(walletCorePresentationController.disclosedDocuments).thenReturn(mutableListOf(selection))
-        whenever(walletCoreDocumentsController.getDocumentById(documentId = mdl.id)).thenReturn(mdl)
     }
 
     private fun mockSuccessHeaderStrings() {

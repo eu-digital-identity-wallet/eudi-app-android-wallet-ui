@@ -95,6 +95,7 @@ class PresentationSuccessInteractorImpl(
             val verifierName = walletCorePresentationController.verifierName
 
             val isVerified = walletCorePresentationController.verifierIsFullyVerified == true
+            val userLocale = resourceProvider.getLocale()
 
             walletCorePresentationController.disclosedDocuments?.forEach { selection ->
                 try {
@@ -114,9 +115,9 @@ class PresentationSuccessInteractorImpl(
                         paths = disclosedClaimPaths,
                         claims = document.data.claims,
                         resourceProvider = resourceProvider,
+                        locale = userLocale,
                     )
 
-                    val userLocale = resourceProvider.getLocale()
                     val disclosedClaimsUi = disclosedClaims.map { disclosedClaim ->
                         disclosedClaim.toExpandableListItems(
                             docId = documentId,

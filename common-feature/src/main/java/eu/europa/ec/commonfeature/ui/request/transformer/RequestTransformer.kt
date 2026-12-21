@@ -47,6 +47,7 @@ import eu.europa.ec.uilogic.component.ListItemSupportingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
 import eu.europa.ec.uilogic.component.ThemeColorKey
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
+import java.util.Locale
 
 object RequestTransformer {
 
@@ -68,6 +69,7 @@ object RequestTransformer {
         userImageClaimKeys: Set<String>,
     ): Result<List<RequestCombinationUi>> {
         return runCatching {
+            val locale = resourceProvider.getLocale()
             combinationsDomain.mapIndexed { combinationIndex, combinationDomain ->
                 // Equal match identities can still have different claim coverage.
                 val representedMatches = combinationDomain.matches.mapNotNull { match ->
@@ -75,6 +77,7 @@ object RequestTransformer {
                         storageDocuments = storageDocuments,
                         resourceProvider = resourceProvider,
                         presentationMatchDomain = match,
+                        locale = locale,
                     )?.let { documentDomain -> match to documentDomain }
                 }
                 val documentsDomain =
@@ -85,6 +88,7 @@ object RequestTransformer {
                     resourceProvider = resourceProvider,
                     claimsAreSelectable = claimsAreSelectable,
                     userImageClaimKeys = userImageClaimKeys,
+                    locale = locale,
                 )
                 val representedDomainMatches = representedMatches.map { (match, _) -> match }
                 val hasTransactionData = representedDomainMatches.any { match ->
@@ -122,12 +126,14 @@ object RequestTransformer {
         storageDocuments: List<IssuedDocument>,
         resourceProvider: ResourceProvider,
         requestMatchesDomain: List<PresentationMatchDomain>,
+        locale: Locale,
     ): Result<List<DocumentPayloadDomain>> = runCatching {
         requestMatchesDomain.mapNotNull { presentationMatchDomain ->
             transformMatchToDomainItem(
                 storageDocuments = storageDocuments,
                 resourceProvider = resourceProvider,
                 presentationMatchDomain = presentationMatchDomain,
+                locale = locale,
             )
         }
     }
@@ -136,6 +142,7 @@ object RequestTransformer {
         storageDocuments: List<IssuedDocument>,
         resourceProvider: ResourceProvider,
         presentationMatchDomain: PresentationMatchDomain,
+        locale: Locale,
     ): DocumentPayloadDomain? {
         val storageDocument = storageDocuments.firstOrNull { document ->
             document.id == presentationMatchDomain.documentId
@@ -152,6 +159,7 @@ object RequestTransformer {
             paths = filteredPaths,
             claims = documentClaims,
             resourceProvider = resourceProvider,
+            locale = locale,
         )
         if (domainClaims.isEmpty()) return null
 
@@ -179,8 +187,8 @@ object RequestTransformer {
         resourceProvider: ResourceProvider,
         claimsAreSelectable: Boolean,
         userImageClaimKeys: Set<String>,
+        locale: Locale,
     ): List<RequestDocumentItemUi> {
-        val locale = resourceProvider.getLocale()
         return documentsDomain.map { documentDomain ->
             RequestDocumentItemUi(
                 domainPayload = documentDomain,

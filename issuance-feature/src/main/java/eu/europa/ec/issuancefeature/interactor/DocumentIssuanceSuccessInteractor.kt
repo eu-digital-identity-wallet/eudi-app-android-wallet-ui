@@ -123,6 +123,7 @@ class DocumentIssuanceSuccessInteractorImpl(
                         paths = claimsPaths,
                         claims = document.data.claims,
                         resourceProvider = resourceProvider,
+                        locale = userLocale,
                     )
 
                     val claimsUi = domainClaims.map { selectedDomainClaim ->

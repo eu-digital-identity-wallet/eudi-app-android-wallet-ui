@@ -38,6 +38,7 @@ object DocumentDetailsTransformer {
     suspend fun transformToDocumentDetailsDomain(
         document: IssuedDocument,
         resourceProvider: ResourceProvider,
+        locale: Locale,
     ): Result<DocumentDetailsDomain> = runCatching {
         val claimsPaths = document.data.claims.flatMap { claim ->
             claim.toClaimPaths()
@@ -47,10 +48,11 @@ object DocumentDetailsTransformer {
             paths = claimsPaths,
             claims = document.data.claims,
             resourceProvider = resourceProvider,
+            locale = locale,
         )
 
         return@runCatching DocumentDetailsDomain(
-            docName = document.localizedName(resourceProvider.getLocale()),
+            docName = document.localizedName(locale),
             docId = document.id,
             issuerId = document.issuerMetadata?.credentialIssuerIdentifier.orEmpty(),
             documentConfigId = document.issuerMetadata?.documentConfigurationIdentifier.orEmpty(),
