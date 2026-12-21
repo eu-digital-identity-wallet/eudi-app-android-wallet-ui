@@ -20,8 +20,11 @@ import android.os.SystemClock
 import eu.europa.ec.authenticationlogic.config.AuthenticationConfig
 import eu.europa.ec.authenticationlogic.provider.PinLockoutState
 import eu.europa.ec.authenticationlogic.provider.PinThrottleProvider
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefsController
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -33,12 +36,15 @@ import kotlin.time.Duration.Companion.milliseconds
  * lockout of the longest configured duration, so a failed read never gives extra attempts. iOS
  * keeps the same rules.
  *
+ * @param logController The log for a failed update of the stored lockout, which does not change
+ * the state returned.
  * @param elapsedRealtime The time since boot, sleep included, in milliseconds.
  * @param bootCount The number of the current boot (`Settings.Global.BOOT_COUNT`).
  */
 class PrefsPinThrottleProvider(
     private val prefsController: PrefsController,
     private val authenticationConfig: AuthenticationConfig,
+    private val logController: LogController,
     private val bootCount: () -> Int,
     private val elapsedRealtime: () -> Long = { SystemClock.elapsedRealtime() },
 ) : PinThrottleProvider {
@@ -58,8 +64,8 @@ class PrefsPinThrottleProvider(
     /**
      * A lockout that began in another boot, or after the current elapsed time, which a restart
      * resets, begins again in full. A lockout that has run its course is cleared, keeping its
-     * level, so that a later restart does not begin it again. A write that fails here does not
-     * change the state returned.
+     * level, so that a later restart does not begin it again. An update that fails here does not
+     * change the state returned; it is logged.
      */
     override suspend fun getState(): PinLockoutState = withContext(Dispatchers.IO) {
         val (startedAt, duration, lockoutBootCount) = runCatching { readLockout() }.getOrNull()
@@ -71,7 +77,7 @@ class PrefsPinThrottleProvider(
 
         val now = elapsedRealtime()
         if (lockoutBootCount != bootCount() || now < startedAt) {
-            runCatching { startLockout(duration) }
+            runCatching { startLockout(duration) }.onFailure { error -> logUpdateFailure(error) }
             return@withContext PinLockoutState.Active(
                 remaining = duration.milliseconds,
                 total = duration.milliseconds
@@ -80,7 +86,7 @@ class PrefsPinThrottleProvider(
 
         val elapsed = now - startedAt
         if (elapsed >= duration) {
-            runCatching { clearLockout() }
+            runCatching { clearLockout() }.onFailure { error -> logUpdateFailure(error) }
             PinLockoutState.Idle
         } else {
             PinLockoutState.Active(
@@ -100,7 +106,7 @@ class PrefsPinThrottleProvider(
 
         if (newAttempts < maxAttempts) {
             prefsController.setInt(KEY_FAILED_ATTEMPTS, newAttempts)
-            runCatching { clearLockoutIfEnded() }
+            runCatching { clearLockoutIfEnded() }.onFailure { error -> logUpdateFailure(error) }
             return@withContext PinLockoutState.Idle
         }
 
@@ -157,6 +163,16 @@ class PrefsPinThrottleProvider(
         prefsController.setLong(KEY_LOCKOUT_STARTED_AT_ELAPSED, 0L)
         prefsController.setLong(KEY_LOCKOUT_DURATION, 0L)
         prefsController.clear(KEY_LOCKOUT_BOOT_COUNT)
+    }
+
+    /**
+     * Logs a failed update of the stored lockout, which leaves the state returned as it is. When
+     * the caller has been cancelled, the cancellation is passed on instead; a cancellation thrown
+     * by the storage alone is logged like any other failure, so it cannot end a lockout.
+     */
+    private suspend fun logUpdateFailure(error: Throwable) {
+        currentCoroutineContext().ensureActive()
+        logController.e(javaClass.simpleName, error)
     }
 
     private fun unreadableStateLockout(): PinLockoutState {

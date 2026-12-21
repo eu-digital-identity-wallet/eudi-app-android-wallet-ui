@@ -138,4 +138,35 @@ class TestNavigationRouteHelper {
         // Then
         assertFalse(isProtected)
     }
+
+    @Test
+    fun `Given no arguments, When generateComposableArguments is called, Then they are empty`() {
+        // When
+        val arguments = generateComposableArguments(emptyMap<String, String>())
+
+        // Then
+        assertEquals("", arguments)
+    }
+
+    @Test
+    fun `Given one argument, When generateComposableArguments is called, Then it is a query of one pair`() {
+        // When
+        val arguments = generateComposableArguments(mapOf("requestUri" to "openid4vp://request"))
+
+        // Then
+        assertEquals("?requestUri=openid4vp://request", arguments)
+    }
+
+    @Test
+    fun `Given several arguments, When generateComposableArguments is called, Then they are joined in order`() {
+        // Given
+        val values =
+            linkedMapOf("flowType" to "PRE_AUTHENTICATION", "issuerId" to "pid", "count" to "2")
+
+        // When
+        val arguments = generateComposableArguments(values)
+
+        // Then
+        assertEquals("?flowType=PRE_AUTHENTICATION&issuerId=pid&count=2", arguments)
+    }
 }

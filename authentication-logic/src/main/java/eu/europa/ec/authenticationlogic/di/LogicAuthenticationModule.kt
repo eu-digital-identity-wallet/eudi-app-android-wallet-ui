@@ -40,6 +40,7 @@ import eu.europa.ec.authenticationlogic.storage.PrefsBiometryStorageProvider
 import eu.europa.ec.authenticationlogic.storage.PrefsPinStorageProvider
 import eu.europa.ec.authenticationlogic.storage.PrefsPinThrottleProvider
 import eu.europa.ec.businesslogic.controller.crypto.CryptoController
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefsController
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import org.koin.core.module.dsl.factoryOf
@@ -71,12 +72,14 @@ fun provideStorageConfig(
     context: Context,
     prefsController: PrefsController,
     authenticationConfig: AuthenticationConfig,
+    logController: LogController,
 ): StorageConfig = StorageConfigImpl(
     pinImpl = PrefsPinStorageProvider(prefsController),
     biometryImpl = PrefsBiometryStorageProvider(prefsController),
     pinThrottleImpl = PrefsPinThrottleProvider(
         prefsController = prefsController,
         authenticationConfig = authenticationConfig,
+        logController = logController,
         bootCount = {
             Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
         },

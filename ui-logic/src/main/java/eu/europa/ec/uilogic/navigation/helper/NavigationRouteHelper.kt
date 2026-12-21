@@ -20,15 +20,9 @@ import eu.europa.ec.uilogic.navigation.Screen
 
 fun <T> generateComposableArguments(arguments: Map<String, T>): String {
     if (arguments.isEmpty()) return ""
-    return StringBuilder().apply {
-        append("?")
-        arguments.onEachIndexed { index, entry ->
-            if (index > 0) {
-                append("&")
-            }
-            append("${entry.key}=${entry.value}")
-        }
-    }.toString()
+    return arguments.entries.joinToString(separator = "&", prefix = "?") { entry ->
+        "${entry.key}=${entry.value}"
+    }
 }
 
 fun generateComposableNavigationLink(screen: Screen, arguments: String): String =
