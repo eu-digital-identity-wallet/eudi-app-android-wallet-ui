@@ -699,8 +699,9 @@ transaction data, even one that is then not offered because one of its queries h
 (see [Revocation And Status Checking](#revocation-and-status-checking)); an option with no document
 that can be shown is not offered and not checked. The request screen then shows "This
 request asks you to sign data that the wallet cannot show in full, so it was declined." in place
-of the documents, with Share disabled and no Retry (`RequestDataUi.Declined`). The verifier receives
-no error response.
+of the documents, with Share disabled and no Retry (`RequestDataUi.Declined`). Nothing is sent while
+the screen is shown. When the user leaves it, the verifier of an OpenID4VP request is told that the
+request was declined (`WalletCorePresentationController.declineRequest`).
 
 The wallet displays hashes and checksums as the relying party supplied them. It does not verify
 them: neither the app nor Wallet Core compares a document opened from its link with them, so the
@@ -1718,6 +1719,10 @@ What the app enforces:
   host check.
 * **Credential offers** are accepted only from configured issuers; see
   [Issuer Configuration](#issuer-configuration-issuersconfig).
+* **Presentation links** that arrive while the user is logged in with documents go to the add-document,
+  offer or document-details screen only while that screen is in front. With any other screen in front
+  the wallet returns to the dashboard and opens the newest link there, which closes the screen the
+  user was on.
 
 Production concerns:
 
@@ -1975,6 +1980,8 @@ Production guidance:
 * Constant-time hash comparison.
 * Encrypted preference storage through `PrefsController`.
 * An empty PIN is never stored: `setPin` refuses it.
+* The salt, the hash and the iteration count are stored in a single edit: an interrupted change
+  leaves the earlier PIN in place.
 
 Production guidance:
 
@@ -2341,9 +2348,11 @@ or not the response is encrypted, the Digital Credential API request and `vp_tok
 below.
 
 Current `LogControllerImpl` always plants a `Timber.DebugTree()`, release builds included; it plants
-the file logger only when `shouldWriteLogFile` is true (debug builds). For production,
-consider:
+the file logger only when `shouldWriteLogFile` is true (debug builds). The app also logs the failures
+it goes on after, such as an image that cannot be decoded or a record that cannot be stored, with the
+message or the type of the exception. For production, consider:
 
+* Reviewing the exception messages that these records carry.
 * Planting a production-safe tree only for release.
 * Raising minimum file log priority.
 * Removing file logging entirely unless support policy requires it.
@@ -3094,6 +3103,8 @@ Before release candidate approval, test:
   redirect is supplied, confirm it opens and returning to the Wallet does not reopen the presentation.
   Confirm that a redirect that is not `https` opens nothing, after a presentation and after a
   rejection.
+* An OpenID4VP request that the user leaves with Back or Cancel: the verifier is told once that it
+  was declined, and the history shows the presentation as not completed.
 * Presentation from a verifier with no valid registration certificate, and from one asking beyond
   its registered scope.
 * Relayed OpenID4VP request and response handling.

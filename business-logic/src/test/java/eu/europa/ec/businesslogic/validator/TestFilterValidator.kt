@@ -94,6 +94,22 @@ class TestFilterValidator {
         }
 
     @Test
+    fun `Given no list was loaded, When applySearch is called, Then the result is an empty list`() =
+        coroutineRule.runTest {
+            filterValidator.onFilterStateChange().runFlowTest {
+                // When
+                filterValidator.applySearch(mockedPrimaryName)
+
+                // Then
+                val result = awaitItem()
+                assertTrue(
+                    result is FilterValidatorPartialState.FilterListResult.FilterListEmptyResult
+                )
+                assertTrue(result.updatedFilters.isEmpty)
+            }
+        }
+
+    @Test
     fun `Given a restricted selection, When an issuer first appears, Then it starts selected and known deselections survive`() =
         coroutineRule.runTest {
             // Given

@@ -17,7 +17,6 @@
 package eu.europa.ec.corelogic.util
 
 import eu.europa.ec.eudi.wallet.issue.openid4vci.IssueEvent
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -28,9 +27,11 @@ import kotlin.coroutines.CoroutineContext
 internal class IssuanceStart : AbstractCoroutineContextElement(IssuanceStart) {
     companion object Key : CoroutineContext.Key<IssuanceStart>
 
-    private val started = AtomicBoolean(false)
+    @Volatile
+    var hasStarted: Boolean = false
+        private set
 
-    val hasStarted: Boolean get() = started.get()
-
-    fun markStarted() = started.set(true)
+    fun markStarted() {
+        hasStarted = true
+    }
 }

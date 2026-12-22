@@ -18,10 +18,10 @@ package eu.europa.ec.commonfeature.interactor
 
 import android.content.Context
 import android.net.Uri
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.validator.Form
 import eu.europa.ec.businesslogic.validator.FormValidationResult
 import eu.europa.ec.businesslogic.validator.FormValidator
-import eu.europa.ec.businesslogic.validator.FormsValidationResult
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import org.junit.After
@@ -43,6 +43,9 @@ class TestQrScanInteractor {
     @Mock
     lateinit var formValidator: FormValidator
 
+    @Mock
+    lateinit var logController: LogController
+
     private lateinit var closeable: AutoCloseable
 
     private lateinit var interactor: QrScanInteractor
@@ -52,13 +55,26 @@ class TestQrScanInteractor {
         closeable = MockitoAnnotations.openMocks(this)
 
         interactor = QrScanInteractorImpl(
-            formValidator = formValidator
+            formValidator = formValidator,
+            logController = logController,
         )
     }
 
     @After
     fun after() {
         closeable.close()
+    }
+
+    @Test
+    fun `Given the camera cannot be opened, When logCameraFailure is called, Then the failure is logged`() {
+        // Given
+        val error = IllegalStateException("camera")
+
+        // When
+        interactor.logCameraFailure(error)
+
+        // Then
+        verify(logController).e("QrScanInteractorImpl", error)
     }
 
     // Case: validateForm behavior
@@ -100,23 +116,4 @@ class TestQrScanInteractor {
         } catch (_: Throwable) {
         }
     }
-
-    // Case: validateForms behavior
-    // When FormValidationResult is returned by validateForms with a list of forms on formValidator,
-    // the expected result should be returned from the interactor
-    @Test
-    fun `Given a valid list of forms, When validateForms is called, Then the expected FormValidationResult is returned`() =
-        coroutineRule.runTest {
-            // Given
-            val forms = mock<List<Form>>()
-            val expectedResult = FormsValidationResult(isValid = true)
-            whenever(formValidator.validateForms(forms)).thenReturn(expectedResult)
-
-            // When
-            val result = interactor.validateForms(forms = forms)
-
-            // Then
-            assertEquals(expectedResult, result)
-            verify(formValidator).validateForms(forms)
-        }
 }

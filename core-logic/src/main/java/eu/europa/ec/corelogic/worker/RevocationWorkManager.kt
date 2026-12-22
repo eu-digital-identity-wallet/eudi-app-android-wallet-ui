@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.controller.WalletCoreDCAPIRegistrationController
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.model.RevokedDocumentDataDomain
@@ -78,6 +79,7 @@ class RevocationWorkManager(
     private val statusRefreshFailureDao: StatusRefreshFailureDao,
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val walletCoreDCAPIRegistrationController: WalletCoreDCAPIRegistrationController,
+    private val logController: LogController,
 ) : CoroutineWorker(appContext, workerParams) {
 
     companion object {
@@ -106,7 +108,8 @@ class RevocationWorkManager(
             revokedDocumentDao.retrieveAll().map { it.identifier }.toSet()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logController.e(javaClass.simpleName, e)
             return
         }
         if (blockedIds != walletCoreDCAPIRegistrationController.excludedDocumentIds) {
@@ -178,7 +181,8 @@ class RevocationWorkManager(
             }
 
             return Result.success()
-        } catch (_: IllegalArgumentException) {
+        } catch (e: IllegalArgumentException) {
+            logController.e(javaClass.simpleName, e)
             return Result.failure()
         }
     }

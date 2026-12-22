@@ -61,7 +61,8 @@ class PrefsPinStorageProvider(
      * Hashes and securely stores a new PIN using PBKDF2 with a randomly generated salt.
      *
      * This method generates a unique salt, derives a hash from the provided [pin],
-     * and persists the salt, hash, and iteration count to the preference storage.
+     * and persists the salt, hash, and iteration count to the preference storage in a single edit,
+     * so that a change of the PIN that is interrupted leaves the earlier PIN in place.
      *
      * @param pin The PIN to be stored. The value is consumed and cleared by this method.
      * @throws IllegalArgumentException for an empty PIN, which is never stored, as on iOS.
@@ -91,15 +92,13 @@ class PrefsPinStorageProvider(
             val currentHash = hash
 
             withContext(Dispatchers.IO) {
-                prefsController.setString(
-                    KEY_PIN_SALT,
-                    salt.encodeToBase64String(flags = Base64.NO_WRAP)
+                prefsController.setAll(
+                    strings = mapOf(
+                        KEY_PIN_SALT to salt.encodeToBase64String(flags = Base64.NO_WRAP),
+                        KEY_PIN_HASH to currentHash.encodeToBase64String(flags = Base64.NO_WRAP),
+                    ),
+                    ints = mapOf(KEY_PIN_ITERATIONS to DEFAULT_ITERATIONS),
                 )
-                prefsController.setString(
-                    KEY_PIN_HASH,
-                    currentHash.encodeToBase64String(flags = Base64.NO_WRAP)
-                )
-                prefsController.setInt(KEY_PIN_ITERATIONS, DEFAULT_ITERATIONS)
             }
         } finally {
             pinData.close()

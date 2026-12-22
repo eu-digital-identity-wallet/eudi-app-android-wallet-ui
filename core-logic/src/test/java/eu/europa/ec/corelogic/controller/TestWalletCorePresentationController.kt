@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.controller
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.ReaderAuthenticationEnforcement
 import eu.europa.ec.corelogic.config.WalletCoreConfig
@@ -39,6 +40,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
@@ -57,6 +59,8 @@ import org.multipaz.request.Iso18013RequesterIdentity
 import org.multipaz.request.Requester
 import org.multipaz.request.RequesterIdentity
 import org.multipaz.trustmanagement.TrustMetadata
+import org.robolectric.RobolectricTestRunner
+import java.net.URI
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
@@ -65,6 +69,7 @@ import kotlin.time.Duration.Companion.seconds
  * `Dispatchers.IO` (through `safeAsync`), so these tests use real dispatchers and wait for each
  * state with a timeout, as `TestWalletCoreDocumentsController` waits for its listener.
  */
+@RunWith(RobolectricTestRunner::class)
 class TestWalletCorePresentationController {
 
     @Mock
@@ -75,6 +80,9 @@ class TestWalletCorePresentationController {
 
     @Mock
     private lateinit var walletCoreConfig: WalletCoreConfig
+
+    @Mock
+    private lateinit var logController: LogController
 
     @Mock
     private lateinit var eudiWallet: EudiWallet
@@ -97,6 +105,7 @@ class TestWalletCorePresentationController {
             resourceProvider = resourceProvider,
             prefKeys = prefKeys,
             walletCoreConfig = walletCoreConfig,
+            logController = logController,
             dispatcher = Dispatchers.Default,
             walletCore = eudiWallet,
         )
@@ -107,6 +116,19 @@ class TestWalletCorePresentationController {
     fun after() {
         controller.stopPresentation()
         closeable.close()
+    }
+
+    @Test
+    fun `Given NFC engagement cannot be enabled, When it is toggled, Then the failure is logged`() {
+        // Given
+        val error = IllegalStateException("NFC")
+        whenever(eudiWallet.enableNFCEngagement(any())).thenThrow(error)
+
+        // When
+        controller.toggleNfcEngagement(componentActivity = mock(), toggle = true)
+
+        // Then
+        verify(logController).e("WalletCorePresentationControllerImpl", error)
     }
 
     @Test
@@ -349,6 +371,216 @@ class TestWalletCorePresentationController {
                 verifyNoMoreInteractions()
             }
         }
+
+    @Test
+    fun `Given a remote request, When declineRequest is called, Then the presentation is stopped before the refusal is sent`() {
+        // Given
+        controller.setConfig(remoteConfig)
+        receiveEach(processedRequest(hasReaderAuthentication = false))
+
+        // When
+        controller.declineRequest()
+
+        // Then
+        inOrder(eudiWallet) {
+            verify(eudiWallet).stopProximityPresentation()
+            verify(eudiWallet).rejectRemotePresentation()
+        }
+    }
+
+    @Test
+    fun `Given a declined remote request, When declineRequest is called again, Then no second refusal is sent`() {
+        // Given
+        controller.setConfig(remoteConfig)
+        receiveEach(processedRequest(hasReaderAuthentication = false))
+        controller.declineRequest()
+
+        // When
+        controller.declineRequest()
+
+        // Then
+        verify(eudiWallet).rejectRemotePresentation()
+    }
+
+    @Test
+    fun `Given a remote request that was shared, When declineRequest is called, Then no refusal is sent`() {
+        // Given
+        controller.setConfig(remoteConfig)
+        receiveEach(processedRequest(hasReaderAuthentication = false))
+        controller.updateRequestedDocuments(emptyList())
+        runBlocking { controller.sendRequestedDocuments() }
+
+        // When
+        controller.declineRequest()
+
+        // Then
+        verify(eudiWallet).sendResponse(any())
+        verify(eudiWallet, never()).rejectRemotePresentation()
+    }
+
+    @Test
+    fun `Given a remote request that could not be prepared for sharing, When declineRequest is called, Then the refusal is sent`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            val request = processedRequest(hasReaderAuthentication = false)
+            whenever(request.generateResponse(any(), any())).thenThrow(IllegalStateException())
+            receiveEach(request)
+            controller.updateRequestedDocuments(emptyList())
+            controller.sendRequestedDocuments()
+
+            // When
+            controller.declineRequest()
+
+            // Then
+            verify(eudiWallet).rejectRemotePresentation()
+        }
+
+    @Test
+    fun `Given a remote request the wallet refused, When declineRequest is called, Then no refusal is sent`() {
+        // Given
+        controller.setConfig(remoteConfig)
+        receiveEach(
+            processedRequest(hasReaderAuthentication = false),
+            processedRequest(hasReaderAuthentication = true),
+        )
+
+        // When
+        controller.declineRequest()
+
+        // Then
+        verify(eudiWallet, never()).rejectRemotePresentation()
+    }
+
+    @Test
+    fun `Given no request or one from a proximity reader, When declineRequest is called, Then no refusal is sent`() {
+        // When
+        controller.declineRequest()
+        receiveEach(processedRequest(hasReaderAuthentication = false))
+        controller.declineRequest()
+
+        // Then
+        verify(eudiWallet, never()).rejectRemotePresentation()
+    }
+
+    @Test
+    fun `Given a remote request that was not answered, When the result of another request arrives, Then it is not reported`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.ResponseSent)
+            listener.firstValue.onTransferEvent(TransferEvent.Redirect(mockedRedirectUri))
+            listener.firstValue.onTransferEvent(TransferEvent.Rejected(mockedRedirectUri))
+            listener.firstValue.onTransferEvent(TransferEvent.Error(IllegalStateException()))
+
+            // Then
+            assertNull(controller.redirectUri)
+
+            // When
+            controller.updateRequestedDocuments(emptyList())
+            controller.sendRequestedDocuments()
+            listener.firstValue.onTransferEvent(TransferEvent.ResponseSent)
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Success,
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    @Test
+    fun `Given a remote request that has not arrived, When an error arrives, Then it is reported`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            receiveEach()
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+            val error = "The verifier is not available"
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.Error(IllegalStateException(error)))
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Failure(error),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    @Test
+    fun `Given a remote request that was shared, When an error arrives, Then it is reported`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            controller.updateRequestedDocuments(emptyList())
+            controller.sendRequestedDocuments()
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+            val error = "The verifier is not available"
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.Error(IllegalStateException(error)))
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Failure(error),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    @Test
+    fun `Given a remote request that was shared, When its result arrives, Then it is reported`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            controller.updateRequestedDocuments(emptyList())
+            controller.sendRequestedDocuments()
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.Redirect(mockedRedirectUri))
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Redirect(mockedRedirectUri),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+            assertEquals(mockedRedirectUri, controller.redirectUri)
+        }
+
+    @Test
+    fun `Given a proximity request that was shared, When its result arrives, Then it is reported`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.ResponseSent)
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Success,
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    private val remoteConfig = PresentationControllerConfig.OpenId4VP(
+        uri = "eudi-openid4vp://verifier.example",
+        initiator = "initiator",
+    )
+
+    private val mockedRedirectUri = URI("https://verifier.example/result")
 
     /**
      * Starts the presentation events and hands each of [requests], in order, to the listener the

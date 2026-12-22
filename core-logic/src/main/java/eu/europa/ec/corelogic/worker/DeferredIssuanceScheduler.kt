@@ -19,6 +19,7 @@ package eu.europa.ec.corelogic.worker
 import android.content.Context
 import android.content.Intent
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.config.DeferredIssuanceConfig
 import eu.europa.ec.corelogic.controller.IssueDeferredDocumentPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
@@ -77,6 +78,7 @@ class DeferredIssuanceSchedulerImpl(
     private val context: Context,
     private val now: () -> Long,
     private val coroutineScope: CoroutineScope,
+    private val logController: LogController,
 ) : DeferredIssuanceScheduler {
 
     override val unseenDeferredIssuanceIds: StateFlow<Set<String>>
@@ -115,7 +117,8 @@ class DeferredIssuanceSchedulerImpl(
                     observeSchedule()
                 } catch (error: CancellationException) {
                     throw error
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    logFailure(error)
                     delay(config.failureRetryDelay)
                 }
             }
@@ -194,7 +197,8 @@ class DeferredIssuanceSchedulerImpl(
                 }
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                logFailure(error)
                 postponeAfterLocalFailure(documentId)
             }
         }
@@ -210,6 +214,10 @@ class DeferredIssuanceSchedulerImpl(
     private fun postponeAfterLocalFailure(documentId: String) {
         val retryAt = now() + config.failureRetryDelay.inWholeMilliseconds
         infrastructureRetryAt.update { deadlines -> deadlines + (documentId to retryAt) }
+    }
+
+    private fun logFailure(error: Throwable) {
+        logController.e(javaClass.simpleName, error)
     }
 
     private fun dueAt(row: DeferredDocumentSchedule): Long =

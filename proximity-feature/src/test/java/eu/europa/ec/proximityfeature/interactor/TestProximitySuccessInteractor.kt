@@ -16,6 +16,7 @@
 
 package eu.europa.ec.proximityfeature.interactor
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.controller.WalletCorePresentationController
@@ -76,6 +77,9 @@ class TestProximitySuccessInteractor {
     @Mock
     private lateinit var uuidProvider: UuidProvider
 
+    @Mock
+    private lateinit var logController: LogController
+
     private lateinit var interactor: ProximitySuccessInteractor
 
     private lateinit var closeable: AutoCloseable
@@ -91,6 +95,7 @@ class TestProximitySuccessInteractor {
             uuidProvider = uuidProvider,
             walletCorePresentationController = walletCorePresentationController,
             configUILogic = configUILogic,
+            logController = logController,
         )
 
         whenever(resourceProvider.genericErrorMessage()).thenReturn(mockedGenericErrorMessage)
@@ -136,6 +141,7 @@ class TestProximitySuccessInteractor {
             resourceProvider = resourceProvider,
             uuidProvider = uuidProvider,
             configUILogic = configUILogic,
+            logController = logController,
         )
 
         // Then
@@ -325,12 +331,13 @@ class TestProximitySuccessInteractor {
     // Case 4:
     // 1. walletCorePresentationController.disclosedDocuments returns a list with one DisclosedDocument.
     // 2. walletCoreDocumentsController.getDocumentById throws (so the per-document try/catch is exercised
-    //    and the document is silently skipped).
+    //    and the document is skipped).
 
     // Case 4 Expected Result:
     // Success state with:
     //  - an empty documentsUi list,
     //  - headerConfig whose description is the error-case string.
+    // The exception is logged.
     @Test
     fun `Given Case 4, When getUiItems is called, Then Case 4 Expected Result is returned`() {
         coroutineRule.runTest {
@@ -367,6 +374,10 @@ class TestProximitySuccessInteractor {
                     bannerText = mockedDocumentSuccessBannerText,
                 )
                 assertEquals(expectedResult, awaitItem())
+                verify(logController).e(
+                    "ProximitySuccessInteractorImpl",
+                    mockedExceptionWithMessage
+                )
             }
         }
     }

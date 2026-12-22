@@ -78,7 +78,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.koin.androidx.workmanager.dsl.workerOf
-import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.scopedOf
 import org.koin.core.module.dsl.singleOf
@@ -97,7 +96,8 @@ val logicCoreModule = module {
     // so a second instance would be a second queue writing the same rows.
     singleOf(::provideWalletCoreTransactionLogController)
     singleOf(::provideWalletCoreTransactionLogManager)
-    singleOf(::provideWalletCoreTransactionRecordingController) { bind<RqesSigningLogger>() }
+    singleOf(::provideWalletCoreTransactionRecordingController)
+    singleOf(::provideRqesSigningLogger)
     factoryOf(::provideWalletCoreAttestationProvider)
     factoryOf(::provideRegistrationCheckProvider)
     factoryOf(::provideDCAPISettingProvider)
@@ -155,6 +155,7 @@ fun provideWalletCoreDCAPIRegistrationController(
     context: Context,
     dcapiSettingProvider: DCAPISettingProvider,
     revokedDocumentDao: RevokedDocumentDao,
+    logController: LogController,
 ): WalletCoreDCAPIRegistrationController = WalletCoreDCAPIRegistrationControllerImpl(
     clearRegistry = {
         RegistryManager.create(context).clearCredentialRegistry(
@@ -163,6 +164,7 @@ fun provideWalletCoreDCAPIRegistrationController(
     },
     isEnabled = { dcapiSettingProvider.isAvailable && dcapiSettingProvider.isEnabled() },
     getBlockedDocumentIds = { revokedDocumentDao.retrieveAll().map { it.identifier }.toSet() },
+    logController = logController,
 )
 
 fun provideWalletCoreTrustMarkController(
@@ -193,10 +195,12 @@ fun provideWalletCoreTransactionLogController(
     transactionLogDao: TransactionLogDao,
     resourceProvider: ResourceProvider,
     walletCoreConfig: WalletCoreConfig,
+    logController: LogController,
 ): WalletCoreTransactionLogController = WalletCoreTransactionLogControllerImpl(
     transactionLogDao = transactionLogDao,
     resourceProvider = resourceProvider,
     transactionDataTypes = walletCoreConfig.config.openId4VpConfig?.transactionDataTypes.orEmpty(),
+    logController = logController,
 )
 
 fun provideWalletCoreTransactionLogManager(
@@ -210,12 +214,32 @@ fun provideWalletCoreTransactionRecordingController(
     transactionLogManager: TransactionLogManager,
     walletCoreTransactionLogController: WalletCoreTransactionLogController,
     resourceProvider: ResourceProvider,
+    logController: LogController,
 ): WalletCoreTransactionRecordingController = WalletCoreTransactionRecordingControllerImpl(
     uuidProvider = uuidProvider,
     transactionLogManager = transactionLogManager,
     walletCoreTransactionLogController = walletCoreTransactionLogController,
     resourceProvider = resourceProvider,
+    logController = logController,
 )
+
+/**
+ * The signing SDK takes its logger when the app starts and uses it only when a signing has
+ * finished. The recording controller, which needs the database and Wallet Core's configuration, is
+ * therefore resolved when it is used, so that the start of the app does not wait for them. A
+ * failure to resolve it does not change the signing result and is logged.
+ */
+fun provideRqesSigningLogger(
+    logController: LogController,
+): RqesSigningLogger = RqesSigningLogger { record ->
+    runCatching {
+        KoinPlatform.getKoin().get<WalletCoreTransactionRecordingController>()
+    }.onSuccess { controller ->
+        controller.onSigningCompleted(record)
+    }.onFailure { error ->
+        logController.e(RqesSigningLogger::class.java.simpleName, error)
+    }
+}
 
 fun provideWalletCoreAttestationProvider(
     walletAttestationRepository: WalletAttestationRepository,
@@ -252,6 +276,7 @@ fun provideWalletCoreDocumentsController(
     walletWorkScheduler: WalletWorkScheduler,
     deferredScheduleDao: DeferredDocumentScheduleDao,
     walletDocumentOperationController: WalletDocumentOperationController,
+    logController: LogController,
 ): WalletCoreDocumentsController =
     WalletCoreDocumentsControllerImpl(
         resourceProvider = resourceProvider,
@@ -265,6 +290,7 @@ fun provideWalletCoreDocumentsController(
         walletWorkScheduler = walletWorkScheduler,
         deferredScheduleDao = deferredScheduleDao,
         walletDocumentOperationController = walletDocumentOperationController,
+        logController = logController,
     )
 
 /**
@@ -301,6 +327,7 @@ fun provideWalletCoreResetController(
     },
     deleteLogFiles = { logController.deleteLogFiles() },
     deleteCacheFiles = { context.cacheDir.deleteContents(recursively = true) },
+    logController = logController,
 )
 
 fun provideWalletResetStatus(): WalletResetStatus = WalletResetStatus()
@@ -330,6 +357,7 @@ fun provideDeferredIssuanceScheduler(
     resetStatus: WalletResetStatus,
     walletCoreConfig: WalletCoreConfig,
     context: Context,
+    logController: LogController,
 ): DeferredIssuanceScheduler = DeferredIssuanceSchedulerImpl(
     scheduleDao = scheduleDao,
     walletDocumentOperationController = walletDocumentOperationController,
@@ -340,6 +368,7 @@ fun provideDeferredIssuanceScheduler(
     context = context,
     now = System::currentTimeMillis,
     coroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+    logController = logController,
 )
 
 fun provideWalletWorkScheduler(
@@ -358,11 +387,13 @@ fun provideWalletCorePresentationController(
     resourceProvider: ResourceProvider,
     prefKeys: PrefKeys,
     walletCoreConfig: WalletCoreConfig,
+    logController: LogController,
 ): WalletCorePresentationController =
     WalletCorePresentationControllerImpl(
         resourceProvider = resourceProvider,
         prefKeys = prefKeys,
         walletCoreConfig = walletCoreConfig,
+        logController = logController,
     )
 
 /**

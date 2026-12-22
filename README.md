@@ -224,7 +224,8 @@ checked, for example while offline, the document's details say so.
    this screen, on a "Presentation blocked" sheet.
    If the request includes your portrait, a notice says that it can be used as biometric data, and
    "Share" first asks you to confirm on a "Share your portrait?" sheet.
-8. Tap "Share".
+8. Tap "Share". To decline instead, go back: the Wallet tells the Verifier that you declined, and
+   the history keeps the presentation as not completed.
 9. Enter the PIN you set up during the initial steps.
 10. Upon successful submission, tap "Close".
 11. A browser will open, confirming that the Verifier has accepted your request.

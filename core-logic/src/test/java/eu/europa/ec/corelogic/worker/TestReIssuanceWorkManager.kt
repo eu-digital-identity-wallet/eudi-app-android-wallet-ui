@@ -23,8 +23,10 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import eu.europa.ec.authenticationlogic.controller.authentication.DeviceAuthenticationResult
 import eu.europa.ec.authenticationlogic.model.BiometricCrypto
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
+import eu.europa.ec.corelogic.util.CoreActions
 import eu.europa.ec.corelogic.util.mockedDeferredDocumentData
 import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings.CredentialPolicy
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
@@ -33,6 +35,7 @@ import eu.europa.ec.storagelogic.dao.FailedReIssuedDocumentDao
 import eu.europa.ec.storagelogic.model.FailedReIssuedDocument
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.flow
@@ -52,13 +55,17 @@ import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class TestReIssuanceWorkManager {
@@ -74,6 +81,9 @@ class TestReIssuanceWorkManager {
 
     @Mock
     private lateinit var walletCoreDocumentsController: WalletCoreDocumentsController
+
+    @Mock
+    private lateinit var logController: LogController
 
     private lateinit var closeable: AutoCloseable
 
@@ -323,6 +333,121 @@ class TestReIssuanceWorkManager {
             verify(failedReIssuedDocumentDao, never()).storeAll(any())
         }
 
+    /**
+     * 1. The first due document cannot be re-issued and the second is replaced.
+     * 2. Reading the third one fails, which ends the run.
+     *
+     * Expected result:
+     * The run fails and is logged. The failed document is recorded without touching the records of
+     * documents this run did not reach, and the screens are told about the replaced one.
+     */
+    @Test
+    fun `Given a run that stops with an error, When the worker ends, Then the outcomes gathered are stored and announced`() =
+        coroutineRule.runTest {
+            // Given
+            val error = IllegalStateException("unreadable")
+            givenFailedAndReplacedDocumentsBefore { throw error }
+
+            // When
+            val result = runWorker()
+
+            // Then
+            assertEquals(ListenableWorker.Result.failure(), result)
+            verify(logController).e("ReIssuanceWorkManager", error)
+            verifyGatheredOutcomes()
+        }
+
+    @Test
+    fun `Given a cancelled run, When the worker ends, Then the cancellation is passed on and the outcomes are kept`() =
+        coroutineRule.runTest {
+            // Given
+            givenFailedAndReplacedDocumentsBefore { throw CancellationException("stopped") }
+
+            // When
+            val thrown = runCatching { runWorker() }.exceptionOrNull()
+
+            // Then
+            assertTrue(thrown is CancellationException)
+            verifyNoInteractions(logController)
+            verifyGatheredOutcomes()
+        }
+
+    @Test
+    fun `Given a failed document that cannot be recorded, When the worker ends, Then the replaced one is still announced`() =
+        coroutineRule.runTest {
+            // Given
+            val error = IllegalStateException("not writable")
+            givenFailedAndReplacedDocumentsBefore { true }
+            whenever(failedReIssuedDocumentDao.storeAll(any())).thenThrow(error)
+
+            // When
+            val result = runWorker()
+
+            // Then
+            assertEquals(ListenableWorker.Result.failure(), result)
+            verify(logController).e(eq("ReIssuanceWorkManager"), any<IllegalStateException>())
+            verifyReplacedDocumentIsAnnounced()
+        }
+
+    /** A document that fails, one that is replaced, and a last one whose lookup runs [onLast]. */
+    private suspend fun givenFailedAndReplacedDocumentsBefore(onLast: () -> Boolean) {
+        val replaced = dueDocument("replaced")
+        val last = dueDocument("last")
+        val documents = listOf(dueDocument, replaced, last)
+        whenever(walletCoreDocumentsController.getAllIssuedDocuments()).thenReturn(documents)
+        documents.forEach { document ->
+            whenever(walletCoreDocumentsController.isDocumentRevoked(document.id)).thenReturn(false)
+        }
+        whenever(deferredScheduleDao.hasPendingReplacement(replaced.id)).thenReturn(false)
+        whenever(deferredScheduleDao.hasPendingReplacement(last.id)).thenAnswer { onLast() }
+        whenever(
+            walletCoreDocumentsController.reIssueDocument(
+                dueDocument.id,
+                "",
+                allowAuthorizationFallback = false
+            )
+        ).thenReturn(flowOf(IssueDocumentsPartialState.Failure(errorMessage = "error")))
+        whenever(
+            walletCoreDocumentsController.reIssueDocument(
+                replaced.id,
+                "",
+                allowAuthorizationFallback = false
+            )
+        ).thenReturn(flowOf(IssueDocumentsPartialState.Success(documentIds = listOf("new"))))
+    }
+
+    private suspend fun verifyGatheredOutcomes() {
+        verify(failedReIssuedDocumentDao, never()).deleteAll()
+        inOrder(failedReIssuedDocumentDao) {
+            verify(failedReIssuedDocumentDao).delete(dueDocument.id)
+            verify(failedReIssuedDocumentDao).storeAll(
+                listOf(FailedReIssuedDocument(dueDocument.id))
+            )
+        }
+        verifyReplacedDocumentIsAnnounced()
+    }
+
+    private fun verifyReplacedDocumentIsAnnounced() {
+        val broadcasts = shadowOf(RuntimeEnvironment.getApplication()).broadcastIntents
+        assertEquals(
+            listOf(
+                CoreActions.RE_ISSUANCE_WORK_REFRESH_ACTION,
+                CoreActions.RE_ISSUANCE_WORK_REFRESH_DETAILS_ACTION,
+            ),
+            broadcasts.map { intent -> intent.action },
+        )
+        assertEquals(
+            listOf("replaced"),
+            broadcasts.last().getStringArrayListExtra(CoreActions.RE_ISSUANCE_IDS_DETAILS_EXTRA),
+        )
+    }
+
+    private fun dueDocument(documentId: String): IssuedDocument = mock {
+        on { id } doReturn documentId
+        on { credentialPolicy } doReturn CredentialPolicy.OnceOnly()
+        on { getCredentials() } doReturn emptyList()
+    }
+
     private suspend fun runWorker(): ListenableWorker.Result {
         val worker =
             TestListenableWorkerBuilder<ReIssuanceWorkManager>(RuntimeEnvironment.getApplication())
@@ -337,6 +462,7 @@ class TestReIssuanceWorkManager {
                         failedReIssuedDocumentDao = failedReIssuedDocumentDao,
                         deferredScheduleDao = deferredScheduleDao,
                         walletCoreDocumentsController = walletCoreDocumentsController,
+                        logController = logController,
                     )
                 })
                 .build()

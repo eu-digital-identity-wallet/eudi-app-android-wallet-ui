@@ -21,14 +21,22 @@ import eu.europa.ec.businesslogic.controller.storage.PrefsController
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
+import org.mockito.kotlin.verifyNoMoreInteractions
+import org.mockito.kotlin.whenever
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class TestPrefsPinStorageProvider {
 
     @get:Rule
@@ -65,5 +73,41 @@ class TestPrefsPinStorageProvider {
             assertTrue(error is IllegalArgumentException)
             assertTrue(pin.isCleared)
             verifyNoInteractions(prefsController)
+        }
+
+    /**
+     * 1. A PIN is stored.
+     * 2. The right PIN and a wrong one are checked against what was stored.
+     *
+     * Expected result:
+     * The salt, the hash and the iterations are stored together, in one edit, and only the right
+     * PIN is accepted.
+     */
+    @Test
+    fun `Given a PIN, When it is stored, Then its record is written in one edit and only that PIN is valid`() =
+        coroutineRule.runTest {
+            // Given
+            val strings = argumentCaptor<Map<String, String>>()
+            val ints = argumentCaptor<Map<String, Int>>()
+
+            // When
+            provider.setPin(SecurePinImpl("135792"))
+
+            // Then
+            verify(prefsController).setAll(strings.capture(), ints.capture())
+            verifyNoMoreInteractions(prefsController)
+
+            // When
+            strings.firstValue.forEach { (key, value) ->
+                whenever(prefsController.getString(key, "")).thenReturn(value)
+            }
+            ints.firstValue.forEach { (key, value) ->
+                whenever(prefsController.getInt(key, 0)).thenReturn(value)
+            }
+
+            // Then
+            assertTrue(provider.hasPin())
+            assertTrue(provider.isPinValid(SecurePinImpl("135792")))
+            assertFalse(provider.isPinValid(SecurePinImpl("135793")))
         }
 }

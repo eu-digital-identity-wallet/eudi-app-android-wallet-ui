@@ -19,6 +19,7 @@ package eu.europa.ec.corelogic.controller
 import androidx.annotation.VisibleForTesting
 import eu.europa.ec.authenticationlogic.controller.authentication.DeviceAuthenticationResult
 import eu.europa.ec.authenticationlogic.model.BiometricCrypto
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.businesslogic.extension.safeAsync
 import eu.europa.ec.corelogic.config.VciConfig
@@ -100,6 +101,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emitAll
@@ -386,6 +388,7 @@ class WalletCoreDocumentsControllerImpl(
     private val walletWorkScheduler: WalletWorkScheduler,
     private val deferredScheduleDao: DeferredDocumentScheduleDao,
     private val walletDocumentOperationController: WalletDocumentOperationController,
+    private val logController: LogController,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     walletCore: EudiWallet? = null,
 ) : WalletCoreDocumentsController {
@@ -465,19 +468,32 @@ class WalletCoreDocumentsControllerImpl(
         }
     }
 
-    override suspend fun getScopedDocuments(locale: Locale): FetchScopedDocumentsPartialState {
-        return withContext(dispatcher) {
-            runCatching {
-
-                // every issuer is resolved on its own: one unreachable, malformed or untrusted
-                // issuer must not hide the documents offered by the others
-                val metadataPerIssuer: Map<VciConfig, GetIssuerMetadataPartialState> =
-                    openId4VciManagers.mapValues { (vciConfig, manager) ->
-                        getIssuerMetadata(
+    /**
+     * The metadata of every configured issuer, in the configured order. The issuers are asked at
+     * the same time and each has a result of its own: one that is slow, unreachable, malformed or
+     * not trusted neither delays nor hides the documents offered by the others.
+     */
+    private suspend fun getMetadataPerIssuer(): Map<VciConfig, GetIssuerMetadataPartialState> =
+        coroutineScope {
+            openId4VciManagers
+                .map { (vciConfig, manager) ->
+                    async {
+                        vciConfig to getIssuerMetadata(
                             manager = manager,
                             issuerId = vciConfig.issuerUrl
                         )
                     }
+                }
+                .awaitAll()
+                .toMap()
+        }
+
+    override suspend fun getScopedDocuments(locale: Locale): FetchScopedDocumentsPartialState {
+        return withContext(dispatcher) {
+            runCatching {
+
+                val metadataPerIssuer: Map<VciConfig, GetIssuerMetadataPartialState> =
+                    getMetadataPerIssuer()
 
                 val resolvedMetadata: List<Pair<VciConfig, CredentialIssuerMetadata>> =
                     metadataPerIssuer.mapNotNull { (vciConfig, response) ->
@@ -1172,7 +1188,8 @@ class WalletCoreDocumentsControllerImpl(
     /**
      * Runs [action] on local document metadata after Wallet Core has changed its documents.
      * [NonCancellable] lets the update finish if flow collection stops. A [CancellationException]
-     * from [action] propagates. Other exceptions leave the wallet operation's result intact.
+     * from [action] propagates. Other exceptions are logged and leave the wallet operation's result
+     * intact.
      * A factory reset clears any remaining metadata.
      */
     private suspend fun runBestEffortLocalMetadataUpdate(action: suspend () -> Unit) {
@@ -1181,9 +1198,14 @@ class WalletCoreDocumentsControllerImpl(
                 action()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure(e)
             }
         }
+    }
+
+    private fun logFailure(error: Throwable) {
+        logController.e(javaClass.simpleName, error)
     }
 
     /**
@@ -1225,7 +1247,8 @@ class WalletCoreDocumentsControllerImpl(
                 issuerTrustDao.store(IssuerTrust(identifier = documentId, verdict = verdict))
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure(e)
             }
         }
     }
@@ -1551,6 +1574,9 @@ class WalletCoreDocumentsControllerImpl(
                                 }
                                 copyReplacementBookmark(originalDocumentId, event.documentId)
                             }
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            logFailure(error)
                         }
                     }
                 }

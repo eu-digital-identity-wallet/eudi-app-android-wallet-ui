@@ -21,6 +21,8 @@ import eu.europa.ec.commonfeature.extension.toSelectiveExpandableListItems
 import eu.europa.ec.commonfeature.extension.userImageItemIds
 import eu.europa.ec.commonfeature.ui.request.model.DocumentFormatDomain
 import eu.europa.ec.commonfeature.ui.request.model.DocumentPayloadDomain
+import eu.europa.ec.commonfeature.ui.request.model.RegistrationWarningUi
+import eu.europa.ec.commonfeature.ui.request.model.RegistrationWarningVariantUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
@@ -39,8 +41,10 @@ import eu.europa.ec.uilogic.component.ListItemDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import eu.europa.ec.uilogic.extension.toggleCheckboxState
+import eu.europa.ec.uilogic.navigation.helper.IntentAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -50,25 +54,61 @@ class TestRequestViewModel {
     val coroutineRule = CoroutineTestRule()
 
     /** The shared request logic, with the flow-specific parts reduced to a fixed next screen. */
-    private class FakeRequestViewModel : RequestViewModel() {
+    private class FakeRequestViewModel(
+        private val canBeOpened: Boolean = true,
+    ) : RequestViewModel() {
+
+        var isWorkStarted = false
+            private set
+
+        var documentsToShare: List<RequestDocumentItemUi> = emptyList()
+            private set
+
         override fun getNextScreen(): String = NEXT_SCREEN
 
-        override fun doWork() {}
+        override fun init(intentAction: IntentAction?): Boolean = canBeOpened
 
-        fun show(document: RequestDocumentItemUi) {
+        override fun doWork() {
+            isWorkStarted = true
+        }
+
+        override fun updateData(updatedItems: List<RequestDocumentItemUi>) {
+            super.updateData(updatedItems)
+            documentsToShare = updatedItems
+        }
+
+        fun show(
+            document: RequestDocumentItemUi,
+            claimsAreSelectable: Boolean = true,
+            registrationWarning: RegistrationWarningUi? = null,
+        ) {
             setState {
                 copy(
                     isLoading = false,
-                    requestDataUi = RequestDataUi.Single(
-                        combination = RequestCombinationUi(
-                            documents = listOf(document),
-                            matches = emptyList(),
-                            transactionData = null,
-                        ),
+                    requestDataUi = RequestDataUi.Single(combination = document.toCombination()),
+                    claimsAreSelectable = claimsAreSelectable,
+                    registrationWarning = registrationWarning,
+                )
+            }
+        }
+
+        fun showOptions(vararg documents: RequestDocumentItemUi) {
+            setState {
+                copy(
+                    isLoading = false,
+                    requestDataUi = RequestDataUi.Multiple(
+                        combinations = documents.map { it.toCombination() },
+                        selectedIndex = 0,
                     ),
                 )
             }
         }
+
+        private fun RequestDocumentItemUi.toCombination() = RequestCombinationUi(
+            documents = listOf(this),
+            matches = emptyList(),
+            transactionData = null,
+        )
     }
 
     private val viewModel = FakeRequestViewModel()
@@ -185,6 +225,139 @@ class TestRequestViewModel {
                 assertEquals(Effect.Navigation.SwitchScreen(NEXT_SCREEN), awaitItem())
             }
         }
+
+    @Test
+    fun `Given a request that can be opened or not, When the screen opens, Then only the first is loaded`() {
+        // Given
+        val openable = FakeRequestViewModel(canBeOpened = true)
+        val refused = FakeRequestViewModel(canBeOpened = false)
+
+        // When
+        openable.handleEvents(Event.Init(intentAction = null))
+        refused.handleEvents(Event.Init(intentAction = null))
+
+        // Then
+        assertTrue(openable.isWorkStarted)
+        assertFalse(refused.isWorkStarted)
+    }
+
+    @Test
+    fun `Given claims the user can choose, When none is ticked, Then Share is off`() {
+        // Given
+        val document = document(keys = listOf("family_name"))
+
+        // When
+        viewModel.show(document)
+        val withOneTicked = viewModel.viewState.value.allowShare
+        viewModel.show(document.withUnchecked("family_name"))
+        val withNoneTicked = viewModel.viewState.value.allowShare
+
+        // Then
+        assertTrue(withOneTicked)
+        assertFalse(withNoneTicked)
+    }
+
+    @Test
+    fun `Given claims shared as a whole, When the document is shown, Then Share is on without a tick`() {
+        // When
+        viewModel.show(
+            document = document(keys = listOf("family_name"), selectable = false),
+            claimsAreSelectable = false,
+        )
+
+        // Then
+        assertTrue(viewModel.viewState.value.allowShare)
+    }
+
+    @Test
+    fun `Given a warning about the requester, When the user accepts it or takes that back, Then Share follows`() {
+        // Given
+        viewModel.show(
+            document = document(keys = listOf("family_name")),
+            registrationWarning = RegistrationWarningUi(
+                variant = RegistrationWarningVariantUi.NOT_VERIFIED,
+                riskAccepted = false,
+            ),
+        )
+        val beforeAccepting = viewModel.viewState.value.allowShare
+
+        // When
+        viewModel.handleEvents(Event.RegistrationRiskToggled(isAccepted = true))
+        val afterAccepting = viewModel.viewState.value.allowShare
+        viewModel.handleEvents(Event.RegistrationRiskToggled(isAccepted = false))
+        val afterTakingBack = viewModel.viewState.value.allowShare
+
+        // Then
+        assertFalse(beforeAccepting)
+        assertTrue(afterAccepting)
+        assertFalse(afterTakingBack)
+    }
+
+    @Test
+    fun `Given Share is off, When it is pressed, Then nothing happens`() =
+        coroutineRule.runTest {
+            // Given
+            viewModel.show(document(keys = listOf("family_name")).withUnchecked("family_name"))
+
+            viewModel.effect.runFlowTest {
+                // When
+                viewModel.handleEvents(Event.StickyButtonPressed)
+
+                // Then
+                expectNoEvents()
+            }
+        }
+
+    @Test
+    fun `Given two options, When the second is chosen, Then its documents are the ones to share`() {
+        // Given
+        val first = document(keys = listOf("family_name"), docId = "first")
+        val second = document(keys = listOf("family_name"), docId = "second")
+        viewModel.showOptions(first, second)
+
+        // When
+        viewModel.handleEvents(Event.CombinationSelected(index = 1))
+
+        // Then
+        assertEquals(listOf(second), viewModel.viewState.value.requestDataUi.selectedDocuments)
+        assertEquals(listOf(second), viewModel.documentsToShare)
+    }
+
+    @Test
+    fun `Given two options, When one that does not exist is chosen, Then the choice stays`() {
+        // Given
+        val first = document(keys = listOf("family_name"), docId = "first")
+        val second = document(keys = listOf("family_name"), docId = "second")
+        viewModel.showOptions(first, second)
+
+        // When
+        viewModel.handleEvents(Event.CombinationSelected(index = 2))
+
+        // Then
+        assertEquals(listOf(first), viewModel.viewState.value.requestDataUi.selectedDocuments)
+    }
+
+    @Test
+    fun `Given a ticked claim, When it is pressed twice, Then the user is warned first and it is unticked next`() {
+        // Given
+        val document = document(keys = listOf("family_name"))
+        val claimId = document.headerUi.nestedItems.single().header.itemId
+        viewModel.show(document)
+
+        // When
+        viewModel.handleEvents(Event.UserIdentificationClicked(itemId = claimId))
+        val afterWarning = viewModel.viewState.value
+        viewModel.handleEvents(Event.UserIdentificationClicked(itemId = claimId))
+
+        // Then
+        assertEquals(RequestBottomSheetContent.Warning, afterWarning.sheetContent)
+        assertTrue(afterWarning.allowShare)
+        assertFalse(viewModel.viewState.value.allowShare)
+        assertEquals(
+            listOf(document.withUnchecked("family_name")),
+            viewModel.documentsToShare
+        )
+    }
 
     private fun document(
         keys: List<String>,

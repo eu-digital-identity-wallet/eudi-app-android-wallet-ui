@@ -17,6 +17,7 @@
 package eu.europa.ec.presentationfeature.interactor
 
 import android.content.Intent
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.extension.ifEmptyOrNull
 import eu.europa.ec.businesslogic.extension.safeAsync
 import eu.europa.ec.businesslogic.provider.UuidProvider
@@ -69,6 +70,7 @@ class PresentationSuccessInteractorImpl(
     private val resourceProvider: ResourceProvider,
     private val uuidProvider: UuidProvider,
     private val configUILogic: ConfigUILogic,
+    private val logController: LogController,
     walletCorePresentationController: WalletCorePresentationController? = null
 ) : PresentationSuccessInteractor,
     ScopedPresentationInteractorDelegate(walletCorePresentationController) {
@@ -145,7 +147,8 @@ class PresentationSuccessInteractorImpl(
 
                         documentsUi.add(disclosedDocumentUi)
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    logFailure(e)
                 }
             }
 
@@ -183,5 +186,9 @@ class PresentationSuccessInteractorImpl(
 
     override fun stopPresentation() {
         walletCorePresentationController.stopPresentation()
+    }
+
+    private fun logFailure(error: Throwable) {
+        logController.e(javaClass.simpleName, error)
     }
 }

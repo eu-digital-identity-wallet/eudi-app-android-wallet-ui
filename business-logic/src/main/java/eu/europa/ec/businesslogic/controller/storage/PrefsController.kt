@@ -63,6 +63,12 @@ interface PrefsController {
     suspend fun getLong(key: String, defaultValue: Long): Long
     suspend fun getBool(key: String, defaultValue: Boolean): Boolean
     suspend fun setInt(key: String, value: Int)
+
+    /**
+     * Stores [strings] and [ints] in a single edit, for values that belong together: either all of
+     * them are stored or none.
+     */
+    suspend fun setAll(strings: Map<String, String>, ints: Map<String, Int>)
     suspend fun getInt(key: String, defaultValue: Int): Int
 }
 
@@ -150,6 +156,13 @@ class PrefsControllerImpl(
     override suspend fun setInt(key: String, value: Int) {
         edit { prefs ->
             prefs[intPreferencesKey(key)] = value
+        }
+    }
+
+    override suspend fun setAll(strings: Map<String, String>, ints: Map<String, Int>) {
+        edit { prefs ->
+            strings.forEach { (key, value) -> prefs[stringPreferencesKey(key)] = value }
+            ints.forEach { (key, value) -> prefs[intPreferencesKey(key)] = value }
         }
     }
 

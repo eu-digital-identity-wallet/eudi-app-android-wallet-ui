@@ -16,6 +16,7 @@
 
 package eu.europa.ec.proximityfeature.di
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
@@ -85,11 +86,13 @@ fun provideProximitySuccessInteractor(
     resourceProvider: ResourceProvider,
     uuidProvider: UuidProvider,
     configUILogic: ConfigUILogic,
+    logController: LogController,
 ): ProximitySuccessInteractor {
     return ProximitySuccessInteractorImpl(
         walletCoreDocumentsController,
         resourceProvider,
         uuidProvider,
         configUILogic,
+        logController,
     )
 }

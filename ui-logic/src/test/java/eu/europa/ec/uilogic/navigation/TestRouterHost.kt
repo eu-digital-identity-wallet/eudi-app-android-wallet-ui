@@ -173,6 +173,22 @@ class TestRouterHost {
     }
 
     @Test
+    fun `Given a screen with another one opened above it, When isScreenInForeground is read, Then it is true only for the one in front`() {
+        // Given
+        navController.navigate(addDocument.screenRoute)
+        navController.navigate(signing.screenRoute)
+
+        // When
+        val isLowerScreenInForeground = routerHost.isScreenInForeground(addDocument)
+        val isUpperScreenInForeground = routerHost.isScreenInForeground(signing)
+
+        // Then
+        assertFalse(isLowerScreenInForeground)
+        assertTrue(isUpperScreenInForeground)
+        assertTrue(routerHost.isScreenOnBackStackOrForeground(addDocument))
+    }
+
+    @Test
     fun `Given a protected-flow screen in front, When isInProtectedFlow is read, Then it is true only there`() {
         // Given
         navController.navigate(DashboardScreens.Dashboard.screenRoute)

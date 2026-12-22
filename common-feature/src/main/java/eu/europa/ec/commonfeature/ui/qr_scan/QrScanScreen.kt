@@ -282,7 +282,7 @@ private fun OpenCamera(
                             imageAnalysis
                         )
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        onEventSend(Event.CameraFailed(e))
                     }
                     previewView
                 }

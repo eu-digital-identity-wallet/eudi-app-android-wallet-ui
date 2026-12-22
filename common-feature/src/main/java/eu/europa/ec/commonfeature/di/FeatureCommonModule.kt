@@ -24,6 +24,7 @@ import eu.europa.ec.authenticationlogic.controller.session.SessionController
 import eu.europa.ec.authenticationlogic.controller.storage.BiometryStorageController
 import eu.europa.ec.authenticationlogic.controller.storage.PinStorageController
 import eu.europa.ec.authenticationlogic.controller.throttle.PinThrottleController
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.businesslogic.validator.FormValidator
 import eu.europa.ec.commonfeature.interactor.BiometricInteractor
@@ -121,7 +122,8 @@ fun provideDeviceAuthenticationInteractor(
 }
 
 fun provideQrScanInteractor(
-    formValidator: FormValidator
+    formValidator: FormValidator,
+    logController: LogController,
 ): QrScanInteractor {
-    return QrScanInteractorImpl(formValidator)
+    return QrScanInteractorImpl(formValidator, logController)
 }

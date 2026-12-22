@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.controller
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.extension.recordedRegistrationCheckOf
 import eu.europa.ec.corelogic.extension.toCommunicationMethodDomainOrNull
 import eu.europa.ec.corelogic.extension.toCoreTransactionLog
@@ -106,6 +107,7 @@ class WalletCoreTransactionLogControllerImpl(
     private val transactionLogDao: TransactionLogDao,
     private val resourceProvider: ResourceProvider,
     private val transactionDataTypes: List<TransactionDataType>,
+    private val logController: LogController,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     coroutineScope: CoroutineScope = CoroutineScope(dispatcher + SupervisorJob()),
 ) : WalletCoreTransactionLogController {
@@ -306,6 +308,7 @@ class WalletCoreTransactionLogControllerImpl(
             persist(entry = entry, parentPresentationId = null, communicationMethod = null)
         }.onFailure { error ->
             if (error is CancellationException) throw error
+            logController.e(javaClass.simpleName, error)
         }
     }
 
@@ -319,6 +322,7 @@ class WalletCoreTransactionLogControllerImpl(
             )
         }.onFailure { error ->
             if (error is CancellationException) throw error
+            logController.e(javaClass.simpleName, error)
         }
     }
 

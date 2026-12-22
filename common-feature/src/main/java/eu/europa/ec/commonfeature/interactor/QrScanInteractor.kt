@@ -18,16 +18,20 @@ package eu.europa.ec.commonfeature.interactor
 
 import android.content.Context
 import android.net.Uri
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.validator.FormValidator
 import eu.europa.ec.eudi.rqesui.infrastructure.EudiRQESUi
 import eu.europa.ec.eudi.rqesui.infrastructure.RemoteUri
 
 interface QrScanInteractor : FormValidator {
     fun launchRqesSdk(context: Context, uri: Uri)
+
+    fun logCameraFailure(error: Throwable)
 }
 
 class QrScanInteractorImpl(
-    private val formValidator: FormValidator
+    private val formValidator: FormValidator,
+    private val logController: LogController,
 ) : FormValidator by formValidator, QrScanInteractor {
 
     override fun launchRqesSdk(context: Context, uri: Uri) {
@@ -35,5 +39,9 @@ class QrScanInteractorImpl(
             context = context,
             remoteUri = RemoteUri(uri)
         )
+    }
+
+    override fun logCameraFailure(error: Throwable) {
+        logController.e(javaClass.simpleName, error)
     }
 }

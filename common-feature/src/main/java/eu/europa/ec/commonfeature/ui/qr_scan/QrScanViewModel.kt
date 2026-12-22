@@ -61,6 +61,7 @@ sealed class Event : ViewEvent {
     data object GoBack : Event()
     data class OnQrScanned(val context: Context, val resultQr: String) : Event()
     data object CameraAccessGranted : Event()
+    data class CameraFailed(val error: Throwable) : Event()
     data object ShowPermissionRational : Event()
     data object GoToAppSettings : Event()
 }
@@ -112,6 +113,8 @@ class QrScanViewModel(
                     copy(hasCameraPermission = true)
                 }
             }
+
+            is Event.CameraFailed -> interactor.logCameraFailure(event.error)
 
             is Event.ShowPermissionRational -> {
                 setState {

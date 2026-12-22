@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.controller
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.corelogic.extension.toDataDeletionRequestEntry
 import eu.europa.ec.corelogic.extension.toDpaReportEntry
@@ -61,6 +62,7 @@ class WalletCoreTransactionRecordingControllerImpl(
     private val transactionLogManager: TransactionLogManager,
     private val walletCoreTransactionLogController: WalletCoreTransactionLogController,
     private val resourceProvider: ResourceProvider,
+    private val logController: LogController,
 ) : WalletCoreTransactionRecordingController {
 
     private val genericErrorMsg: String
@@ -79,6 +81,7 @@ class WalletCoreTransactionRecordingControllerImpl(
             }
         }.onFailure { error ->
             if (error is CancellationException) throw error
+            logController.e(javaClass.simpleName, error)
         }
     }
 

@@ -86,7 +86,7 @@ class PresentationRequestViewModel(
         )
     }
 
-    override fun init(intentAction: IntentAction?) {
+    override fun init(intentAction: IntentAction?): Boolean {
         val requestUriConfig = uiSerializer.fromBase64(
             requestUriConfigRaw,
             RequestUriConfig::class.java,
@@ -103,7 +103,7 @@ class PresentationRequestViewModel(
                     )
                 )
             }
-            return
+            return false
         }
 
         setState {
@@ -114,6 +114,7 @@ class PresentationRequestViewModel(
         }
 
         interactor.setConfig(requestUriConfig, intentAction)
+        return true
     }
 
     override fun doWork() {
@@ -223,6 +224,10 @@ class PresentationRequestViewModel(
         interactor.updateRequestedDocuments(
             selectedCombination = viewState.value.requestDataUi.selectedCombination,
         )
+    }
+
+    override fun declineRequest() {
+        interactor.declineRequest()
     }
 
     override fun cleanUp() {

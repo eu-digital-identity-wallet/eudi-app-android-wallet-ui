@@ -35,7 +35,6 @@ moduleConfig {
 dependencies {
     implementation(project(LibraryModule.ResourcesLogic.path))
     implementation(libs.gson)
-    implementation(libs.google.phonenumber)
     implementation(libs.timber)
     implementation(libs.androidx.datastore.prefs)
     implementation(libs.androidx.datastore.core)

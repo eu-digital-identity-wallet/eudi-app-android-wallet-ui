@@ -16,12 +16,14 @@
 
 package eu.europa.ec.corelogic.controller
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.VciConfig
 import eu.europa.ec.corelogic.config.WalletCoreConfig
 import eu.europa.ec.corelogic.util.mockedDeferredConfig
 import eu.europa.ec.corelogic.util.mockedDocumentOperationState
 import eu.europa.ec.corelogic.worker.WalletWorkScheduler
+import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadata
 import eu.europa.ec.eudi.openid4vci.CredentialOffer
 import eu.europa.ec.eudi.wallet.EudiWallet
 import eu.europa.ec.eudi.wallet.document.DeferredDocument
@@ -54,6 +56,8 @@ import eu.europa.ec.storagelogic.model.RevocationStatus
 import eu.europa.ec.storagelogic.model.RevokedDocument
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,6 +92,7 @@ import org.mockito.kotlin.whenever
 import java.net.URL
 import java.net.URLEncoder
 import java.security.cert.CertificateExpiredException
+import java.util.Locale
 
 class TestWalletCoreDocumentsController {
 
@@ -129,6 +134,9 @@ class TestWalletCoreDocumentsController {
 
     @Mock
     private lateinit var walletDocumentOperationController: WalletDocumentOperationController
+
+    @Mock
+    private lateinit var logController: LogController
 
     private lateinit var controller: WalletCoreDocumentsController
 
@@ -203,6 +211,7 @@ class TestWalletCoreDocumentsController {
             walletWorkScheduler = walletWorkScheduler,
             deferredScheduleDao = deferredScheduleDao,
             walletDocumentOperationController = walletDocumentOperationController,
+            logController = logController,
             dispatcher = coroutineRule.testDispatcher,
             walletCore = eudiWallet,
         )
@@ -670,6 +679,116 @@ class TestWalletCoreDocumentsController {
             // Then
             assertTrue(controller.hasReIssuanceFailed("pid"))
             assertFalse(controller.hasReIssuanceFailed("otherPid"))
+        }
+
+    /**
+     * 1. The first issuer does not answer yet and the second one cannot be reached.
+     * 2. Then the first one cannot be reached either.
+     *
+     * Expected result:
+     * The second issuer is asked while the first one is still awaited, and the reason shown is that
+     * of the first issuer in the configured order.
+     */
+    @Test
+    fun `Given an issuer that is slow, When the documents on offer are fetched, Then the other issuer is asked at the same time`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            val firstAnswer = CompletableDeferred<Result<CredentialIssuerMetadata>>()
+            whenever(firstIssuerManager.getIssuerMetadata(any()))
+                .doSuspendableAnswer { firstAnswer.await() }
+            whenever(configuredIssuerManager.getIssuerMetadata(any()))
+                .doSuspendableAnswer { Result.failure(IllegalStateException("second")) }
+
+            // When
+            val result = coroutineRule.testScope.async {
+                controller.getScopedDocuments(Locale.ENGLISH)
+            }
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            verify(configuredIssuerManager).getIssuerMetadata(CONFIGURED_ISSUER)
+
+            // When
+            firstAnswer.complete(Result.failure(IllegalStateException("first")))
+
+            // Then
+            assertEquals(
+                FetchScopedDocumentsPartialState.Failure(errorMessage = "first"),
+                result.await()
+            )
+        }
+
+    /**
+     * 1. The request to the first issuer is cancelled inside the library, as a time limit does.
+     * 2. The second issuer is not trusted.
+     *
+     * Expected result:
+     * Only the first issuer fails, so the answer of the second one is reported.
+     */
+    @Test
+    fun `Given an issuer whose request is cut off, When the documents on offer are fetched, Then the other issuer keeps its result`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            whenever(firstIssuerManager.getIssuerMetadata(any()))
+                .doSuspendableAnswer { throw CancellationException("cut off") }
+            whenever(configuredIssuerManager.getIssuerMetadata(any())).doSuspendableAnswer {
+                Result.failure(IssuerNotTrustedException(message = "untrusted"))
+            }
+
+            // When
+            val result = controller.getScopedDocuments(Locale.ENGLISH)
+
+            // Then
+            assertEquals(FetchScopedDocumentsPartialState.NoTrustedIssuers, result)
+        }
+
+    /**
+     * 1. Core issues one document and defers another.
+     * 2. Neither the issuer's trust nor the schedule can be stored.
+     *
+     * Expected result:
+     * Both failures are logged and the issuance keeps its result.
+     */
+    @Test
+    fun `Given the records of an issuance cannot be stored, When it finishes, Then the failures are logged and the result stays`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            val deferred = mockedDeferredDocument()
+            val trustError = IllegalStateException("trust")
+            val scheduleError = IllegalStateException("schedule")
+            whenever(issuerTrustDao.store(any())).thenThrow(trustError)
+            whenever(deferredScheduleDao.store(any())).thenThrow(scheduleError)
+            doAnswer { invocation ->
+                val onIssueEvent = invocation.getArgument<OpenId4VciManager.OnIssueEvent>(4)
+                onIssueEvent(IssueEvent.Started(total = 2))
+                onIssueEvent(IssueEvent.DocumentIssued(pid))
+                onIssueEvent(IssueEvent.DocumentDeferred(deferred))
+                onIssueEvent(IssueEvent.Finished(issuedDocuments = listOf("pid", DEFERRED_ID)))
+            }.whenever(configuredIssuerManager).issueDocumentByConfigurationIdentifiers(
+                eq(CONFIGURED_ISSUER),
+                any(),
+                anyOrNull(),
+                anyOrNull(),
+                any(),
+            )
+
+            // When
+            val result = controller.issueDocuments(
+                issuanceMethod = IssuanceMethod.OPENID4VCI,
+                configIds = listOf("pid", "mdl"),
+                issuerId = CONFIGURED_ISSUER,
+            ).first()
+
+            // Then
+            assertEquals(
+                IssueDocumentsPartialState.Success(documentIds = listOf("pid", DEFERRED_ID)),
+                result,
+            )
+            verify(logController).e("WalletCoreDocumentsControllerImpl", trustError)
+            verify(logController).e("WalletCoreDocumentsControllerImpl", scheduleError)
         }
 
     /**

@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.controller
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.eudi.wallet.dcapi.registration.DCAPIRegistration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -29,9 +30,10 @@ import kotlinx.coroutines.sync.withLock
  * it through [clearAround]. While the user has turned the Digital Credential API off
  * (`DCAPISettingProvider`), an update clears the registry instead of filling it, so the wallet
  * advertises no documents; calling [registerCredentials] after the setting changes applies it.
- * A registry that cannot be cleared, for example on a device without Google Play services, does
- * not fail an update: Wallet Core runs updates in a coroutine with no handler, where an exception
- * would end the process. Requests that still arrive are declined by the activity.
+ * A registry that cannot be cleared, for example on a device without Google Play services, is
+ * logged and does not fail an update: Wallet Core runs updates in a coroutine with no handler,
+ * where an exception would end the process. Requests that still arrive are declined by the
+ * activity.
  * Documents the revocation check has blocked are left out of each update ([excludedDocumentIds]);
  * when the blocked documents cannot be read, the update clears the registry instead.
  */
@@ -55,6 +57,7 @@ class WalletCoreDCAPIRegistrationControllerImpl(
     private val clearRegistry: suspend () -> Unit,
     private val isEnabled: suspend () -> Boolean,
     private val getBlockedDocumentIds: suspend () -> Set<String>,
+    private val logController: LogController,
 ) : WalletCoreDCAPIRegistrationController {
 
     private val mutex = Mutex()
@@ -102,17 +105,19 @@ class WalletCoreDCAPIRegistrationControllerImpl(
             getBlockedDocumentIds()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logController.e(javaClass.simpleName, e)
             null
         }
 
-    /** Clears the registry; a failure of the system service is ignored, see the interface. */
+    /** Clears the registry; a failure of the system service is only logged, see the interface. */
     private suspend fun clearRegistryIgnoringFailure() {
         try {
             clearRegistry()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logController.e(javaClass.simpleName, e)
         }
     }
 

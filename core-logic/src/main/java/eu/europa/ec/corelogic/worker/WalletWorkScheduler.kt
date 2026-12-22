@@ -30,7 +30,6 @@ import eu.europa.ec.corelogic.controller.WalletResetStatus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.toJavaDuration
 
@@ -92,7 +91,7 @@ class WalletWorkSchedulerImpl(
     private val workManager: WorkManager
         get() = WorkManager.getInstance(context)
 
-    private val startupCheckScheduled = AtomicBoolean(false)
+    private var isStartupCheckScheduled = false
     private var isStopped = false
 
     @Synchronized
@@ -115,7 +114,8 @@ class WalletWorkSchedulerImpl(
     @Synchronized
     override fun scheduleStartupCheck() {
         if (isStopped) return
-        if (!startupCheckScheduled.compareAndSet(false, true)) return
+        if (isStartupCheckScheduled) return
+        isStartupCheckScheduled = true
         workManager.enqueueUniqueWork(
             RevocationWorkManager.REVOCATION_ON_START_WORK_NAME,
             ExistingWorkPolicy.KEEP,

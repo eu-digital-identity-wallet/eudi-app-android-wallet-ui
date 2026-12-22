@@ -17,6 +17,7 @@
 package eu.europa.ec.corelogic.controller
 
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.eudi.wallet.document.Document
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
@@ -87,6 +88,7 @@ class WalletCoreResetControllerImpl(
     private val clearDatabase: () -> Unit,
     private val deleteLogFiles: () -> Unit,
     private val deleteCacheFiles: () -> Unit,
+    private val logController: LogController,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : WalletCoreResetController {
 
@@ -104,7 +106,8 @@ class WalletCoreResetControllerImpl(
             resetStatus.setResetting(true)
             val result = try {
                 runSteps()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure(e)
                 failure()
             } finally {
                 resetStatus.setResetting(false)
@@ -112,7 +115,8 @@ class WalletCoreResetControllerImpl(
             if (result is ResetWalletPartialState.Failure) {
                 try {
                     scheduleBackgroundWork()
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    logFailure(e)
                 }
             }
             result
@@ -161,8 +165,13 @@ class WalletCoreResetControllerImpl(
     private suspend fun deleteDocument(document: Document) {
         try {
             walletCoreDocumentsController.deleteDocumentForReset(documentId = document.id).first()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure(e)
         }
+    }
+
+    private fun logFailure(error: Throwable) {
+        logController.e(javaClass.simpleName, error)
     }
 
     private fun failure() =

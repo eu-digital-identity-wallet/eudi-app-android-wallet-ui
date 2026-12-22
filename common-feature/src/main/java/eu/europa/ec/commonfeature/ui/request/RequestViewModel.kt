@@ -134,7 +134,14 @@ abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
     abstract fun getNextScreen(): String
     abstract fun doWork()
 
-    open fun init(intentAction: IntentAction?) {}
+    /**
+     * Prepares the request before [doWork] loads it. Returns false when it cannot be opened; the
+     * screen then keeps the error shown here.
+     */
+    open fun init(intentAction: IntentAction?): Boolean = true
+
+    /** Called when the user leaves the request without sharing, before the screen closes. */
+    open fun declineRequest() {}
 
     /**
      * Called during [NavigationType.Pop].
@@ -156,8 +163,7 @@ abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
     override fun handleEvents(event: Event) {
         when (event) {
             is Event.Init -> {
-                init(event.intentAction)
-                doWork()
+                if (init(event.intentAction)) doWork()
             }
 
             is Event.DoWork -> doWork()
@@ -170,6 +176,7 @@ abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
 
             is Event.OnBack -> {
                 if (viewState.value.bottomSheetClosingInProgress) return
+                declineRequest()
                 handleOnBack()
             }
 
