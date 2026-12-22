@@ -29,6 +29,7 @@ import eu.europa.ec.presentationfeature.interactor.PresentationRequestInteractor
 import eu.europa.ec.presentationfeature.interactor.PresentationRequestInteractorPartialState
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
+import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
 import eu.europa.ec.testfeature.util.mockedRelyingPartyDomain
 import eu.europa.ec.testlogic.extension.runFlowTest
 import eu.europa.ec.testlogic.extension.runTest
@@ -49,6 +50,8 @@ import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -83,6 +86,7 @@ class TestPresentationRequestViewModel {
         closeable = MockitoAnnotations.openMocks(this)
         startKoin {}
 
+        whenever(resourceProvider.genericErrorMessage()).thenReturn(mockedGenericErrorMessage)
         whenever(resourceProvider.getString(R.string.request_relying_party_default_name))
             .thenReturn(mockedDefaultName)
         mockConfig(mode = remoteMode)
@@ -106,6 +110,23 @@ class TestPresentationRequestViewModel {
             closeable.close()
         }
     }
+
+    @Test
+    fun `Given a Digital Credential API request without its intent, When the screen opens, Then the generic error stays and nothing is loaded`() =
+        coroutineRule.runTest {
+            // Given
+            mockConfig(mode = PresentationMode.DcApi(initiatorRoute = mockedInitiatorRoute))
+
+            // When
+            viewModel.handleEvents(Event.Init(intentAction = null))
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            assertEquals(mockedGenericErrorMessage, viewModel.viewState.value.error?.errorSubTitle)
+            assertFalse(viewModel.viewState.value.isLoading)
+            verify(interactor, never()).setConfig(any(), anyOrNull())
+            verify(interactor, never()).getRequestDocuments()
+        }
 
     @Test
     fun `Given a Digital Credential API request with its intent, When the screen opens, Then the request is loaded`() =
