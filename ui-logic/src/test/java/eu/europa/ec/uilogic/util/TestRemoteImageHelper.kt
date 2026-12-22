@@ -16,6 +16,8 @@
 
 package eu.europa.ec.uilogic.util
 
+import android.content.Context
+import coil3.svg.SvgDecoder
 import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -29,15 +31,22 @@ import okio.BufferedSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.io.IOException
 
+@RunWith(RobolectricTestRunner::class)
 class TestRemoteImageHelper {
+
+    private val context: Context = RuntimeEnvironment.getApplication()
 
     private val request = Request.Builder().url("https://issuer.example/logo.png").build()
 
@@ -141,6 +150,19 @@ class TestRemoteImageHelper {
         assertTrue(remoteImageHttpClient.interceptors.any { interceptor -> interceptor is ResponseSizeLimit })
         assertTrue(
             remoteImageHttpClient.networkInterceptors.any { interceptor -> interceptor is SameOriginRedirects }
+        )
+    }
+
+    @Test
+    fun `Given two images, When their loader is asked for, Then they share one that also reads SVG`() {
+        // When
+        val first = getRemoteImageLoader(context)
+        val second = getRemoteImageLoader(context)
+
+        // Then
+        assertSame(first, second)
+        assertTrue(
+            first.components.decoderFactories.any { factory -> factory is SvgDecoder.Factory }
         )
     }
 

@@ -16,6 +16,10 @@
 
 package eu.europa.ec.uilogic.util
 
+import android.content.Context
+import coil3.ImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.svg.SvgDecoder
 import eu.europa.ec.uilogic.navigation.helper.isOpenableExternalLink
 import okhttp3.Interceptor
 import okhttp3.MediaType
@@ -49,6 +53,23 @@ internal val remoteImageHttpClient: OkHttpClient by lazy {
         .addNetworkInterceptor(SameOriginRedirects())
         .build()
 }
+
+private var sharedRemoteImageLoader: ImageLoader? = null
+
+/**
+ * The loader of remote images, which downloads them with [remoteImageHttpClient]. There is one for
+ * the whole app, so that its memory cache serves every screen: an image that several documents
+ * share, or that is shown again after a return to a screen, is decoded once.
+ */
+@Synchronized
+internal fun getRemoteImageLoader(context: Context): ImageLoader =
+    sharedRemoteImageLoader ?: ImageLoader.Builder(context.applicationContext)
+        .components {
+            add(SvgDecoder.Factory())
+            add(OkHttpNetworkFetcherFactory(callFactory = { remoteImageHttpClient }))
+        }
+        .build()
+        .also { sharedRemoteImageLoader = it }
 
 /**
  * Fails a request that a redirect has taken off `https` or off the origin of the image first asked
