@@ -117,7 +117,7 @@ class FilterValidatorImpl(
     private var searchQuery: String = ""
 
     // Collection
-    private lateinit var initialList: FilterableList
+    private var initialList: FilterableList = FilterableList(items = emptyList())
 
     // Flow
     private val emissionMutableFlow = MutableSharedFlow<FilterValidatorPartialState>()
