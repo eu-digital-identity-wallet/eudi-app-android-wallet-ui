@@ -55,13 +55,14 @@ import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.navigation.helper.hasDeepLink
 import eu.europa.ec.uilogic.navigation.helper.isOpenableExternalLink
 import eu.europa.ec.uilogic.serializer.UiSerializer
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.net.URI
 
 data class State(
     val offerUiConfig: OfferUiConfig,
 
-    val isLoading: Boolean = false,
+    val isLoading: Boolean = true,
     val relyingPartyHeader: RelyingPartyHeaderUi? = null,
     val error: ContentErrorConfig? = null,
     val isInitialised: Boolean = false,
@@ -143,6 +144,7 @@ class DocumentOfferViewModel(
 
     private var _documentOfferInteractor: DocumentOfferInteractor? = documentOfferInteractor
     private var displayLanguageTags: String? = null
+    private var resolveOfferJob: Job? = null
 
     private val documentOfferInteractor: DocumentOfferInteractor
         get() = _documentOfferInteractor
@@ -166,7 +168,8 @@ class DocumentOfferViewModel(
         when (event) {
             is Event.Init -> {
                 val state = viewState.value
-                if (!state.isInitialised && !state.isLoading) {
+                val isResolvingOffer = resolveOfferJob != null && state.isLoading
+                if (!state.isInitialised && !isResolvingOffer) {
                     resolveDocumentOffer(
                         offerUri = state.offerUiConfig.offerUri,
                         deepLink = event.deepLink
@@ -316,7 +319,8 @@ class DocumentOfferViewModel(
                 error = null
             )
         }
-        viewModelScope.launch {
+        resolveOfferJob?.cancel()
+        resolveOfferJob = viewModelScope.launch {
             documentOfferInteractor.resolveDocumentOffer(
                 offerUri = offerUri
             ).collect { response ->

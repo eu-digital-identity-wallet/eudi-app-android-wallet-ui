@@ -26,15 +26,22 @@ import eu.europa.ec.issuancefeature.ui.offer.model.DocumentOfferUi
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
+import eu.europa.ec.uilogic.component.ListItemDataUi
+import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.config.ConfigNavigation
 import eu.europa.ec.uilogic.config.NavigationType
 import eu.europa.ec.uilogic.serializer.UiSerializer
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runCurrent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -121,44 +128,122 @@ class TestDocumentOfferViewModel {
     fun `Given a verified issuer with a privacy policy that is not an https web address, When the offer is resolved, Then no policy link is shown`() =
         coroutineRule.runTest {
             // Given
-            val languageTags = "el-GR"
-            val localizedOffer = DocumentOfferUi(
-                issuerName = "Εκδότης",
-                issuerLogo = null,
-                documents = emptyList(),
-            )
-            whenever(interactor.getLocalizedOffer(OFFER_URI, languageTags)).thenReturn(
-                localizedOffer
-            )
-
-            // When
-            listOf(
+            val refusedUrls = listOf(
                 "http://issuer.example/privacy",
                 "javascript:alert(1)",
                 "eudi-wallet://dashboard",
                 "intent://issuer.example#Intent;scheme=https;end",
-            ).forEach { url ->
+            )
+
+            refusedUrls.forEach { url ->
+                // When
                 resolveOffer(privacyPolicyUrl = url)
-                val initialHeader = viewModel.viewState.value.relyingPartyHeader
-                assertEquals(url, ISSUER_NAME, initialHeader?.relyingParty?.name)
-                assertNull(url, initialHeader?.privacyPolicyUrl)
 
-                viewModel.setEvent(Event.Init(deepLink = null))
-                viewModel.setEvent(Event.LanguageTagsChanged(languageTags))
-                coroutineRule.testScope.runCurrent()
-
+                // Then
                 val header = viewModel.viewState.value.relyingPartyHeader
-                assertEquals(url, localizedOffer.issuerName, header?.relyingParty?.name)
+                assertEquals(url, ISSUER_NAME, header?.relyingParty?.name)
                 assertNull(url, header?.privacyPolicyUrl)
-                assertFalse(viewModel.viewState.value.allowAccept)
             }
-
-            // Then
-            verify(interactor, times(4)).resolveDocumentOffer(OFFER_URI)
         }
 
+    @Test
+    fun `Given an offer on screen, When the language changes, Then the issuer and its documents follow`() =
+        coroutineRule.runTest {
+            // Given
+            val greekOffer = offer(issuerName = "Εκδότης", documentName = "Άδεια οδήγησης")
+            whenever(interactor.getLocalizedOffer(OFFER_URI, "el-GR")).thenReturn(greekOffer)
+            openOffer(
+                flowOf(
+                    ResolveDocumentOfferInteractorPartialState.Success(
+                        offer = offer(issuerName = ISSUER_NAME, documentName = "Driving licence"),
+                        txCodeLength = null,
+                        issuerRegistration = IssuerRegistrationDomain.NotEvaluated,
+                    )
+                )
+            )
+
+            // When
+            viewModel.setEvent(Event.Init(deepLink = null))
+            viewModel.setEvent(Event.LanguageTagsChanged("el-GR"))
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            val state = viewModel.viewState.value
+            assertEquals("Εκδότης", state.relyingPartyHeader?.relyingParty?.name)
+            assertEquals(greekOffer.documents, state.documents)
+            assertTrue(state.allowAccept)
+            verify(interactor, times(1)).resolveDocumentOffer(OFFER_URI)
+        }
+
+    @Test
+    fun `Given an offer being resolved, When the screen resumes again, Then it waits and nothing can be accepted`() =
+        coroutineRule.runTest {
+            // Given
+            openOffer(MutableSharedFlow())
+
+            // When
+            viewModel.setEvent(Event.Init(deepLink = null))
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            assertTrue(viewModel.viewState.value.isLoading)
+            assertFalse(viewModel.viewState.value.allowAccept)
+            verify(interactor, times(1)).resolveDocumentOffer(OFFER_URI)
+        }
+
+    @Test
+    fun `Given an offer that failed to resolve, When the screen resumes, Then it is resolved again`() =
+        coroutineRule.runTest {
+            // Given
+            openOffer(
+                unfinishedFlowOf(
+                    ResolveDocumentOfferInteractorPartialState.Failure(errorMessage = "Offline")
+                )
+            )
+            assertEquals("Offline", viewModel.viewState.value.error?.errorSubTitle)
+            whenever(interactor.resolveDocumentOffer(OFFER_URI)).thenReturn(
+                unfinishedFlowOf(
+                    ResolveDocumentOfferInteractorPartialState.Success(
+                        offer = offer(issuerName = ISSUER_NAME, documentName = "Driving licence"),
+                        txCodeLength = null,
+                        issuerRegistration = IssuerRegistrationDomain.NotEvaluated,
+                    )
+                )
+            )
+
+            // When
+            viewModel.setEvent(Event.Init(deepLink = null))
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            val state = viewModel.viewState.value
+            assertNull(state.error)
+            assertEquals(ISSUER_NAME, state.relyingPartyHeader?.relyingParty?.name)
+            assertTrue(state.allowAccept)
+            verify(interactor, times(2)).resolveDocumentOffer(OFFER_URI)
+        }
+
+    /** Stays open after its result, as the flow of the wallet core does. */
+    private fun unfinishedFlowOf(
+        result: ResolveDocumentOfferInteractorPartialState
+    ): Flow<ResolveDocumentOfferInteractorPartialState> = flow {
+        emit(result)
+        awaitCancellation()
+    }
+
+    private fun offer(issuerName: String, documentName: String) = DocumentOfferUi(
+        issuerName = issuerName,
+        issuerLogo = null,
+        documents = listOf(
+            ListItemDataUi(
+                itemId = "mdl",
+                mainContentData = ListItemMainContentDataUi.Text(text = documentName),
+            )
+        ),
+    )
+
     private fun resolveOffer(privacyPolicyUrl: String) {
-        whenever(interactor.resolveDocumentOffer(OFFER_URI)).thenReturn(
+        openOffer(
             flowOf(
                 ResolveDocumentOfferInteractorPartialState.NoDocument(
                     offer = DocumentOfferUi(
@@ -179,6 +264,11 @@ class TestDocumentOfferViewModel {
                 )
             )
         )
+    }
+
+    /** Opens the screen, which shows that it is loading before its first resume. */
+    private fun openOffer(resolution: Flow<ResolveDocumentOfferInteractorPartialState>) {
+        whenever(interactor.resolveDocumentOffer(OFFER_URI)).thenReturn(resolution)
         viewModel = DocumentOfferViewModel(
             resourceProvider = resources,
             uiSerializer = serializer,
@@ -186,6 +276,7 @@ class TestDocumentOfferViewModel {
             documentOfferInteractor = interactor,
         )
         store.put("offer", viewModel)
+        assertTrue(viewModel.viewState.value.isLoading)
         viewModel.setEvent(Event.Init(deepLink = null))
         coroutineRule.testScope.runCurrent()
     }
