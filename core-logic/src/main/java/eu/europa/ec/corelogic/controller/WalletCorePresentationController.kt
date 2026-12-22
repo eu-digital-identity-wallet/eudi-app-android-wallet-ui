@@ -74,7 +74,6 @@ import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
 import org.multipaz.presentment.CredentialSelection
 import org.multipaz.securearea.KeyUnlockData
 import java.net.URI
-import java.util.concurrent.atomic.AtomicBoolean
 
 sealed class PresentationControllerConfig(val initiatorRoute: String) {
     data class OpenId4VP(val uri: String, val initiator: String) :
@@ -326,10 +325,12 @@ class WalletCorePresentationControllerImpl(
      */
     private var isRequestRefused: Boolean = false
 
-    private val hasDispatchedProximityResponse = AtomicBoolean(false)
+    @Volatile
+    private var hasDispatchedProximityResponse: Boolean = false
 
     /** Whether the user's answer to the OpenID4VP request, to share or to decline, was sent. */
-    private val hasAnsweredRemoteRequest = AtomicBoolean(false)
+    @Volatile
+    private var hasAnsweredRemoteRequest: Boolean = false
 
     override var verifierIsFullyVerified: Boolean? = null
 
@@ -379,14 +380,14 @@ class WalletCorePresentationControllerImpl(
                         } else {
                             TransferEventPartialState.Error(
                                 error = throwable.message.orEmpty().ifEmpty { genericErrorMessage },
-                                isProximitySendFailure = hasDispatchedProximityResponse.get(),
+                                isProximitySendFailure = hasDispatchedProximityResponse,
                             )
                         }
                     )
                 }
             },
             onRequestReceived = { result ->
-                hasDispatchedProximityResponse.set(false)
+                hasDispatchedProximityResponse = false
                 trySendBlocking(handleRequestReceived(result))
             },
             onResponseSent = {
@@ -552,9 +553,9 @@ class WalletCorePresentationControllerImpl(
             val wallet = eudiWallet
             isProximityDispatch = requireConfig() is PresentationControllerConfig.Ble
             if (isProximityDispatch) {
-                hasDispatchedProximityResponse.set(true)
+                hasDispatchedProximityResponse = true
             }
-            hasAnsweredRemoteRequest.set(true)
+            hasAnsweredRemoteRequest = true
             wallet.sendResponse(generatedResponse.response)
             SendRequestedDocumentsPartialState.RequestSent
         }.getOrElse { exception ->
@@ -686,7 +687,8 @@ class WalletCorePresentationControllerImpl(
     override fun declineRequest() {
         if (processedRequest == null || isRequestRefused) return
         if (requireConfig() !is PresentationControllerConfig.OpenId4VP) return
-        if (!hasAnsweredRemoteRequest.compareAndSet(false, true)) return
+        if (hasAnsweredRemoteRequest) return
+        hasAnsweredRemoteRequest = true
         eudiWallet.stopProximityPresentation()
         eudiWallet.rejectRemotePresentation()
     }
@@ -697,7 +699,7 @@ class WalletCorePresentationControllerImpl(
      * error that is reported before the request has arrived is about opening the request.
      */
     private fun isAnswerExpected(): Boolean =
-        requireConfig() !is PresentationControllerConfig.OpenId4VP || hasAnsweredRemoteRequest.get()
+        requireConfig() !is PresentationControllerConfig.OpenId4VP || hasAnsweredRemoteRequest
 
     /**
      * Projects a received Wallet Core request into one of three [TransferEventPartialState]s:
