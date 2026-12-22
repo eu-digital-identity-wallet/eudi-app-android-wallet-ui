@@ -32,12 +32,12 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * The PIN lockout, kept in the preferences. Its time is the device's elapsed real time and the boot
  * it was read in, not the wall clock, so moving the device's date forward does not end a lockout
- * early, and a restart begins the lockout again in full. A value that cannot be read counts as a
- * lockout of the longest configured duration, so a failed read never gives extra attempts. iOS
- * keeps the same rules.
+ * early, and a restart begins the lockout again in full. A lockout that cannot be read counts as
+ * one of the longest configured duration, and an attempt that cannot be read or written is refused,
+ * so a storage failure never gives extra attempts. iOS keeps the same rules.
  *
- * @param logController The log for a failed update of the stored lockout, which does not change
- * the state returned.
+ * @param logController The log for an attempt that is refused, and for a new start, an end or a
+ * reset of the lockout that cannot be written, which does not change the outcome.
  * @param elapsedRealtime The time since boot, sleep included, in milliseconds.
  * @param bootCount The number of the current boot (`Settings.Global.BOOT_COUNT`).
  */
@@ -96,18 +96,38 @@ class PrefsPinThrottleProvider(
         }
     }
 
-    override suspend fun recordFailure(): PinLockoutState = withContext(Dispatchers.IO) {
-        val (currentAttempts, currentLevel) = runCatching {
-            prefsController.getInt(KEY_FAILED_ATTEMPTS, 0) to
-                    prefsController.getInt(KEY_LOCKOUT_LEVEL, 0)
-        }.getOrNull() ?: return@withContext unreadableStateLockout()
+    /** An attempt that cannot be read or written returns null and is logged. */
+    override suspend fun recordAttempt(): PinLockoutState? = withContext(Dispatchers.IO) {
+        runCatching { countAttempt() }
+            .onFailure { error -> logUpdateFailure(error) }
+            .getOrNull()
+    }
+
+    /** What cannot be cleared stays stored, and the failure is logged. */
+    override suspend fun recordSuccess(): Unit = withContext(Dispatchers.IO) {
+        runCatching {
+            prefsController.setInt(KEY_FAILED_ATTEMPTS, 0)
+            prefsController.setInt(KEY_LOCKOUT_LEVEL, 0)
+            clearLockout()
+            prefsController.clear(KEY_LOCKOUT_STARTED_AT)
+            prefsController.clear(KEY_LOCKOUT_ENDS_AT)
+        }.onFailure { error -> logUpdateFailure(error) }
+    }
+
+    /**
+     * Counts an attempt, and starts the lockout when it is the last one allowed. The counter is
+     * cleared last, so that a write that fails before it never gives extra attempts.
+     */
+    private suspend fun countAttempt(): PinLockoutState {
+        val currentAttempts = prefsController.getInt(KEY_FAILED_ATTEMPTS, 0)
+        val currentLevel = prefsController.getInt(KEY_LOCKOUT_LEVEL, 0)
         val newAttempts = currentAttempts + 1
         val maxAttempts = authenticationConfig.maxFailedPinAttempts
 
         if (newAttempts < maxAttempts) {
             prefsController.setInt(KEY_FAILED_ATTEMPTS, newAttempts)
             runCatching { clearLockoutIfEnded() }.onFailure { error -> logUpdateFailure(error) }
-            return@withContext PinLockoutState.Idle
+            return PinLockoutState.Idle
         }
 
         val durations = authenticationConfig.pinLockoutDurations
@@ -117,19 +137,11 @@ class PrefsPinThrottleProvider(
             durations[currentLevel.coerceAtMost(durations.lastIndex)]
         }
 
-        prefsController.setInt(KEY_FAILED_ATTEMPTS, 0)
-        prefsController.setInt(KEY_LOCKOUT_LEVEL, currentLevel + 1)
         startLockout(duration.inWholeMilliseconds)
-
-        PinLockoutState.Active(remaining = duration, total = duration)
-    }
-
-    override suspend fun recordSuccess() = withContext(Dispatchers.IO) {
+        prefsController.setInt(KEY_LOCKOUT_LEVEL, currentLevel + 1)
         prefsController.setInt(KEY_FAILED_ATTEMPTS, 0)
-        prefsController.setInt(KEY_LOCKOUT_LEVEL, 0)
-        clearLockout()
-        prefsController.clear(KEY_LOCKOUT_STARTED_AT)
-        prefsController.clear(KEY_LOCKOUT_ENDS_AT)
+
+        return PinLockoutState.Active(remaining = duration, total = duration)
     }
 
     /** The stored lockout: its start in elapsed time, its length in milliseconds, and its boot. */
@@ -166,9 +178,9 @@ class PrefsPinThrottleProvider(
     }
 
     /**
-     * Logs a failed update of the stored lockout, which leaves the state returned as it is. When
-     * the caller has been cancelled, the cancellation is passed on instead; a cancellation thrown
-     * by the storage alone is logged like any other failure, so it cannot end a lockout.
+     * Logs a failed update of the stored attempts or lockout. When the caller has been cancelled,
+     * the cancellation is passed on instead; a cancellation thrown by the storage alone is logged
+     * like any other failure, so it cannot end a lockout.
      */
     private suspend fun logUpdateFailure(error: Throwable) {
         currentCoroutineContext().ensureActive()

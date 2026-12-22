@@ -885,7 +885,7 @@ interface StorageConfig {
 }
 ```
 
-You can provide your storage implementation by implementing the *PinStorageProvider* interface and then setting it as the default to the *StorageConfigImpl* pinStorageProvider variable.
+You can provide your storage implementation by implementing the *PinStorageProvider* interface and passing it to *StorageConfigImpl* as `pinImpl` in `provideStorageConfig`.
 The project utilizes Koin for Dependency Injection (DI), thus requiring adjustment of the *logicAuthenticationModule* graph to provide the configuration.
 
 Implementation Example:
@@ -956,7 +956,16 @@ val logicAuthenticationModule = module {
 The *pinThrottleProvider* is consumed by *PinThrottleController* to enforce
 brute-force protection on PIN entry. See
 [PIN throttle configuration](#pin-throttle-configuration) for how to tune
-attempt counts and lockout durations.
+attempt counts and lockout durations. A provider of your own must store the
+attempt in `recordAttempt()` before it returns, because the PIN is checked
+next. It returns `PinLockoutState.Idle` while attempts remain; on the last
+attempt allowed it starts the lockout and returns it as
+`PinLockoutState.Active`. It returns null only when the attempt could not be
+stored: the PIN is then not checked. `recordSuccess()` clears the count, the
+lockout level and the lockout, which the right PIN on the last attempt has
+started too. It logs a failure to clear them and does not throw it.
+`getState()` does not throw either: it returns `PinLockoutState.Active` when
+the lockout cannot be read.
 
 ## PIN throttle configuration
 
@@ -966,11 +975,14 @@ failed attempts the PIN input is disabled for an increasing duration.
 Lockout state is persisted in the encrypted *PrefsController* DataStore,
 so it survives process death. It runs on the elapsed real time, not the
 wall clock, so a device restart begins it again in full and a change of
-the date does not end it early; preferences that cannot be read count as
-the longest lockout. An update of the stored lockout that cannot be
+the date does not end it early; a lockout that cannot be read counts as
+the longest one. An update of the stored lockout that cannot be
 written (its new start after a restart, or its end once it has run its
-course) leaves the state as it is and is logged through *LogController*;
-see [PIN Throttle And Lockout](GO_LIVE.md#pin-throttle-and-lockout).
+course) leaves the state as it is and is logged through *LogController*.
+Each attempt is counted before its PIN is checked: when it cannot be
+counted, the PIN is not checked, even if it is the right one, and the
+screen shows an error; see
+[PIN Throttle And Lockout](GO_LIVE.md#pin-throttle-and-lockout).
 State is reset on any successful PIN or biometric authentication.
 
 The policy is configurable via the *AuthenticationConfig* interface
@@ -1066,6 +1078,7 @@ Resulting behavior with the defaults:
 | Each subsequent batch of 3 wrong attempts   | 5 minutes (last list entry reused).          |
 | Successful PIN or biometric authentication  | Failure counter and lockout level reset.     |
 | App kill                                    | Active lockout window persists.              |
+| An attempt cannot be counted                | The PIN is not checked and an error is shown. Biometric authentication still works while the preferences can be read, except for its first use, which stores a value. |
 | Device reboot                               | An active lockout begins again in full, and so does one that ended while the app was closed; one the wallet saw end (the login or change-PIN screen open, or a PIN entered after it) is not restarted. |
 | Device date or time changed                 | No effect on the lockout.                    |
 

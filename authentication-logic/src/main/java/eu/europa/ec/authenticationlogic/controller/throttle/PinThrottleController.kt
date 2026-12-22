@@ -21,7 +21,7 @@ import eu.europa.ec.authenticationlogic.provider.PinLockoutState
 
 interface PinThrottleController {
     suspend fun getState(): PinLockoutState
-    suspend fun recordFailure(): PinLockoutState
+    suspend fun recordAttempt(): PinLockoutState?
     suspend fun recordSuccess()
 }
 
@@ -32,8 +32,8 @@ class PinThrottleControllerImpl(
     override suspend fun getState(): PinLockoutState =
         storageConfig.pinThrottleProvider.getState()
 
-    override suspend fun recordFailure(): PinLockoutState =
-        storageConfig.pinThrottleProvider.recordFailure()
+    override suspend fun recordAttempt(): PinLockoutState? =
+        storageConfig.pinThrottleProvider.recordAttempt()
 
     override suspend fun recordSuccess() {
         storageConfig.pinThrottleProvider.recordSuccess()

@@ -243,21 +243,6 @@ class TestBiometricInteractor {
         }
 
     @Test
-    fun `Given a throttle controller, When recordPinFailure is called, Then its recorded failure state is returned`() =
-        coroutineRule.runTest {
-            // Given
-            val expected = PinLockoutState.Idle
-            whenever(pinThrottleController.recordFailure()).thenReturn(expected)
-
-            // When
-            val result = interactor.recordPinFailure()
-
-            // Then
-            assertEquals(expected, result)
-            verify(pinThrottleController).recordFailure()
-        }
-
-    @Test
     fun `Given a throttle controller, When resetPinThrottle is called, Then a success is recorded`() =
         coroutineRule.runTest {
             // When

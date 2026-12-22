@@ -35,16 +35,20 @@ interface PinThrottleProvider {
     suspend fun getState(): PinLockoutState
 
     /**
-     * Records a failed PIN attempt. If the failure count reaches the configured threshold,
-     * a new lockout is started using the next duration from the configured list.
+     * Counts a PIN attempt as if its PIN were wrong. It is called before the PIN is checked, so
+     * that no PIN is ever checked without being counted. If the count reaches the configured
+     * threshold, a new lockout is started using the next duration from the configured list.
+     * [recordSuccess] clears both when the PIN turns out to be right.
      *
-     * @return The resulting [PinLockoutState] after recording the failure.
+     * @return The [PinLockoutState] that applies if the PIN is wrong, or null when the attempt
+     * could not be stored, in which case the PIN must not be checked.
      */
-    suspend fun recordFailure(): PinLockoutState
+    suspend fun recordAttempt(): PinLockoutState?
 
     /**
      * Clears all throttle state (counters, lockout level, timestamps).
-     * Called after a successful authentication (PIN or biometric).
+     * Called after a successful authentication (PIN or biometric), which still stands when the
+     * state cannot be cleared: log that failure and do not throw it.
      */
     suspend fun recordSuccess()
 }

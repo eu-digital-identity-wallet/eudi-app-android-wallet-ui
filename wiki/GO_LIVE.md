@@ -1993,7 +1993,8 @@ enforced by `PinThrottleController` and persisted via the encrypted
 
 Persisted state keys (encrypted DataStore):
 
-* `PinFailedAttempts` — current consecutive failure counter.
+* `PinFailedAttempts` — current consecutive failure counter, the attempt being checked included; back
+  to 0 once the last attempt allowed has started the lockout.
 * `PinLockoutLevel` — monotonic counter indexing
   `AuthenticationConfig.pinLockoutDurations`.
 * `PinLockoutStartedAtElapsed` — the elapsed real time (`SystemClock.elapsedRealtime()`, which
@@ -2012,17 +2013,22 @@ Default policy (`AuthenticationConfigImpl`):
 | 3 more failures after that                  | Third lockout: 5 minutes.                    |
 | Each subsequent batch of 3 failures         | 5 minutes (last list entry reused).          |
 | Successful PIN or biometric authentication  | Counters and lockout level reset.            |
-| App kill                                    | Lockout window persists.                     |
+| App kill                                    | Lockout window persists, and so does an attempt whose PIN was still being checked. Leaving the screen during the check counts the attempt too. |
 | Device reboot                               | The lockout begins again in full: the elapsed real time restarts at boot. |
 | Device date or time changed                 | No effect: the lockout runs on the elapsed real time, so moving the date forward does not end it early. |
-| Preferences cannot be read                  | Counts as a lockout of the longest configured duration, never as extra attempts. |
+| The stored lockout cannot be read           | Counts as a lockout of the longest configured duration, never as extra attempts. |
+| An attempt cannot be counted, because the preferences cannot be read or written | The PIN is not checked, even if it is the right one: the PIN screen shows an error and asks to try again, and the failure is logged through `LogController`. Biometric authentication still works while the preferences can be read, except for its first use, which stores a value. After an app kill the wallet does not start again until the preferences can be written, because each start stores a new session id. |
+| The counters cannot be reset after a success | The user is authenticated. What could not be cleared stays stored, and the failure is logged through `LogController`. |
 | The lockout's new start after a reboot, or its end once it has run its course, cannot be written | Not stored; the state returned does not change, and the failure is logged through `LogController`. While the start cannot be stored, each read after the reboot begins the lockout again in full, and a lockout whose end was not stored begins again in full after a later reboot. |
 | Lockout over, then device reboot            | No new lockout once the wallet has seen it end (the login or change-PIN screen counting down to it or opened after it, or a PIN entered after it), which clears it and keeps its level; a lockout that ended while the app was closed begins again in full if the device reboots first. |
 | Update from a build with the wall-clock lockout | Ends a lockout in progress: those values are not read; the level is kept. |
 | App reinstall                               | State is wiped together with app data. Require re-enrollment unless secure backup/recovery is explicitly implemented. |
 
 Lockout counters are persisted in the encrypted DataStore, not just in
-UI state. The PIN input is disabled in both the login screen
+UI state. `QuickPinInteractor.isCurrentPinValid` counts each attempt before
+it checks the PIN, as if the PIN were wrong, and clears the count when the
+PIN is right, so no PIN is checked without being counted. The PIN input is
+disabled in both the login screen
 (`BiometricViewModel`, via `BiometricInteractor`) and the change-PIN
 validation step (`PinViewModel`, via `QuickPinInteractor`) while locked. The biometric icon on the login screen
 stays enabled during PIN lockout and acts as an escape hatch — a

@@ -32,20 +32,28 @@ import eu.europa.ec.testfeature.util.securePin
 import eu.europa.ec.testlogic.extension.runFlowTest
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doSuspendableAnswer
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class TestQuickPinInteractor {
 
@@ -440,6 +448,7 @@ class TestQuickPinInteractor {
     fun `Given Case 1, When isCurrentPinValid is called, Then it returns Success`() {
         coroutineRule.runTest {
             // Given
+            whenever(pinThrottleController.recordAttempt()).thenReturn(PinLockoutState.Idle)
             whenever(pinStorageController.isPinValid(any<SecurePin>()))
                 .thenReturn(true)
 
@@ -462,6 +471,7 @@ class TestQuickPinInteractor {
     fun `Given Case 2, When isCurrentPinValid is called, Then it returns Failed with the appropriate error message`() {
         coroutineRule.runTest {
             // Given
+            whenever(pinThrottleController.recordAttempt()).thenReturn(PinLockoutState.Idle)
             whenever(pinStorageController.isPinValid(any<SecurePin>()))
                 .thenReturn(false)
 
@@ -492,6 +502,7 @@ class TestQuickPinInteractor {
     fun `Given Case 3, When isCurrentPinValid is called, Then it returns Failed with exception's localized message`() {
         coroutineRule.runTest {
             // Given
+            whenever(pinThrottleController.recordAttempt()).thenReturn(PinLockoutState.Idle)
             whenever(pinStorageController.isPinValid(any<SecurePin>()))
                 .thenThrow(mockedExceptionWithMessage)
 
@@ -516,6 +527,7 @@ class TestQuickPinInteractor {
     fun `Given Case 4, When isCurrentPinValid is called, Then it returns Failed with the generic error message`() {
         coroutineRule.runTest {
             // Given
+            whenever(pinThrottleController.recordAttempt()).thenReturn(PinLockoutState.Idle)
             whenever(pinStorageController.isPinValid(any<SecurePin>()))
                 .thenThrow(mockedExceptionWithNoMessage)
 
@@ -527,6 +539,144 @@ class TestQuickPinInteractor {
                 assertEquals(
                     QuickPinInteractorPinValidPartialState.Failed(
                         errorMessage = mockedGenericErrorMessage
+                    ),
+                    awaitItem()
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Given an attempt that cannot be stored, When isCurrentPinValid is called, Then it returns Failed and the PIN is not checked`() {
+        coroutineRule.runTest {
+            // Given
+            val pin = securePin(mockedPin)
+            whenever(pinThrottleController.recordAttempt()).thenReturn(null)
+            whenever(pinStorageController.isPinValid(any<SecurePin>())).thenReturn(true)
+            whenever(resourceProvider.getString(R.string.quick_pin_attempt_not_saved))
+                .thenReturn(mockedNotSavedMessage)
+
+            // When
+            interactor.isCurrentPinValid(pin = pin).runFlowTest {
+                // Then
+                assertEquals(
+                    QuickPinInteractorPinValidPartialState.Failed(
+                        errorMessage = mockedNotSavedMessage
+                    ),
+                    awaitItem()
+                )
+            }
+            verify(pinStorageController, never()).isPinValid(any())
+            verify(pinThrottleController, never()).recordSuccess()
+            assertTrue(pin.isCleared)
+        }
+    }
+
+    @Test
+    fun `Given a throttle controller that throws, When isCurrentPinValid is called, Then it returns Failed and the PIN is not checked`() {
+        coroutineRule.runTest {
+            // Given
+            val pin = securePin(mockedPin)
+            whenever(pinThrottleController.recordAttempt()).thenThrow(mockedExceptionWithNoMessage)
+            whenever(pinStorageController.isPinValid(any<SecurePin>())).thenReturn(true)
+
+            // When
+            interactor.isCurrentPinValid(pin = pin).runFlowTest {
+                // Then
+                assertEquals(
+                    QuickPinInteractorPinValidPartialState.Failed(
+                        errorMessage = mockedGenericErrorMessage
+                    ),
+                    awaitItem()
+                )
+            }
+            verify(pinStorageController, never()).isPinValid(any())
+            assertTrue(pin.isCleared)
+        }
+    }
+
+    @Test
+    fun `Given the right PIN on the last attempt allowed, When isCurrentPinValid is called, Then the attempt is counted before the check and cleared after it`() {
+        coroutineRule.runTest {
+            // Given
+            val pin = securePin(mockedPin)
+            whenever(pinThrottleController.recordAttempt()).thenReturn(mockedLockout)
+            whenever(pinStorageController.isPinValid(any<SecurePin>())).thenReturn(true)
+
+            // When
+            val result = interactor.isCurrentPinValid(pin = pin).first()
+
+            // Then
+            assertEquals(QuickPinInteractorPinValidPartialState.Success, result)
+            inOrder(pinThrottleController, pinStorageController) {
+                verify(pinThrottleController).recordAttempt()
+                verify(pinStorageController).isPinValid(pin)
+                verify(pinThrottleController).recordSuccess()
+            }
+            assertTrue(pin.isCleared)
+        }
+    }
+
+    @Test
+    fun `Given a count that takes time to clear, When isCurrentPinValid is called, Then it returns Success only once the count is cleared`() {
+        coroutineRule.runTest {
+            // Given
+            var isCountCleared = false
+            whenever(pinThrottleController.recordAttempt()).thenReturn(PinLockoutState.Idle)
+            whenever(pinStorageController.isPinValid(any<SecurePin>())).thenReturn(true)
+            whenever(pinThrottleController.recordSuccess()).doSuspendableAnswer {
+                delay(mockedClearDuration)
+                isCountCleared = true
+            }
+
+            // When
+            val (result, wasCountCleared) = interactor.isCurrentPinValid(pin = securePin(mockedPin))
+                .map { it to isCountCleared }
+                .first()
+
+            // Then
+            assertEquals(QuickPinInteractorPinValidPartialState.Success, result)
+            assertTrue(wasCountCleared)
+        }
+    }
+
+    @Test
+    fun `Given a wrong PIN on the last attempt allowed, When isCurrentPinValid is called, Then it returns LockedOut and the count stays`() {
+        coroutineRule.runTest {
+            // Given
+            whenever(pinThrottleController.recordAttempt()).thenReturn(mockedLockout)
+            whenever(pinStorageController.isPinValid(any<SecurePin>())).thenReturn(false)
+            whenever(resourceProvider.getString(R.string.quick_pin_invalid_error))
+                .thenReturn(mockedInvalidPinMessage)
+
+            // When
+            interactor.isCurrentPinValid(pin = securePin(mockedPin)).runFlowTest {
+                // Then
+                assertEquals(
+                    QuickPinInteractorPinValidPartialState.LockedOut(
+                        remaining = mockedLockout.remaining
+                    ),
+                    awaitItem()
+                )
+            }
+            verify(pinThrottleController, never()).recordSuccess()
+        }
+    }
+
+    @Test
+    fun `Given a check that fails on the last attempt allowed, When isCurrentPinValid is called, Then it returns LockedOut`() {
+        coroutineRule.runTest {
+            // Given
+            whenever(pinThrottleController.recordAttempt()).thenReturn(mockedLockout)
+            whenever(pinStorageController.isPinValid(any<SecurePin>()))
+                .thenThrow(mockedExceptionWithMessage)
+
+            // When
+            interactor.isCurrentPinValid(pin = securePin(mockedPin)).runFlowTest {
+                // Then
+                assertEquals(
+                    QuickPinInteractorPinValidPartialState.LockedOut(
+                        remaining = mockedLockout.remaining
                     ),
                     awaitItem()
                 )
@@ -562,31 +712,6 @@ class TestQuickPinInteractor {
             // Then
             assertEquals(expected, result)
             verify(pinThrottleController).getState()
-        }
-
-    @Test
-    fun `Given a throttle controller, When recordPinFailure is called, Then its recorded failure state is returned`() =
-        coroutineRule.runTest {
-            // Given
-            val expected = PinLockoutState.Idle
-            whenever(pinThrottleController.recordFailure()).thenReturn(expected)
-
-            // When
-            val result = interactor.recordPinFailure()
-
-            // Then
-            assertEquals(expected, result)
-            verify(pinThrottleController).recordFailure()
-        }
-
-    @Test
-    fun `Given a throttle controller, When resetPinThrottle is called, Then a success is recorded`() =
-        coroutineRule.runTest {
-            // When
-            interactor.resetPinThrottle()
-
-            // Then
-            verify(pinThrottleController).recordSuccess()
         }
     //endregion
 
@@ -673,6 +798,9 @@ class TestQuickPinInteractor {
     private val mockedInitialPin = "0000"
     private val mockedPinsDontMatchMessage = "Pins do not match"
     private val mockedInvalidPinMessage = "Invalid quick pin"
+    private val mockedNotSavedMessage = "The attempt could not be saved"
+    private val mockedLockout = PinLockoutState.Active(remaining = 30.seconds, total = 30.seconds)
+    private val mockedClearDuration = 300.milliseconds
 
     /** Lets a mocked [SecurePin] answer `readChars` as if it held [digits]. */
     private fun stubDigits(pin: SecurePin, digits: String) {
