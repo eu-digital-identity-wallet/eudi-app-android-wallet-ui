@@ -49,6 +49,7 @@ interface RouterHost {
     fun popToDashboardScreen()
     fun popToIssuanceOnboardingScreen()
     fun isScreenOnBackStackOrForeground(screen: Screen): Boolean
+    fun isScreenInForeground(screen: Screen): Boolean
 
     /**
      * True once [StartFlow] has created the navigation controller. A recreated activity gets a
@@ -159,17 +160,19 @@ class RouterHostImpl(
     }
 
     override fun isScreenOnBackStackOrForeground(screen: Screen): Boolean {
-        val screenRoute = screen.screenRoute
         try {
-            if (navController.currentDestination?.route == screenRoute) {
+            if (isScreenInForeground(screen)) {
                 return true
             }
-            navController.getBackStackEntry(screenRoute)
+            navController.getBackStackEntry(screen.screenRoute)
             return true
         } catch (_: Exception) {
             return false
         }
     }
+
+    override fun isScreenInForeground(screen: Screen): Boolean =
+        navController.currentDestination?.route == screen.screenRoute
 
     override fun popToDashboardScreen() {
         navController.popBackStack(

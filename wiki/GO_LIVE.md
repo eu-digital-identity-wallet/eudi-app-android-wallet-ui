@@ -1718,6 +1718,10 @@ What the app enforces:
   host check.
 * **Credential offers** are accepted only from configured issuers; see
   [Issuer Configuration](#issuer-configuration-issuersconfig).
+* **Presentation links** that arrive while the user is logged in with documents go to the add-document,
+  offer or document-details screen only while that screen is in front. With any other screen in front
+  the wallet returns to the dashboard and opens the newest link there, which closes the screen the
+  user was on.
 
 Production concerns:
 

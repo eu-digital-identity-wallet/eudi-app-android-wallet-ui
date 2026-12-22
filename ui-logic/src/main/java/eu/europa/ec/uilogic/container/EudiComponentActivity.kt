@@ -306,6 +306,11 @@ open class EudiComponentActivity : FragmentActivity() {
      * none, so it can only come from an app that addressed the wallet directly, and keeping it would
      * let that app have the wallet open any link once the user logs in.
      *
+     * A presentation link goes to the add-document, offer or document-details screen only while
+     * that screen is in front, because only then does the screen listen for it. With any other
+     * screen in front the wallet returns to the dashboard and opens the newest link there, as iOS
+     * does.
+     *
      * A Digital Credential API request is declined while the setting is off. When the request itself
      * brought the wallet up ([coldBoot], or a task restored after its process ended, which
      * [walletWasShown] false marks), the activity also finishes, so the wallet does not stay in front.
@@ -342,9 +347,9 @@ open class EudiComponentActivity : FragmentActivity() {
                 routerHost.popToIssuanceOnboardingScreen()
             } else if (it.type == DeepLinkType.OPENID4VP
                 && routerHost.userIsLoggedInWithDocuments()
-                && (routerHost.isScreenOnBackStackOrForeground(IssuanceScreens.AddDocument)
-                        || routerHost.isScreenOnBackStackOrForeground(IssuanceScreens.DocumentOffer)
-                        || routerHost.isScreenOnBackStackOrForeground(DashboardScreens.DocumentDetails))
+                && (routerHost.isScreenInForeground(IssuanceScreens.AddDocument)
+                        || routerHost.isScreenInForeground(IssuanceScreens.DocumentOffer)
+                        || routerHost.isScreenInForeground(DashboardScreens.DocumentDetails))
             ) {
                 handleDeepLinkAction(
                     routerHost.getNavController(),
