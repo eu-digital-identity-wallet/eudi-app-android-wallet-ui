@@ -18,12 +18,15 @@ package eu.europa.ec.dashboardfeature.ui.dashboard
 
 import android.content.Intent
 import androidx.lifecycle.ViewModelStore
+import eu.europa.ec.corelogic.model.RevokedDocumentDataDomain
 import eu.europa.ec.dashboardfeature.interactor.DashboardInteractor
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
+import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import eu.europa.ec.uilogic.serializer.UiSerializer
 import kotlinx.coroutines.test.runCurrent
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +38,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.util.Locale
 
 class TestDashboardViewModel {
 
@@ -104,4 +108,67 @@ class TestDashboardViewModel {
         // Then
         verify(interactor, never()).scheduleBackgroundWork()
     }
+
+    @Test
+    fun `Given the revoked documents sheet, When the language changes, Then the names follow and an unavailable document keeps its own`() =
+        coroutineRule.runTest {
+            // Given
+            mockRevokedDocumentNames(languageTag = "el-GR", names = mapOf("pid" to "Ταυτότητα"))
+            showRevokedDocuments(isOpen = true)
+
+            // When
+            changeLanguage(languageTags = "el-GR,en-GB")
+            changeLanguage(languageTags = "el-GR,en-GB")
+
+            // Then
+            assertEquals(listOf("Ταυτότητα", "Deleted card"), revokedDocumentTitles())
+            verify(interactor, times(1)).getLocalizedRevokedDocumentNames(any(), any())
+        }
+
+    @Test
+    fun `Given a closed revoked documents sheet, When the language changes, Then no name is looked up`() =
+        coroutineRule.runTest {
+            // Given
+            showRevokedDocuments(isOpen = false)
+
+            // When
+            changeLanguage(languageTags = "el-GR")
+
+            // Then
+            assertEquals(listOf("Identity card", "Deleted card"), revokedDocumentTitles())
+            verify(interactor, never()).getLocalizedRevokedDocumentNames(any(), any())
+        }
+
+    private suspend fun mockRevokedDocumentNames(languageTag: String, names: Map<String, String>) {
+        whenever(
+            interactor.getLocalizedRevokedDocumentNames(
+                documentIds = listOf("pid", "deleted"),
+                languageTag = languageTag,
+            )
+        ).thenReturn(names)
+    }
+
+    private fun showRevokedDocuments(isOpen: Boolean) {
+        whenever(resources.getLocale()).thenReturn(Locale.UK)
+        viewModel.handleEvents(
+            Event.DocumentRevocationNotificationReceived(
+                payload = listOf(
+                    RevokedDocumentDataDomain(name = "Identity card", id = "pid"),
+                    RevokedDocumentDataDomain(name = "Deleted card", id = "deleted"),
+                )
+            )
+        )
+        viewModel.handleEvents(Event.BottomSheet.UpdateBottomSheetState(isOpen = isOpen))
+        coroutineRule.testScope.runCurrent()
+    }
+
+    private fun changeLanguage(languageTags: String) {
+        viewModel.handleEvents(
+            Event.BottomSheet.DocumentRevocation.LanguageTagsChanged(languageTags)
+        )
+        coroutineRule.testScope.runCurrent()
+    }
+
+    private fun revokedDocumentTitles(): List<String> =
+        viewModel.viewState.value.revokedDocumentOptions.map { option -> option.title }
 }

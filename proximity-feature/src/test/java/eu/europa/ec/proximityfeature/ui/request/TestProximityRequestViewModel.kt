@@ -20,6 +20,7 @@ import androidx.lifecycle.ViewModelStore
 import eu.europa.ec.commonfeature.ui.request.Effect
 import eu.europa.ec.commonfeature.ui.request.Event
 import eu.europa.ec.commonfeature.ui.request.RequestBottomSheetContent
+import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.proximityfeature.interactor.ProximityRequestInteractor
 import eu.europa.ec.proximityfeature.interactor.ProximityRequestInteractorPartialState
@@ -35,6 +36,8 @@ import kotlinx.coroutines.test.runCurrent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -149,6 +152,42 @@ class TestProximityRequestViewModel {
 
             // Then
             verify(interactor).stopPresentation()
+        }
+
+    @Test
+    fun `Given a request on screen, When the language changes, Then the names follow and the loading ends`() =
+        coroutineRule.runTest {
+            // Given
+            val combination = RequestCombinationUi(
+                documents = emptyList(),
+                matches = emptyList(),
+                transactionData = null,
+            )
+            val localizedRequest = RequestDataUi.Single(combination = combination.copy())
+            whenever(
+                interactor.updateLocalizedNames(
+                    request = RequestDataUi.Single(combination),
+                    languageTags = "el-GR",
+                    claimsAreSelectable = true,
+                )
+            ).thenReturn(localizedRequest)
+            open(
+                response = ProximityRequestInteractorPartialState.Success(
+                    relyingParty = mockedRelyingPartyDomain,
+                    combinationsUi = listOf(combination),
+                    claimsAreSelectable = true,
+                )
+            )
+
+            // When
+            viewModel.handleEvents(Event.LanguageTagsChanged("el-GR"))
+            val isLoadingMeanwhile = viewModel.viewState.value.isLoading
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            assertTrue(isLoadingMeanwhile)
+            assertFalse(viewModel.viewState.value.isLoading)
+            assertSame(localizedRequest, viewModel.viewState.value.requestDataUi)
         }
 
     private fun open(response: ProximityRequestInteractorPartialState) {

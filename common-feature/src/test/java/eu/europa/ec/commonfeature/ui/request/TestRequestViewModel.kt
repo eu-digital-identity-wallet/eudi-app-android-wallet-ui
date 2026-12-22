@@ -43,6 +43,7 @@ import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import eu.europa.ec.uilogic.extension.toggleCheckboxState
 import eu.europa.ec.uilogic.navigation.helper.IntentAction
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -304,6 +305,7 @@ class TestRequestViewModel {
             viewModel.effect.runFlowTest {
                 // When
                 viewModel.handleEvents(Event.StickyButtonPressed)
+                coroutineRule.testScope.runCurrent()
 
                 // Then
                 expectNoEvents()
