@@ -16,7 +16,6 @@
 
 package eu.europa.ec.businesslogic.util
 
-import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.time.DayOfWeek
 import java.time.Instant
@@ -26,16 +25,14 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Date
 
-private val dtoDateFormatters = listOf(
-    "yyyy-MM-dd'T'HH:mm:ss.SSS",
-    "yyyy-MM-dd'T'HH:mm:ss",
-    "yyyy-MM-dd'T'HH:mm:ss.SSSz",
-    "yyyy-MM-dd'T'HH:mm:ssz",
-    "yyyy-MM-dd"
+private val isoDateFormatters = listOf(
+    DateTimeFormatter.ISO_DATE,
+    DateTimeFormatter.ISO_DATE_TIME
 )
 
 private const val DAY_MONTH_YEAR_SHORT_PATTERN = "dd MMM yyyy"
@@ -58,38 +55,26 @@ val monthYearFormatter: DateTimeFormatter = DateTimeFormatter
     .ofPattern(MONTH_YEAR_DATETIME_PATTERN)
     .withLocale(LocaleUtils.getLocaleFromSelectedLanguage(LocaleUtils.PROJECT_DEFAULT_LOCALE))
 
+/**
+ * Formats a text that is a complete and valid date, or date and time, as a date. The date is the
+ * one written in the text, whatever its offset.
+ *
+ * @return The formatted date, or null for any other text, such as an identifier that only starts
+ * like a date.
+ */
 fun String.toDateFormatted(
     selectedLanguage: String = LocaleUtils.PROJECT_DEFAULT_LOCALE,
-    dateFormatStyle: Int = DateFormat.MEDIUM,
-): String? {
-    var formattedDate: Date? = null
-    val locale = LocaleUtils.getLocaleFromSelectedLanguage(selectedLanguage)
-    val dateFormat = SimpleDateFormat.getDateInstance(
-        dateFormatStyle,
-        locale
-    )
-    for (formatter in dtoDateFormatters) {
-        try {
-            formattedDate = SimpleDateFormat(formatter, locale).parse(this)
-            break
-        } catch (_: Exception) {
-            continue
-        }
-    }
-    return formattedDate?.let { dateFormat.format(it) }
-}
+    dateFormatStyle: FormatStyle = FormatStyle.MEDIUM,
+): String? = toLocalDate()?.toDateFormatted(selectedLanguage, dateFormatStyle)
 
 fun LocalDate.toDateFormatted(
     selectedLanguage: String = LocaleUtils.PROJECT_DEFAULT_LOCALE,
-    dateFormatStyle: Int = DateFormat.MEDIUM
-): String? {
-    return try {
-        val locale = LocaleUtils.getLocaleFromSelectedLanguage(selectedLanguage)
-        val dateFormat = DateFormat.getDateInstance(dateFormatStyle, locale)
-        dateFormat.format(Date.from(this.atStartOfDay(ZoneId.systemDefault()).toInstant()))
-    } catch (e: Exception) {
-        null
-    }
+    dateFormatStyle: FormatStyle = FormatStyle.MEDIUM,
+): String {
+    val formatter = DateTimeFormatter
+        .ofLocalizedDate(dateFormatStyle)
+        .withLocale(LocaleUtils.getLocaleFromSelectedLanguage(selectedLanguage))
+    return this.format(formatter)
 }
 
 fun LocalDateTime.formatLocalDateTime(
@@ -103,27 +88,12 @@ fun LocalDateTime.formatLocalDateTime(
     return this.format(formatter)
 }
 
-
-fun String.toLocalDate(
-    selectedLanguage: String = LocaleUtils.PROJECT_DEFAULT_LOCALE,
-): LocalDate? {
-    var dateFormatter: DateTimeFormatter?
-    var result: LocalDate? = null
-
-    for (formatter in dtoDateFormatters) {
-        try {
-            dateFormatter = DateTimeFormatter.ofPattern(
-                formatter,
-                LocaleUtils.getLocaleFromSelectedLanguage(selectedLanguage)
-            )
-            result = LocalDate.parse(this, dateFormatter)
-            break
-        } catch (_: Exception) {
-            continue
-        }
-    }
-
-    return result
+/**
+ * The date written in a complete and valid date, or date and time, as [DateTimeFormatter.ISO_DATE]
+ * and [DateTimeFormatter.ISO_DATE_TIME] define them; null for any other text.
+ */
+fun String.toLocalDate(): LocalDate? = isoDateFormatters.firstNotNullOfOrNull { formatter ->
+    runCatching { LocalDate.parse(this, formatter) }.getOrNull()
 }
 
 fun Instant.formatInstant(
