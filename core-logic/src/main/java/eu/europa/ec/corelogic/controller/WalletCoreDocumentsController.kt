@@ -1337,6 +1337,10 @@ class WalletCoreDocumentsControllerImpl(
      * Recovery may not know the origin, so for a Reissuance only that missing link is filled,
      * leaving any existing schedule and known origin unchanged.
      *
+     * Core deletes a failed document before it reports [IssueEvent.DocumentFailed]. The offer, and
+     * the metadata of a document that asked for user authentication, are kept so that the success
+     * screen can name it in the current language.
+     *
      * @param originalDocumentId Known Reissuance origin, or null for initial Issuance. Persisted
      * with replacements for duplicate-request checks and conditional automatic removal.
      */
@@ -1348,8 +1352,6 @@ class WalletCoreDocumentsControllerImpl(
 
         var totalDocumentsToBeIssued = 0
         val issuanceStart = coroutineContext[IssuanceStart]
-        // Core deletes failed documents before notifying us. Keep the offer and any metadata
-        // exposed during user authentication so Success can resolve names in the current language.
         var offer: Offer? = null
         val metadataByDocumentId = mutableMapOf<DocumentId, IssuerMetadata>()
         val untrustedDocuments: MutableMap<DocumentId, LocalizedLabel> = mutableMapOf()

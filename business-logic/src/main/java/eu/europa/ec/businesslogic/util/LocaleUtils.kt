@@ -30,4 +30,13 @@ object LocaleUtils {
     fun getLocaleFromSelectedLanguage(selectedLanguage: String): Locale {
         return Locale.forLanguageTag(selectedLanguage)
     }
+
+    /**
+     *  Returns the locale of the first language in a list of language tags
+     *  @param languageTags the user's languages in order of preference, for example : el-GR,en-GB
+     *  @return [Locale] object
+     */
+    fun getLocaleFromLanguageTags(languageTags: String): Locale {
+        return getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+    }
 }

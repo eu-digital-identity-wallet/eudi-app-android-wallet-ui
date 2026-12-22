@@ -241,8 +241,7 @@ class DocumentOfferInteractorImpl(
         languageTags: String,
     ): DocumentOfferUi? = withContext(dispatcher) {
         runCatching {
-            val locale =
-                LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+            val locale = LocaleUtils.getLocaleFromLanguageTags(languageTags)
             credentialOffers[offerUri]?.toDocumentOfferUi(locale)
         }.getOrNull()
     }
@@ -252,8 +251,7 @@ class DocumentOfferInteractorImpl(
         languageTags: String,
     ): String? = withContext(dispatcher) {
         runCatching {
-            val locale =
-                LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+            val locale = LocaleUtils.getLocaleFromLanguageTags(languageTags)
             credentialOffers[offerUri]?.getIssuerName(locale)
         }.getOrNull()
     }

@@ -51,7 +51,7 @@ val featureProximityModule = module {
         ProximityQRViewModel(get(), get(), requestUriConfigRaw)
     }
     viewModel { (presentationScopeId: String) ->
-        ProximityRequestViewModel(get(), get(), presentationScopeId, get())
+        ProximityRequestViewModel(get(), get(), get(), presentationScopeId)
     }
     viewModel { (presentationScopeId: String) ->
         ProximitySuccessViewModel(get(), presentationScopeId)

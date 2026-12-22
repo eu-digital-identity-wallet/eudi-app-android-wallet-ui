@@ -729,6 +729,10 @@ class DocumentsInteractorImpl(
             }
     }
 
+    /**
+     * Creates one filter per issuer. Different issuers can share a name in the current language;
+     * those show their identifier too, so that users can tell them apart.
+     */
     private fun addIssuerFilter(documents: FilterableList): List<FilterItem> {
         val issuers = documents.items
             .map { item -> item.attributes as DocumentsFilterableAttributes }
@@ -738,8 +742,6 @@ class DocumentsInteractorImpl(
             .eachCount()
 
         return issuers.map { issuer ->
-            // Different issuers can share a name in the current language.
-            // In that case, include their identifiers so users can tell them apart.
             val showIdentifier = issuer.issuerId != DocumentFilterIds.FILTER_BY_ISSUER_UNKNOWN &&
                     nameCounts.getValue(issuer.issuerName) > 1
             val filterName = if (showIdentifier) {

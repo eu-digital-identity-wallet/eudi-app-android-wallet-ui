@@ -228,7 +228,7 @@ object RequestTransformer {
         claimsAreSelectable: Boolean,
         userImageClaimKeys: Set<String>,
     ): RequestDataUi {
-        val locale = LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+        val locale = LocaleUtils.getLocaleFromLanguageTags(languageTags)
 
         fun localize(combination: RequestCombinationUi): RequestCombinationUi = combination.copy(
             documents = combination.documents.map { document ->

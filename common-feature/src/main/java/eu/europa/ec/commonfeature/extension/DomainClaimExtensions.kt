@@ -31,14 +31,17 @@ import eu.europa.ec.uilogic.component.wrap.CheckboxDataUi
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import java.util.Locale
 
+/**
+ * Builds the claim rows of a request, keeping the checkbox, warning and expansion state each row
+ * has in [currentItems]. Fields that share an mdoc disclosure share that checkbox and warning
+ * state, while each field supplies its own title, value and image.
+ */
 internal fun DocumentPayloadDomain.toRequestClaimItems(
     userImageClaimKeys: Set<String>,
     claimsAreSelectable: Boolean,
     locale: Locale,
     currentItems: List<ExpandableListItemUi>,
 ): List<ExpandableListItemUi> {
-    // Fields sharing an mdoc disclosure share checkbox and warning state, but each
-    // field supplies its own title, value and image.
     val previousItems = mutableMapOf<String, ExpandableListItemUi>()
     fun rememberItems(items: List<ExpandableListItemUi>) {
         items.forEach { item ->

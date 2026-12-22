@@ -76,7 +76,7 @@ data class SuccessUIConfig(
     @Serializable
     data class TextElementsConfig(
         val text: String,
-        @StringRes val descriptionResId: Int,
+        @param:StringRes val descriptionResId: Int,
         val descriptionArgument: LocalizedLabel? = null,
         val color: ThemeColorKey = ThemeColorKey.Success,
     ) {
@@ -86,8 +86,7 @@ data class SuccessUIConfig(
         ): String {
             val argument = descriptionArgument
                 ?: return resourceProvider.getString(descriptionResId)
-            val locale =
-                LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+            val locale = LocaleUtils.getLocaleFromLanguageTags(languageTags)
             return resourceProvider.getString(descriptionResId, argument.resolve(locale))
         }
     }

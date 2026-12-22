@@ -44,7 +44,7 @@ val featurePresentationModule = module {
         PresentationLoadingViewModel(get(), get(), presentationScopeId)
     }
     viewModel { (requestUriConfigRaw: String) ->
-        PresentationRequestViewModel(get(), get(), requestUriConfigRaw, get())
+        PresentationRequestViewModel(get(), get(), get(), requestUriConfigRaw)
     }
     viewModel { (presentationScopeId: String) ->
         PresentationSuccessViewModel(get(), presentationScopeId)

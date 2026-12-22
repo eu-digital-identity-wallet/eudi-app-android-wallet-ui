@@ -48,8 +48,8 @@ import kotlinx.coroutines.launch
 class PresentationRequestViewModel(
     private val interactor: PresentationRequestInteractor,
     private val uiSerializer: UiSerializer,
-    private val requestUriConfigRaw: String,
     resourceProvider: ResourceProvider,
+    private val requestUriConfigRaw: String,
 ) : RequestViewModel(resourceProvider) {
 
     override fun getNextScreen(): String {
@@ -123,9 +123,6 @@ class PresentationRequestViewModel(
             copy(
                 isLoading = true,
                 error = null,
-                // When the user taps Retry, the error's onRetry callback sends Event.DoWork,
-                // which calls doWork() again. Clear the previous request so that any pending
-                // language update cannot stop the loading indicator before the retry completes.
                 requestDataUi = RequestDataUi.Initial,
             )
         }

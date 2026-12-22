@@ -137,6 +137,12 @@ abstract class RequestViewModel(
     protected var viewModelJob: Job? = null
 
     abstract fun getNextScreen(): String
+
+    /**
+     * Loads the request, also when the user retries after an error. It starts from
+     * [RequestDataUi.Initial], so that a pending language update cannot end the loading indicator
+     * before the new request arrives.
+     */
     abstract fun doWork()
 
     /**
@@ -180,6 +186,12 @@ abstract class RequestViewModel(
         updateData(updatedItems = viewState.value.requestDataUi.selectedDocuments)
     }
 
+    /**
+     * Shows the names resolved for [languageTags], unless a newer language change replaced them or
+     * [doWork] is loading the request again, which resets it to [RequestDataUi.Initial]. When a
+     * selection or an expansion changed since [originalRequest], the names are resolved again on
+     * the latest request, so that the user's choices are kept.
+     */
     protected fun applyLocalizedNames(
         languageTags: String,
         originalRequest: RequestDataUi,
@@ -188,12 +200,8 @@ abstract class RequestViewModel(
         val state = viewState.value
         if (!state.isLoading || state.languageTags != languageTags) return
 
-        // During a retry, doWork() resets the request to RequestDataUi.Initial.
-        // Ignore pending language updates until the new request is loaded.
         if (state.requestDataUi.selectedCombination == null) return
 
-        // Selections or expansion may have changed while resolving names.
-        // Resolve them again using the latest request to preserve the user's choices.
         if (state.requestDataUi !== originalRequest) {
             updateDocumentAndClaimNames(languageTags)
             return

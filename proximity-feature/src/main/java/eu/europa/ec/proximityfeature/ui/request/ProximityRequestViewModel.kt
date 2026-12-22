@@ -45,8 +45,8 @@ import kotlinx.coroutines.launch
 class ProximityRequestViewModel(
     private val interactor: ProximityRequestInteractor,
     private val uiSerializer: UiSerializer,
-    private val presentationScopeId: String,
     resourceProvider: ResourceProvider,
+    private val presentationScopeId: String,
 ) : RequestViewModel(resourceProvider) {
 
     override fun getNextScreen(): String {
@@ -89,9 +89,6 @@ class ProximityRequestViewModel(
             copy(
                 isLoading = true,
                 error = null,
-                // When the user taps Retry, the error's onRetry callback sends Event.DoWork,
-                // which calls doWork() again. Clear the previous request so that any pending
-                // language update cannot stop the loading indicator before the retry completes.
                 requestDataUi = RequestDataUi.Initial,
                 presentationScopeId = presentationScopeId
             )
