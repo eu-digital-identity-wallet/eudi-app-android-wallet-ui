@@ -19,6 +19,7 @@ package eu.europa.ec.corelogic.worker
 import android.content.Context
 import android.content.Intent
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.config.DeferredIssuanceConfig
 import eu.europa.ec.corelogic.controller.IssueDeferredDocumentPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
@@ -101,6 +102,9 @@ class TestDeferredIssuanceScheduler {
 
     @Mock
     private lateinit var issuedDocument: IssuedDocument
+
+    @Mock
+    private lateinit var logController: LogController
 
     private val mockedSchedules = MutableStateFlow(emptyList<DeferredDocumentSchedule>())
     private val mockedOperationState = MutableStateFlow(mockedDocumentOperationState)
@@ -923,6 +927,44 @@ class TestDeferredIssuanceScheduler {
         }
 
     /**
+     * 1. The schedules cannot be observed at first.
+     * 2. Later the lookup of a due document fails.
+     *
+     * Expected result:
+     * Each failure is logged under the scheduler's name, and the document is polled in the end.
+     */
+    @Test
+    fun `Given local storage fails twice, When the scheduler goes on, Then each failure is logged`() =
+        coroutineRule.runTest {
+            // Given
+            val documentId = mockedDeferredSchedule.identifier
+            val observeError = IllegalStateException("observe")
+            val lookupError = IllegalStateException("lookup")
+            mockStoredSchedules(listOf(mockedDeferredSchedule))
+            whenever(scheduleDao.observeActive())
+                .thenThrow(observeError)
+                .thenReturn(mockedSchedules)
+            whenever(documentsController.getDocumentById(documentId))
+                .thenThrow(lookupError)
+                .thenReturn(deferredDocument)
+            whenever(documentsController.issueDeferredDocument(documentId))
+                .thenReturn(flowOf(IssueDeferredDocumentPartialState.Failed))
+            val reset = WalletResetStatus()
+            val scheduler =
+                createScheduler(mockedDeferredConfig, foregroundOperations(reset), reset)
+
+            // When
+            scheduler.start()
+            advanceTimeBy(mockedDeferredConfig.failureRetryDelay * 2)
+            runCurrent()
+
+            // Then
+            verify(logController).e("DeferredIssuanceSchedulerImpl", observeError)
+            verify(logController).e("DeferredIssuanceSchedulerImpl", lookupError)
+            verify(documentsController).issueDeferredDocument(documentId)
+        }
+
+    /**
      * 1. A due document has a long previous interval. The final local lookup reports Unavailable.
      *
      * Expected result:
@@ -1132,6 +1174,7 @@ class TestDeferredIssuanceScheduler {
             context = context,
             now = { coroutineRule.testScope.testScheduler.currentTime },
             coroutineScope = coroutineRule.testScope.backgroundScope,
+            logController = logController,
         )
 
     private suspend fun executeAttempt(

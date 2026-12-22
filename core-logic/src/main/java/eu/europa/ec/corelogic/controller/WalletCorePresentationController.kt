@@ -19,6 +19,7 @@ package eu.europa.ec.corelogic.controller
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import eu.europa.ec.authenticationlogic.model.BiometricCrypto
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.businesslogic.extension.safeAsync
 import eu.europa.ec.businesslogic.extension.toUri
@@ -269,6 +270,7 @@ class WalletCorePresentationControllerImpl(
     private val resourceProvider: ResourceProvider,
     private val prefKeys: PrefKeys,
     private val walletCoreConfig: WalletCoreConfig,
+    private val logController: LogController,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     walletCore: EudiWallet? = null,
 ) : WalletCorePresentationController {
@@ -444,7 +446,8 @@ class WalletCorePresentationControllerImpl(
             } else {
                 eudiWallet.disableNFCEngagement(componentActivity)
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logController.e(javaClass.simpleName, e)
         }
     }
 

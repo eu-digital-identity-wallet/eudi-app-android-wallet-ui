@@ -90,7 +90,7 @@ class LogControllerImpl(
     }
 
     override fun e(tag: String, exception: Throwable) {
-        Timber.tag(tag).e(exception.message.orEmpty())
+        Timber.tag(tag).e(exception.message ?: exception.toString())
     }
 
     override fun e(message: () -> String) {

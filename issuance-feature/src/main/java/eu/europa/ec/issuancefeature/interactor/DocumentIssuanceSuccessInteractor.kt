@@ -16,6 +16,7 @@
 
 package eu.europa.ec.issuancefeature.interactor
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.extension.safeAsync
 import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.extension.toExpandableListItems
@@ -73,6 +74,7 @@ class DocumentIssuanceSuccessInteractorImpl(
     private val resourceProvider: ResourceProvider,
     private val uuidProvider: UuidProvider,
     private val configUILogic: ConfigUILogic,
+    private val logController: LogController,
 ) : DocumentIssuanceSuccessInteractor {
 
     private val genericErrorMsg
@@ -160,7 +162,10 @@ class DocumentIssuanceSuccessInteractorImpl(
                     if (!documentIssuerIsTrusted) {
                         allIssuersTrusted = false
                     }
-                } catch (_: Exception) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logFailure(e)
                 }
             }
 
@@ -209,7 +214,12 @@ class DocumentIssuanceSuccessInteractorImpl(
             walletCoreDocumentsController.getIssuerTrustVerdict(documentId = documentId)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logFailure(e)
             null
         }
+
+    private fun logFailure(error: Throwable) {
+        logController.e(javaClass.simpleName, error)
+    }
 }

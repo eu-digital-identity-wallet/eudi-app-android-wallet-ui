@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.controller
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.VciConfig
 import eu.europa.ec.corelogic.config.WalletCoreConfig
@@ -130,6 +131,9 @@ class TestWalletCoreDocumentsController {
     @Mock
     private lateinit var walletDocumentOperationController: WalletDocumentOperationController
 
+    @Mock
+    private lateinit var logController: LogController
+
     private lateinit var controller: WalletCoreDocumentsController
 
     private val firstIssuerManager: OpenId4VciManager = mock()
@@ -203,6 +207,7 @@ class TestWalletCoreDocumentsController {
             walletWorkScheduler = walletWorkScheduler,
             deferredScheduleDao = deferredScheduleDao,
             walletDocumentOperationController = walletDocumentOperationController,
+            logController = logController,
             dispatcher = coroutineRule.testDispatcher,
             walletCore = eudiWallet,
         )
@@ -670,6 +675,53 @@ class TestWalletCoreDocumentsController {
             // Then
             assertTrue(controller.hasReIssuanceFailed("pid"))
             assertFalse(controller.hasReIssuanceFailed("otherPid"))
+        }
+
+    /**
+     * 1. Core issues one document and defers another.
+     * 2. Neither the issuer's trust nor the schedule can be stored.
+     *
+     * Expected result:
+     * Both failures are logged and the issuance keeps its result.
+     */
+    @Test
+    fun `Given the records of an issuance cannot be stored, When it finishes, Then the failures are logged and the result stays`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            val deferred = mockedDeferredDocument()
+            val trustError = IllegalStateException("trust")
+            val scheduleError = IllegalStateException("schedule")
+            whenever(issuerTrustDao.store(any())).thenThrow(trustError)
+            whenever(deferredScheduleDao.store(any())).thenThrow(scheduleError)
+            doAnswer { invocation ->
+                val onIssueEvent = invocation.getArgument<OpenId4VciManager.OnIssueEvent>(4)
+                onIssueEvent(IssueEvent.Started(total = 2))
+                onIssueEvent(IssueEvent.DocumentIssued(pid))
+                onIssueEvent(IssueEvent.DocumentDeferred(deferred))
+                onIssueEvent(IssueEvent.Finished(issuedDocuments = listOf("pid", DEFERRED_ID)))
+            }.whenever(configuredIssuerManager).issueDocumentByConfigurationIdentifiers(
+                eq(CONFIGURED_ISSUER),
+                any(),
+                anyOrNull(),
+                anyOrNull(),
+                any(),
+            )
+
+            // When
+            val result = controller.issueDocuments(
+                issuanceMethod = IssuanceMethod.OPENID4VCI,
+                configIds = listOf("pid", "mdl"),
+                issuerId = CONFIGURED_ISSUER,
+            ).first()
+
+            // Then
+            assertEquals(
+                IssueDocumentsPartialState.Success(documentIds = listOf("pid", DEFERRED_ID)),
+                result,
+            )
+            verify(logController).e("WalletCoreDocumentsControllerImpl", trustError)
+            verify(logController).e("WalletCoreDocumentsControllerImpl", scheduleError)
         }
 
     /**

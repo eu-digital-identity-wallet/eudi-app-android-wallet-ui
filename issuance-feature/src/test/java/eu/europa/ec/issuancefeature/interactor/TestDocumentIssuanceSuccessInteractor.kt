@@ -16,6 +16,7 @@
 
 package eu.europa.ec.issuancefeature.interactor
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
@@ -56,6 +57,7 @@ import eu.europa.ec.uilogic.component.ThemeColorKey
 import eu.europa.ec.uilogic.component.content.ContentHeaderConfig
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import eu.europa.ec.uilogic.config.ConfigUILogic
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,6 +68,10 @@ import org.junit.Test
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import java.net.URI
 
@@ -86,6 +92,9 @@ class TestDocumentIssuanceSuccessInteractor {
     @Mock
     private lateinit var uuidProvider: UuidProvider
 
+    @Mock
+    private lateinit var logController: LogController
+
     private lateinit var interactor: DocumentIssuanceSuccessInteractor
 
     private lateinit var closeable: AutoCloseable
@@ -100,6 +109,7 @@ class TestDocumentIssuanceSuccessInteractor {
             uuidProvider = uuidProvider,
             walletCoreDocumentsController = walletCoreDocumentsController,
             configUILogic = configUILogic,
+            logController = logController,
         )
 
         whenever(resourceProvider.genericErrorMessage()).thenReturn(mockedGenericErrorMessage)
@@ -253,6 +263,7 @@ class TestDocumentIssuanceSuccessInteractor {
     // Case 3 Expected Result:
     // DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success is emitted, with:
     // documentsUi: A list containing only the successfully retrieved document
+    // The exception is logged.
 
     @Test
     fun `Given Case 3, When getUiItems is called, Then Success state with one document UI is returned`() {
@@ -303,6 +314,10 @@ class TestDocumentIssuanceSuccessInteractor {
                         bannerText = mockedIssuanceSuccessBannerText,
                     ),
                     awaitItem()
+                )
+                verify(logController).e(
+                    eq("DocumentIssuanceSuccessInteractorImpl"),
+                    any<NullPointerException>()
                 )
             }
         }
@@ -650,6 +665,52 @@ class TestDocumentIssuanceSuccessInteractor {
                     awaitItem()
                 )
             }
+        }
+    }
+
+    @Test
+    fun `Given the stored issuer trust cannot be read, When getUiItems is called, Then the document is shown and the failure is logged`() {
+        coroutineRule.runTest {
+            // Given
+            val error = IllegalStateException("unreadable")
+            mockHeaderConfigDescription(isErrorCase = false)
+            mockTransformToDocumentDetailsDomainStrings(resourceProvider)
+            mockGetUiItemsStrings(
+                resourceProvider = resourceProvider,
+                supportingText = mockedDocumentSuccessCollapsedSupportingText,
+            )
+            whenever(resourceProvider.getString(R.string.generic_issuer_verification_unavailable))
+                .thenReturn("")
+            mockGetDocumentByIdCall(response = getMockedPidWithBasicFields())
+            whenever(walletCoreDocumentsController.getIssuerTrustVerdict(mockedPidId))
+                .thenThrow(error)
+
+            // When
+            interactor.getUiItems(documentIds = listOf(mockedPidId)).runFlowTest {
+                // Then
+                val result =
+                    awaitItem() as DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success
+                assertEquals(1, result.documentsUi.size)
+                verify(logController).e("DocumentIssuanceSuccessInteractorImpl", error)
+            }
+        }
+    }
+
+    @Test
+    fun `Given the work is cancelled, When getUiItems is called, Then no failure is logged`() {
+        coroutineRule.runTest {
+            // Given
+            mockGetDocumentByIdCall(response = getMockedPidWithBasicFields())
+            whenever(walletCoreDocumentsController.getIssuerTrustVerdict(mockedPidId))
+                .thenAnswer { throw CancellationException("stopped") }
+
+            // When
+            interactor.getUiItems(documentIds = listOf(mockedPidId)).runFlowTest {
+                awaitItem()
+            }
+
+            // Then
+            verifyNoInteractions(logController)
         }
     }
 

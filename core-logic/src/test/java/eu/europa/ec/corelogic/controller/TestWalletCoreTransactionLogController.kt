@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.controller
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.model.RecordedRegistrationCheckDomain
 import eu.europa.ec.corelogic.model.RegistrationFailureReasonDomain
 import eu.europa.ec.corelogic.model.TransactionLogDomain
@@ -67,6 +68,8 @@ class TestWalletCoreTransactionLogController {
 
     private val resourceProvider: ResourceProvider = mock()
 
+    private val logController: LogController = mock()
+
     private val controllerScope = CoroutineScope(coroutineRule.testDispatcher + SupervisorJob())
 
     private lateinit var controller: WalletCoreTransactionLogControllerImpl
@@ -78,6 +81,7 @@ class TestWalletCoreTransactionLogController {
             transactionLogDao = transactionLogDao,
             resourceProvider = resourceProvider,
             transactionDataTypes = emptyList(),
+            logController = logController,
             dispatcher = coroutineRule.testDispatcher,
             coroutineScope = controllerScope,
         )
@@ -275,6 +279,33 @@ class TestWalletCoreTransactionLogController {
                 RecordedRegistrationCheckDomain.NotVerified(reason = RegistrationFailureReasonDomain.EXPIRED),
                 presentation.registrationCheck,
             )
+        }
+
+    /**
+     * 1. The history cannot be written: neither the entry nor its registration check.
+     *
+     * Expected result:
+     * Both failures are logged and the presentation goes on.
+     */
+    @Test
+    fun `Given the history cannot be written, When a presentation is logged, Then each failure is logged`() =
+        coroutineRule.runTest {
+            // Given
+            val request = processedRequest(registration = notBound)
+            val storeError = IllegalStateException("store")
+            val checkError = IllegalStateException("check")
+            whenever(transactionLogDao.store(any())).thenThrow(storeError)
+            whenever(transactionLogDao.recordRegistrationCheck(any(), any(), anyOrNull()))
+                .thenThrow(checkError)
+
+            // When
+            controller.log(loggedEntryFor(request))
+            controller.onTransferEvent(TransferEvent.RequestReceived(request, mock()))
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            verify(logController).e("WalletCoreTransactionLogControllerImpl", storeError)
+            verify(logController).e("WalletCoreTransactionLogControllerImpl", checkError)
         }
 
     private val notBound = RegistrationCertificateResult.Failed(

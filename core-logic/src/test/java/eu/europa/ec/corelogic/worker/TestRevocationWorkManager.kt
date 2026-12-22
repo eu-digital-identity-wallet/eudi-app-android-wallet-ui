@@ -22,6 +22,7 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.controller.WalletCoreDCAPIRegistrationController
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.util.CoreActions
@@ -73,6 +74,9 @@ class TestRevocationWorkManager {
     @Mock
     private lateinit var walletCoreDCAPIRegistrationController:
             WalletCoreDCAPIRegistrationController
+
+    @Mock
+    private lateinit var logController: LogController
 
     private lateinit var closeable: AutoCloseable
 
@@ -438,6 +442,31 @@ class TestRevocationWorkManager {
         }
     }
 
+    /**
+     * 1. The stored statuses cannot be read, neither for the check nor for the DC API registry.
+     *
+     * Expected result:
+     * The run fails, both failures are logged and the registry stays as it was.
+     */
+    @Test
+    fun `Given the stored statuses cannot be read, When the worker runs, Then the failures are logged`() {
+        coroutineRule.runTest {
+            // Given
+            val checkError = IllegalArgumentException("check")
+            val registryError = IllegalArgumentException("registry")
+            whenever(revokedDocumentDao.retrieveAll()).thenThrow(checkError, registryError)
+
+            // When
+            val result = runWorker()
+
+            // Then
+            assertEquals(ListenableWorker.Result.failure(), result)
+            verify(logController).e("RevocationWorkManager", checkError)
+            verify(logController).e("RevocationWorkManager", registryError)
+            verify(walletCoreDCAPIRegistrationController, never()).registerCredentials()
+        }
+    }
+
     @Test
     fun `Given a cancelled resolution, When the worker runs, Then the cancellation is not recorded as a failure`() {
         coroutineRule.runTest {
@@ -562,6 +591,7 @@ class TestRevocationWorkManager {
                         walletCoreDocumentsController = walletCoreDocumentsController,
                         walletCoreDCAPIRegistrationController =
                             walletCoreDCAPIRegistrationController,
+                        logController = logController,
                     )
                 })
                 .build()

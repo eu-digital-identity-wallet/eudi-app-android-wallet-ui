@@ -17,6 +17,7 @@
 package eu.europa.ec.corelogic.controller
 
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.eudi.wallet.dcapi.registration.DCAPIRegistration
 import eu.europa.ec.eudi.wallet.document.Document
@@ -38,6 +39,7 @@ import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 class TestWalletCoreResetController {
@@ -56,6 +58,9 @@ class TestWalletCoreResetController {
 
     @Mock
     private lateinit var resourceProvider: ResourceProvider
+
+    @Mock
+    private lateinit var logController: LogController
 
     private lateinit var closeable: AutoCloseable
 
@@ -295,6 +300,35 @@ class TestWalletCoreResetController {
     }
 
     @Test
+    fun `Given a deletion, a step and the scheduling that fail, When the wallet is reset, Then each failure is logged`() {
+        coroutineRule.runTest {
+            // Given
+            givenDocuments(listOf(mdl), mainPid = null)
+            val deletionError = IllegalStateException("deletion")
+            val stepError = IllegalStateException("step")
+            val schedulingError = IllegalStateException("scheduling")
+            whenever(walletCoreDocumentsController.deleteDocumentForReset("mdl")).thenReturn(
+                flow {
+                    storedDocuments.remove(mdl)
+                    throw deletionError
+                }
+            )
+
+            // When
+            val result = buildController(
+                clearDatabase = { throw stepError },
+                scheduleBackgroundWork = { throw schedulingError },
+            ).resetWallet()
+
+            // Then
+            assertEquals(ResetWalletPartialState.Failure(errorMessage = "error"), result)
+            listOf(deletionError, stepError, schedulingError).forEach { error ->
+                verify(logController).e("WalletCoreResetControllerImpl", error)
+            }
+        }
+    }
+
+    @Test
     fun `Given a step that throws a cancellation, When the wallet is reset, Then a failure is returned`() {
         coroutineRule.runTest {
             // Given
@@ -374,6 +408,7 @@ class TestWalletCoreResetController {
         clearDatabase = clearDatabase,
         deleteLogFiles = deleteLogFiles,
         deleteCacheFiles = deleteCacheFiles,
+        logController = logController,
         dispatcher = coroutineRule.testDispatcher,
     )
 }

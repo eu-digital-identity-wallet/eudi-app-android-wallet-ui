@@ -16,6 +16,7 @@
 
 package eu.europa.ec.presentationfeature.di
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
@@ -77,11 +78,13 @@ fun providePresentationSuccessInteractor(
     resourceProvider: ResourceProvider,
     uuidProvider: UuidProvider,
     configUILogic: ConfigUILogic,
+    logController: LogController,
 ): PresentationSuccessInteractor {
     return PresentationSuccessInteractorImpl(
         walletCoreDocumentsController,
         resourceProvider,
         uuidProvider,
         configUILogic,
+        logController,
     )
 }

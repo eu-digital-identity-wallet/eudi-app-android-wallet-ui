@@ -16,6 +16,7 @@
 
 package eu.europa.ec.proximityfeature.interactor
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.extension.ifEmptyOrNull
 import eu.europa.ec.businesslogic.extension.safeAsync
 import eu.europa.ec.businesslogic.provider.UuidProvider
@@ -64,6 +65,7 @@ class ProximitySuccessInteractorImpl(
     private val resourceProvider: ResourceProvider,
     private val uuidProvider: UuidProvider,
     private val configUILogic: ConfigUILogic,
+    private val logController: LogController,
     walletCorePresentationController: WalletCorePresentationController? = null
 ) : ProximitySuccessInteractor,
     ScopedPresentationInteractorDelegate(walletCorePresentationController) {
@@ -130,7 +132,8 @@ class ProximitySuccessInteractorImpl(
 
                         documentsUi.add(disclosedDocumentUi)
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    logFailure(e)
                 }
             }
 
@@ -168,5 +171,9 @@ class ProximitySuccessInteractorImpl(
 
     override fun stopPresentation() {
         walletCorePresentationController.stopPresentation()
+    }
+
+    private fun logFailure(error: Throwable) {
+        logController.e(javaClass.simpleName, error)
     }
 }

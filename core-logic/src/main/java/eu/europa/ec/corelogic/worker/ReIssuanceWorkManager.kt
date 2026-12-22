@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.util.CoreActions
@@ -29,6 +30,7 @@ import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.storagelogic.dao.DeferredDocumentScheduleDao
 import eu.europa.ec.storagelogic.dao.FailedReIssuedDocumentDao
 import eu.europa.ec.storagelogic.model.FailedReIssuedDocument
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -46,7 +48,8 @@ import kotlin.time.toKotlinInstant
  * would carry no revocation record.
  *
  * Wallet Core finishes a re-issuance it has started even when the worker is cancelled, so the
- * worker follows each one to its outcome before it stops, and holds [runLock] while it runs.
+ * worker follows each one to its outcome before it stops, and holds [runLock] while it runs. The
+ * outcomes gathered before a failure or a cancellation are still stored and announced.
  */
 class ReIssuanceWorkManager(
     appContext: Context,
@@ -54,6 +57,7 @@ class ReIssuanceWorkManager(
     private val failedReIssuedDocumentDao: FailedReIssuedDocumentDao,
     private val deferredScheduleDao: DeferredDocumentScheduleDao,
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
+    private val logController: LogController,
 ) : CoroutineWorker(appContext, workerParams) {
 
     companion object {
@@ -63,7 +67,17 @@ class ReIssuanceWorkManager(
         internal val runLock = Mutex()
     }
 
-    override suspend fun doWork(): Result = runLock.withLock { reIssueDueDocuments() }
+    override suspend fun doWork(): Result = runLock.withLock {
+        try {
+            reIssueDueDocuments()
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logController.e(javaClass.simpleName, e)
+            Result.failure()
+        }
+    }
 
     /**
      * Skips an original when a manual request has registered a replacement for it while earlier
@@ -73,13 +87,13 @@ class ReIssuanceWorkManager(
      * the documents list even while the original remains in the wallet, so the list is notified
      * after every successful re-issuance.
      */
-    private suspend fun reIssueDueDocuments(): Result {
+    private suspend fun reIssueDueDocuments() {
+
+        val failed = mutableListOf<String>()
+        val idsRemoved = mutableListOf<String>()
+        var documentsChanged = false
 
         try {
-
-            val failed = mutableListOf<String>()
-            val idsRemoved = mutableListOf<String>()
-            var documentsChanged = false
 
             val now = Clock.System.now()
 
@@ -145,26 +159,28 @@ class ReIssuanceWorkManager(
                 }
 
             removeAllFailedFromStorage()
-
-            if (failed.isNotEmpty()) {
-                storeFailedToStorage(failed)
+        } finally {
+            withContext(NonCancellable) {
+                try {
+                    if (failed.isNotEmpty()) {
+                        storeFailedToStorage(failed)
+                    }
+                } finally {
+                    if (documentsChanged) {
+                        notifyDocumentsList()
+                    }
+                    if (idsRemoved.isNotEmpty()) {
+                        notifyDocumentDetails(idsRemoved)
+                    }
+                }
             }
-
-            if (documentsChanged) {
-                notifyDocumentsList()
-            }
-            if (idsRemoved.isNotEmpty()) {
-                notifyDocumentDetails(idsRemoved)
-            }
-
-            return Result.success()
-        } catch (_: Exception) {
-            return Result.failure()
         }
     }
 
+    /** A run that stopped early leaves earlier records in place, so each one is replaced. */
     @Throws(IllegalArgumentException::class)
     private suspend fun storeFailedToStorage(ids: List<String>) {
+        ids.forEach { failedReIssuedDocumentDao.delete(it) }
         failedReIssuedDocumentDao.storeAll(
             ids.map { FailedReIssuedDocument(it) }
         )

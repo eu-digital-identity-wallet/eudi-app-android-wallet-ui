@@ -155,6 +155,7 @@ fun provideWalletCoreDCAPIRegistrationController(
     context: Context,
     dcapiSettingProvider: DCAPISettingProvider,
     revokedDocumentDao: RevokedDocumentDao,
+    logController: LogController,
 ): WalletCoreDCAPIRegistrationController = WalletCoreDCAPIRegistrationControllerImpl(
     clearRegistry = {
         RegistryManager.create(context).clearCredentialRegistry(
@@ -163,6 +164,7 @@ fun provideWalletCoreDCAPIRegistrationController(
     },
     isEnabled = { dcapiSettingProvider.isAvailable && dcapiSettingProvider.isEnabled() },
     getBlockedDocumentIds = { revokedDocumentDao.retrieveAll().map { it.identifier }.toSet() },
+    logController = logController,
 )
 
 fun provideWalletCoreTrustMarkController(
@@ -193,10 +195,12 @@ fun provideWalletCoreTransactionLogController(
     transactionLogDao: TransactionLogDao,
     resourceProvider: ResourceProvider,
     walletCoreConfig: WalletCoreConfig,
+    logController: LogController,
 ): WalletCoreTransactionLogController = WalletCoreTransactionLogControllerImpl(
     transactionLogDao = transactionLogDao,
     resourceProvider = resourceProvider,
     transactionDataTypes = walletCoreConfig.config.openId4VpConfig?.transactionDataTypes.orEmpty(),
+    logController = logController,
 )
 
 fun provideWalletCoreTransactionLogManager(
@@ -210,11 +214,13 @@ fun provideWalletCoreTransactionRecordingController(
     transactionLogManager: TransactionLogManager,
     walletCoreTransactionLogController: WalletCoreTransactionLogController,
     resourceProvider: ResourceProvider,
+    logController: LogController,
 ): WalletCoreTransactionRecordingController = WalletCoreTransactionRecordingControllerImpl(
     uuidProvider = uuidProvider,
     transactionLogManager = transactionLogManager,
     walletCoreTransactionLogController = walletCoreTransactionLogController,
     resourceProvider = resourceProvider,
+    logController = logController,
 )
 
 fun provideWalletCoreAttestationProvider(
@@ -252,6 +258,7 @@ fun provideWalletCoreDocumentsController(
     walletWorkScheduler: WalletWorkScheduler,
     deferredScheduleDao: DeferredDocumentScheduleDao,
     walletDocumentOperationController: WalletDocumentOperationController,
+    logController: LogController,
 ): WalletCoreDocumentsController =
     WalletCoreDocumentsControllerImpl(
         resourceProvider = resourceProvider,
@@ -265,6 +272,7 @@ fun provideWalletCoreDocumentsController(
         walletWorkScheduler = walletWorkScheduler,
         deferredScheduleDao = deferredScheduleDao,
         walletDocumentOperationController = walletDocumentOperationController,
+        logController = logController,
     )
 
 /**
@@ -301,6 +309,7 @@ fun provideWalletCoreResetController(
     },
     deleteLogFiles = { logController.deleteLogFiles() },
     deleteCacheFiles = { context.cacheDir.deleteContents(recursively = true) },
+    logController = logController,
 )
 
 fun provideWalletResetStatus(): WalletResetStatus = WalletResetStatus()
@@ -330,6 +339,7 @@ fun provideDeferredIssuanceScheduler(
     resetStatus: WalletResetStatus,
     walletCoreConfig: WalletCoreConfig,
     context: Context,
+    logController: LogController,
 ): DeferredIssuanceScheduler = DeferredIssuanceSchedulerImpl(
     scheduleDao = scheduleDao,
     walletDocumentOperationController = walletDocumentOperationController,
@@ -340,6 +350,7 @@ fun provideDeferredIssuanceScheduler(
     context = context,
     now = System::currentTimeMillis,
     coroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+    logController = logController,
 )
 
 fun provideWalletWorkScheduler(
@@ -358,11 +369,13 @@ fun provideWalletCorePresentationController(
     resourceProvider: ResourceProvider,
     prefKeys: PrefKeys,
     walletCoreConfig: WalletCoreConfig,
+    logController: LogController,
 ): WalletCorePresentationController =
     WalletCorePresentationControllerImpl(
         resourceProvider = resourceProvider,
         prefKeys = prefKeys,
         walletCoreConfig = walletCoreConfig,
+        logController = logController,
     )
 
 /**

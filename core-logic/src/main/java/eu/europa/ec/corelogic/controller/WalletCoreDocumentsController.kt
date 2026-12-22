@@ -19,6 +19,7 @@ package eu.europa.ec.corelogic.controller
 import androidx.annotation.VisibleForTesting
 import eu.europa.ec.authenticationlogic.controller.authentication.DeviceAuthenticationResult
 import eu.europa.ec.authenticationlogic.model.BiometricCrypto
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.businesslogic.extension.safeAsync
 import eu.europa.ec.corelogic.config.VciConfig
@@ -386,6 +387,7 @@ class WalletCoreDocumentsControllerImpl(
     private val walletWorkScheduler: WalletWorkScheduler,
     private val deferredScheduleDao: DeferredDocumentScheduleDao,
     private val walletDocumentOperationController: WalletDocumentOperationController,
+    private val logController: LogController,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     walletCore: EudiWallet? = null,
 ) : WalletCoreDocumentsController {
@@ -1172,7 +1174,8 @@ class WalletCoreDocumentsControllerImpl(
     /**
      * Runs [action] on local document metadata after Wallet Core has changed its documents.
      * [NonCancellable] lets the update finish if flow collection stops. A [CancellationException]
-     * from [action] propagates. Other exceptions leave the wallet operation's result intact.
+     * from [action] propagates. Other exceptions are logged and leave the wallet operation's result
+     * intact.
      * A factory reset clears any remaining metadata.
      */
     private suspend fun runBestEffortLocalMetadataUpdate(action: suspend () -> Unit) {
@@ -1181,9 +1184,14 @@ class WalletCoreDocumentsControllerImpl(
                 action()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure(e)
             }
         }
+    }
+
+    private fun logFailure(error: Throwable) {
+        logController.e(javaClass.simpleName, error)
     }
 
     /**
@@ -1225,7 +1233,8 @@ class WalletCoreDocumentsControllerImpl(
                 issuerTrustDao.store(IssuerTrust(identifier = documentId, verdict = verdict))
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logFailure(e)
             }
         }
     }
@@ -1551,6 +1560,9 @@ class WalletCoreDocumentsControllerImpl(
                                 }
                                 copyReplacementBookmark(originalDocumentId, event.documentId)
                             }
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            logFailure(error)
                         }
                     }
                 }

@@ -18,6 +18,7 @@ package eu.europa.ec.commonfeature.interactor
 
 import android.content.Context
 import android.net.Uri
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.validator.Form
 import eu.europa.ec.businesslogic.validator.FormValidationResult
 import eu.europa.ec.businesslogic.validator.FormValidator
@@ -43,6 +44,9 @@ class TestQrScanInteractor {
     @Mock
     lateinit var formValidator: FormValidator
 
+    @Mock
+    lateinit var logController: LogController
+
     private lateinit var closeable: AutoCloseable
 
     private lateinit var interactor: QrScanInteractor
@@ -52,13 +56,26 @@ class TestQrScanInteractor {
         closeable = MockitoAnnotations.openMocks(this)
 
         interactor = QrScanInteractorImpl(
-            formValidator = formValidator
+            formValidator = formValidator,
+            logController = logController,
         )
     }
 
     @After
     fun after() {
         closeable.close()
+    }
+
+    @Test
+    fun `Given the camera cannot be opened, When logCameraFailure is called, Then the failure is logged`() {
+        // Given
+        val error = IllegalStateException("camera")
+
+        // When
+        interactor.logCameraFailure(error)
+
+        // Then
+        verify(logController).e("QrScanInteractorImpl", error)
     }
 
     // Case: validateForm behavior

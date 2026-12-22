@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.controller
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.eudi.wallet.dcapi.registration.DCAPIRegistration
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
@@ -25,6 +26,9 @@ import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 
 class TestWalletCoreDCAPIRegistrationController {
 
@@ -32,6 +36,10 @@ class TestWalletCoreDCAPIRegistrationController {
     val coroutineRule = CoroutineTestRule()
 
     private val steps = mutableListOf<String>()
+
+    private val logController: LogController = mock()
+
+    private val registryError = IllegalStateException("registry unavailable")
 
     @Test
     fun `Given an attached registration, When Wallet Core updates the registration, Then the update is passed on`() {
@@ -68,9 +76,10 @@ class TestWalletCoreDCAPIRegistrationController {
         coroutineRule.runTest {
             // Given
             val controller = WalletCoreDCAPIRegistrationControllerImpl(
-                clearRegistry = { throw IllegalStateException("registry unavailable") },
+                clearRegistry = { throw registryError },
                 isEnabled = { false },
                 getBlockedDocumentIds = { emptySet() },
+                logController = logController,
             )
             controller.attach { registration() }
 
@@ -80,6 +89,8 @@ class TestWalletCoreDCAPIRegistrationController {
 
             // Then
             assertEquals(emptyList<String>(), steps)
+            verify(logController, times(2))
+                .e("WalletCoreDCAPIRegistrationControllerImpl", registryError)
         }
     }
 
@@ -142,9 +153,10 @@ class TestWalletCoreDCAPIRegistrationController {
         coroutineRule.runTest {
             // Given
             val controller = WalletCoreDCAPIRegistrationControllerImpl(
-                clearRegistry = { throw IllegalStateException("registry unavailable") },
+                clearRegistry = { throw registryError },
                 isEnabled = { true },
                 getBlockedDocumentIds = { emptySet() },
+                logController = logController,
             )
 
             // When
@@ -152,6 +164,7 @@ class TestWalletCoreDCAPIRegistrationController {
 
             // Then
             assertEquals(true, result)
+            verify(logController).e("WalletCoreDCAPIRegistrationControllerImpl", registryError)
         }
     }
 
@@ -204,9 +217,8 @@ class TestWalletCoreDCAPIRegistrationController {
     fun `Given the blocked documents cannot be read, When Wallet Core updates the registration, Then the registry is cleared instead`() {
         coroutineRule.runTest {
             // Given
-            val controller = controller(
-                getBlockedDocumentIds = { throw IllegalStateException("unreadable") }
-            )
+            val error = IllegalStateException("unreadable")
+            val controller = controller(getBlockedDocumentIds = { throw error })
             controller.attach { registration() }
 
             // When
@@ -214,6 +226,7 @@ class TestWalletCoreDCAPIRegistrationController {
 
             // Then
             assertEquals(listOf("clear registry"), steps)
+            verify(logController).e("WalletCoreDCAPIRegistrationControllerImpl", error)
         }
     }
 
@@ -224,6 +237,7 @@ class TestWalletCoreDCAPIRegistrationController {
         clearRegistry = { steps.add("clear registry") },
         isEnabled = { enabled },
         getBlockedDocumentIds = getBlockedDocumentIds,
+        logController = logController,
     )
 
     private fun registration(release: CompletableDeferred<Unit>? = null) =

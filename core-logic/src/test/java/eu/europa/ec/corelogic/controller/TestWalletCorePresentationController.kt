@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.controller
 
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.ReaderAuthenticationEnforcement
 import eu.europa.ec.corelogic.config.WalletCoreConfig
@@ -81,6 +82,9 @@ class TestWalletCorePresentationController {
     private lateinit var walletCoreConfig: WalletCoreConfig
 
     @Mock
+    private lateinit var logController: LogController
+
+    @Mock
     private lateinit var eudiWallet: EudiWallet
 
     private lateinit var controller: WalletCorePresentationController
@@ -101,6 +105,7 @@ class TestWalletCorePresentationController {
             resourceProvider = resourceProvider,
             prefKeys = prefKeys,
             walletCoreConfig = walletCoreConfig,
+            logController = logController,
             dispatcher = Dispatchers.Default,
             walletCore = eudiWallet,
         )
@@ -111,6 +116,19 @@ class TestWalletCorePresentationController {
     fun after() {
         controller.stopPresentation()
         closeable.close()
+    }
+
+    @Test
+    fun `Given NFC engagement cannot be enabled, When it is toggled, Then the failure is logged`() {
+        // Given
+        val error = IllegalStateException("NFC")
+        whenever(eudiWallet.enableNFCEngagement(any())).thenThrow(error)
+
+        // When
+        controller.toggleNfcEngagement(componentActivity = mock(), toggle = true)
+
+        // Then
+        verify(logController).e("WalletCorePresentationControllerImpl", error)
     }
 
     @Test

@@ -86,6 +86,20 @@ class TestLogController {
         assertTrue(loggedText.contains("second"))
     }
 
+    @Test
+    fun `Given exceptions with and without a message, When they are logged, Then each leaves a line`() {
+        // Given
+        val controller = LogControllerImpl(context = context, tag = "TAG")
+
+        // When
+        controller.e("Class", IOException("storage error"))
+        controller.e("Class", IOException())
+
+        // Then
+        assertTrue(loggedText.contains("storage error"))
+        assertTrue(loggedText.contains("java.io.IOException"))
+    }
+
     //region deleteLogFiles
     // Case 1:
     // 1. A nonempty subdirectory cannot be removed as a log file.

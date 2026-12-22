@@ -2346,9 +2346,11 @@ or not the response is encrypted, the Digital Credential API request and `vp_tok
 below.
 
 Current `LogControllerImpl` always plants a `Timber.DebugTree()`, release builds included; it plants
-the file logger only when `shouldWriteLogFile` is true (debug builds). For production,
-consider:
+the file logger only when `shouldWriteLogFile` is true (debug builds). The app also logs the failures
+it goes on after, such as an image that cannot be decoded or a record that cannot be stored, with the
+message or the type of the exception. For production, consider:
 
+* Reviewing the exception messages that these records carry.
 * Planting a production-safe tree only for release.
 * Raising minimum file log priority.
 * Removing file logging entirely unless support policy requires it.
