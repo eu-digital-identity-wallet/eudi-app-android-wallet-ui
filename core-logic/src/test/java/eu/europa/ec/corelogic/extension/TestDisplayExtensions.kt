@@ -98,5 +98,44 @@ class TestDisplayExtensions {
         assertEquals("Card", label.resolve(Locale.FRENCH))
     }
 
+    /**
+     * Case 4:
+     * 1. One configuration has a blank Greek name and an English one.
+     * 2. Another has a blank English name and a Greek one.
+     * 3. A third has only a blank name.
+     *
+     * Case 4 Expected Result:
+     * A blank name is never shown: the first name with text or the fallback takes its place.
+     */
+    @Test
+    fun `Given blank display names, When the label is resolved, Then the next usable name is returned`() {
+        // Given
+        val partlyTranslated = CredentialMetadata(
+            display = listOf(
+                Display(name = "Driving licence", locale = Locale.ENGLISH),
+                Display(name = " ", locale = Locale.forLanguageTag("el")),
+            )
+        )
+        val blankFirst = CredentialMetadata(
+            display = listOf(
+                Display(name = "", locale = Locale.ENGLISH),
+                Display(name = "Άδεια οδήγησης", locale = Locale.forLanguageTag("el")),
+            )
+        )
+        val unnamed = CredentialMetadata(
+            display = listOf(Display(name = "", locale = Locale.ENGLISH))
+        )
+
+        // When
+        val partlyTranslatedLabel = partlyTranslated.toLocalizedLabel(fallback = "mdl")
+        val blankFirstLabel = blankFirst.toLocalizedLabel(fallback = "mdl")
+        val unnamedLabel = unnamed.toLocalizedLabel(fallback = "mdl")
+
+        // Then
+        assertEquals("Driving licence", partlyTranslatedLabel.resolve(Locale.forLanguageTag("el")))
+        assertEquals("Άδεια οδήγησης", blankFirstLabel.resolve(Locale.ENGLISH))
+        assertEquals("mdl", unnamedLabel.resolve(Locale.ENGLISH))
+    }
+
     //endregion
 }

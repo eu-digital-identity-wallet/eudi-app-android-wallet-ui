@@ -109,6 +109,91 @@ class TestDocumentExtensions {
         assertEquals("Stored PID", emptyDisplayTitle)
     }
 
+    /**
+     * Case 4:
+     * 1. One document has a blank Greek name and an English one, another has only blank names.
+     * Case 4 Expected Result:
+     * The first shows its English name in Greek, the second its stored name.
+     */
+    @Test
+    fun `Given blank names, When localizedName is called, Then the next usable name is returned`() {
+        // Given
+        val partlyTranslated = mockDocumentWithDisplay(
+            listOf(
+                IssuerMetadata.Display(name = "Identity card", locale = Locale.ENGLISH),
+                IssuerMetadata.Display(name = " ", locale = Locale.forLanguageTag("el")),
+            )
+        )
+        val unnamed = mockDocumentWithDisplay(
+            listOf(IssuerMetadata.Display(name = "", locale = Locale.ENGLISH))
+        )
+
+        // When
+        val partlyTranslatedTitle =
+            partlyTranslated.localizedName(Locale.forLanguageTag("el-GR"))
+        val unnamedTitle = unnamed.localizedName(Locale.ENGLISH)
+
+        // Then
+        assertEquals("Identity card", partlyTranslatedTitle)
+        assertEquals("Stored PID", unnamedTitle)
+    }
+
+    //endregion
+
+    //region localizedIssuerName
+
+    /**
+     * Case 1:
+     * 1. The issuer has an English and a Greek name and a blank German one.
+     * Case 1 Expected Result:
+     * The name follows the language. The first name replaces the blank one.
+     */
+    @Test
+    fun `Given issuer names, When localizedIssuerName is called, Then a name with text is returned`() {
+        // Given
+        val document = mockDocumentWithIssuerDisplay(
+            listOf(
+                IssuerMetadata.IssuerDisplay(name = "Ministry", locale = Locale.ENGLISH),
+                IssuerMetadata.IssuerDisplay(
+                    name = "Υπουργείο",
+                    locale = Locale.forLanguageTag("el")
+                ),
+                IssuerMetadata.IssuerDisplay(name = " ", locale = Locale.GERMAN),
+            )
+        )
+
+        // When
+        val greekName = document.localizedIssuerName(Locale.forLanguageTag("el-GR"))
+        val germanName = document.localizedIssuerName(Locale.GERMAN)
+
+        // Then
+        assertEquals("Υπουργείο", greekName)
+        assertEquals("Ministry", germanName)
+    }
+
+    /**
+     * Case 2:
+     * 1. One document has no issuer display and another only a blank issuer name.
+     * Case 2 Expected Result:
+     * Neither has an issuer name.
+     */
+    @Test
+    fun `Given no issuer name with text, When localizedIssuerName is called, Then null is returned`() {
+        // Given
+        val withoutDisplay = mockDocumentWithIssuerDisplay(null)
+        val withBlankName = mockDocumentWithIssuerDisplay(
+            listOf(IssuerMetadata.IssuerDisplay(name = "", locale = Locale.ENGLISH))
+        )
+
+        // When
+        val missingName = withoutDisplay.localizedIssuerName(Locale.ENGLISH)
+        val blankName = withBlankName.localizedIssuerName(Locale.ENGLISH)
+
+        // Then
+        assertNull(missingName)
+        assertNull(blankName)
+    }
+
     //endregion
 
     //region getExpiryDate
@@ -211,6 +296,22 @@ class TestDocumentExtensions {
             )
         }
         whenever(document.issuerMetadata).thenReturn(metadata)
+        return document
+    }
+
+    private fun mockDocumentWithIssuerDisplay(
+        issuerDisplay: List<IssuerMetadata.IssuerDisplay>?
+    ): IssuedDocument {
+        val document = mock<IssuedDocument>()
+        whenever(document.issuerMetadata).thenReturn(
+            IssuerMetadata(
+                documentConfigurationIdentifier = "pid",
+                display = emptyList(),
+                claims = null,
+                credentialIssuerIdentifier = "issuer",
+                issuerDisplay = issuerDisplay,
+            )
+        )
         return document
     }
 

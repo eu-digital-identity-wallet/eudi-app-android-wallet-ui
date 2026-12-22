@@ -21,7 +21,7 @@ import eu.europa.ec.businesslogic.extension.safeAsync
 import eu.europa.ec.commonfeature.extension.toExpandableListItems
 import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
-import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
+import eu.europa.ec.corelogic.extension.localizedIssuerName
 import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.extension.toClaimPaths
 import eu.europa.ec.corelogic.extension.toIssuerVerificationTextResId
@@ -104,9 +104,7 @@ class DocumentIssuanceSuccessInteractorImpl(
                     val documentIssuerIsTrusted =
                         issuerTrustVerdict == IssuerTrustVerdictDomain.TRUSTED
 
-                    val localizedIssuerMetadata = document.localizedIssuerMetadata(userLocale)
-
-                    localizedIssuerMetadata?.name?.let { safeIssuerName ->
+                    document.localizedIssuerName(userLocale)?.let { safeIssuerName ->
                         issuerName = safeIssuerName
                     }
 

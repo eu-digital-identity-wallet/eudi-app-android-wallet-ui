@@ -49,8 +49,8 @@ fun IssuerMetadata.toLocalizedLabel(fallback: String): LocalizedLabel =
 /**
  * Retrieves the localized display name of a document based on the user's locale.
  *
- * Selects the first name in [IssuerMetadata.display] in the user's language, then the
- * first published name. Uses [fallback] when neither provides a name.
+ * Selects the first name in [IssuerMetadata.display] in the user's language, then the first
+ * published name. Uses [fallback] when neither provides a name. A blank name counts as missing.
  *
  * @param userLocale The user's locale, used to find a matching localized name.
  * @param fallback The stored document name to use when the metadata supplies no name.

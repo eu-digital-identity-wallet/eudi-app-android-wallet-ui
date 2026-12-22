@@ -39,7 +39,7 @@ import eu.europa.ec.corelogic.controller.DeleteDocumentPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.extension.getExpiryDate
 import eu.europa.ec.corelogic.extension.isExpired
-import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
+import eu.europa.ec.corelogic.extension.localizedIssuerName
 import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.model.DocumentCategory
 import eu.europa.ec.corelogic.model.toDocumentCategory
@@ -278,10 +278,10 @@ class DocumentsInteractorImpl(
                     val issuerId = document.issuerMetadata?.credentialIssuerIdentifier
                         ?.takeIf { identifier -> identifier.isNotBlank() }
                         ?: DocumentFilterIds.FILTER_BY_ISSUER_UNKNOWN
-                    val issuerName = document.localizedIssuerMetadata(userLocale)?.name
+                    val issuerName = document.localizedIssuerName(userLocale)
                         ?: unknownIssuerName
-                    val issuerFilterName = issuerName.takeIf { name ->
-                        issuerId != DocumentFilterIds.FILTER_BY_ISSUER_UNKNOWN && name.isNotBlank()
+                    val issuerFilterName = issuerName.takeIf {
+                        issuerId != DocumentFilterIds.FILTER_BY_ISSUER_UNKNOWN
                     } ?: unknownIssuerName
 
                     when (document) {
@@ -296,9 +296,7 @@ class DocumentsInteractorImpl(
 
                             val documentSearchTags = buildList {
                                 add(documentName)
-                                if (issuerName.isNotBlank()) {
-                                    add(issuerName)
-                                }
+                                add(issuerName)
                             }
 
                             val documentExpirationDate = document.getExpiryDate()
@@ -415,9 +413,7 @@ class DocumentsInteractorImpl(
 
                             val documentSearchTags = buildList {
                                 add(documentName)
-                                if (issuerName.isNotBlank()) {
-                                    add(issuerName)
-                                }
+                                add(issuerName)
                             }
 
                             FilterableItem(

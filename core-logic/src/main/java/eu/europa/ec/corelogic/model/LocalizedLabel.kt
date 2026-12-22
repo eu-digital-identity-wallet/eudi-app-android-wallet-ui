@@ -46,8 +46,8 @@ data class LocalizedLabel(
 
     /**
      * Returns the text of the first translation matching the language of [locale], ignoring region.
-     * If there is no match or its text is null, tries the first entry in [translations], then [fallback].
-     * Blank strings are preserved.
+     * If there is no match, uses the first entry in [translations], then [fallback]. An entry
+     * with missing or blank text is skipped.
      */
     fun resolve(locale: Locale): String = translations.getLocalizedString(
         userLocale = locale,

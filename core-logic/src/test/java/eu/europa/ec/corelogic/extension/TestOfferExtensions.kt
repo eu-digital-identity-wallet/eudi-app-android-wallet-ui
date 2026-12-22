@@ -83,6 +83,48 @@ class TestOfferExtensions {
 
     //endregion
 
+    //region getIssuerName and getName
+
+    /**
+     * Case 1:
+     * 1. The offer's issuer and its document have a blank Greek name and an English one.
+     * 2. Another document has only a blank name.
+     * Case 1 Expected Result:
+     * Greek shows the English names, and the document without a name its type.
+     */
+    @Test
+    fun `Given blank names in an offer, When its names are read, Then the names with text are returned`() {
+        // Given
+        val greek = Locale.forLanguageTag("el")
+        val issuerOffer = mockIssuerOffer(
+            listOf(
+                Display(name = "Issuer", locale = Locale.ENGLISH),
+                Display(name = " ", locale = greek),
+            )
+        )
+        val documentOffer = mockOffer(
+            MsoMdocCredential(docType = "card", credentialMetadata = cardMetadata(" ")),
+            SdJwtVcCredential(
+                type = "urn:card",
+                credentialMetadata = CredentialMetadata(
+                    display = listOf(Display(name = "", locale = Locale.ENGLISH))
+                )
+            ),
+        )
+
+        // When
+        val issuerName = issuerOffer.getIssuerName(greek)
+        val documentNames = documentOffer.offeredDocuments.map { document ->
+            document.getName(greek)
+        }
+
+        // Then
+        assertEquals("Issuer", issuerName)
+        assertEquals(listOf("Card", "urn:card"), documentNames)
+    }
+
+    //endregion
+
     //region getFailedDocumentName
 
     /**

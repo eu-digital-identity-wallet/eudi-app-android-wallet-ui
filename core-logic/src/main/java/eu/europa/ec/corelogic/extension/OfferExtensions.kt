@@ -17,6 +17,7 @@
 package eu.europa.ec.corelogic.extension
 
 import eu.europa.ec.businesslogic.extension.getLocalizedString
+import eu.europa.ec.businesslogic.extension.getLocalizedStringOrNull
 import eu.europa.ec.businesslogic.extension.getLocalizedValue
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.LocalizedLabel
@@ -67,16 +68,15 @@ val Offer.OfferedDocument.documentIdentifier: DocumentIdentifier?
     }
 
 fun Offer.OfferedDocument.getName(locale: Locale): String? {
-    return configuration.credentialMetadata?.display.getLocalizedValue(
+    return configuration.credentialMetadata?.display.getLocalizedStringOrNull(
         userLocale = locale,
         localeExtractor = { it.locale },
-        valueExtractor = { it.name },
-        fallback = when (val format = documentFormat) {
-            is MsoMdocFormat -> format.docType
-            is SdJwtVcFormat -> format.vct
-            null -> null
-        }
-    )
+        stringExtractor = { it.name },
+    ) ?: when (val format = documentFormat) {
+        is MsoMdocFormat -> format.docType
+        is SdJwtVcFormat -> format.vct
+        null -> null
+    }
 }
 
 /**

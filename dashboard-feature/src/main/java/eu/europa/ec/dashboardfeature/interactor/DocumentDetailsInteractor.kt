@@ -30,7 +30,7 @@ import eu.europa.ec.corelogic.controller.DeleteDocumentPartialState
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.extension.isExpired
-import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
+import eu.europa.ec.corelogic.extension.localizedIssuerName
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.corelogic.model.toDocumentIdentifier
@@ -187,7 +187,7 @@ class DocumentDetailsInteractorImpl(
                     null
                 }
 
-                val issuerName = safeIssuedDocument.localizedIssuerMetadata(userLocale)?.name
+                val issuerName = safeIssuedDocument.localizedIssuerName(userLocale)
                 val issuerLogo =
                     walletCoreDocumentsController.getIssuerLogo(safeIssuedDocument, userLocale)
 
