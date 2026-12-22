@@ -27,17 +27,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -49,7 +49,9 @@ import eu.europa.ec.commonfeature.config.IssuanceFlowType
 import eu.europa.ec.commonfeature.config.IssuanceUiConfig
 import eu.europa.ec.commonfeature.ui.issuance.IssuerNotTrustedSheetContent
 import eu.europa.ec.corelogic.controller.IssuanceMethod
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.util.CoreActions
+import eu.europa.ec.issuancefeature.ui.add.model.AddDocumentOptions
 import eu.europa.ec.issuancefeature.ui.add.model.AddDocumentUi
 import eu.europa.ec.issuancefeature.util.TestTag
 import eu.europa.ec.resourceslogic.R
@@ -195,6 +197,11 @@ fun AddDocumentScreen(
         }
     }
 
+    val languageTags = LocalConfiguration.current.locales.toLanguageTags()
+    LaunchedEffect(viewModel, languageTags) {
+        viewModel.setEvent(Event.LanguageTagsChanged(languageTags))
+    }
+
     LifecycleEffect(
         lifecycleOwner = LocalLifecycleOwner.current,
         lifecycleEvent = Lifecycle.Event.ON_PAUSE
@@ -303,7 +310,7 @@ private fun MainContent(
                 modifier = Modifier.fillMaxSize(),
                 informativeText = stringResource(R.string.issuance_add_document_no_options)
             )
-        } else {
+        } else if (state.options.isNotEmpty()) {
 
             VSpacer.Medium()
 
@@ -327,12 +334,12 @@ private fun MainContent(
 
 @Composable
 private fun Options(
-    options: List<Pair<String, List<AddDocumentUi>>>,
+    options: AddDocumentOptions,
     modifier: Modifier = Modifier,
     onOptionClicked: (itemIds: List<String>, issuerId: String) -> Unit,
 ) {
 
-    val listState = remember(options) { LazyListState() }
+    val listState = rememberLazyListState()
 
     LazyColumn(
         state = listState,
@@ -412,6 +419,7 @@ private fun IssuanceAddDocumentScreenPreview() {
                             AddDocumentUi(
                                 credentialIssuerId = "issuer1",
                                 configurationIds = listOf("configId1"),
+                                title = LocalizedLabel("National ID"),
                                 itemData = ListItemDataUi(
                                     itemId = "configId1",
                                     mainContentData = ListItemMainContentDataUi.Text(text = "National ID"),
@@ -428,6 +436,7 @@ private fun IssuanceAddDocumentScreenPreview() {
                             AddDocumentUi(
                                 credentialIssuerId = "issuer2",
                                 configurationIds = listOf("configId2"),
+                                title = LocalizedLabel("Driving Licence"),
                                 itemData = ListItemDataUi(
                                     itemId = "configId2",
                                     mainContentData = ListItemMainContentDataUi.Text(text = "Driving Licence"),
@@ -473,6 +482,7 @@ private fun DashboardAddDocumentScreenPreview() {
                             AddDocumentUi(
                                 credentialIssuerId = "issuer1",
                                 configurationIds = listOf("configId1"),
+                                title = LocalizedLabel("National ID"),
                                 itemData = ListItemDataUi(
                                     itemId = "configId1",
                                     mainContentData = ListItemMainContentDataUi.Text(text = "National ID"),
@@ -489,6 +499,7 @@ private fun DashboardAddDocumentScreenPreview() {
                             AddDocumentUi(
                                 credentialIssuerId = "issuer2",
                                 configurationIds = listOf("configId2"),
+                                title = LocalizedLabel("Driving Licence"),
                                 itemData = ListItemDataUi(
                                     itemId = "configId2",
                                     mainContentData = ListItemMainContentDataUi.Text(text = "Driving Licence"),

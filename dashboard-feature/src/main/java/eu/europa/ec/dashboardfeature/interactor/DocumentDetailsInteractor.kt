@@ -24,20 +24,20 @@ import eu.europa.ec.authenticationlogic.model.BiometricCrypto
 import eu.europa.ec.businesslogic.config.ConfigLogic
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.businesslogic.extension.safeAsync
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.interactor.DeviceAuthenticationInteractor
 import eu.europa.ec.corelogic.controller.DeleteAllDocumentsPartialState
 import eu.europa.ec.corelogic.controller.DeleteDocumentPartialState
 import eu.europa.ec.corelogic.controller.IssueDocumentsPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.extension.isExpired
-import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
+import eu.europa.ec.corelogic.extension.localizedIssuerName
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.corelogic.model.toDocumentIdentifier
-import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsDomain
-import eu.europa.ec.dashboardfeature.ui.documents.detail.transformer.DocumentDetailsTransformer
+import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsUi
 import eu.europa.ec.dashboardfeature.ui.documents.detail.transformer.DocumentDetailsTransformer.createDocumentCredentialsInfoUi
+import eu.europa.ec.dashboardfeature.ui.documents.detail.transformer.DocumentDetailsTransformer.transformToDocumentDetailsDomain
+import eu.europa.ec.dashboardfeature.ui.documents.detail.transformer.DocumentDetailsTransformer.transformToDocumentDetailsUi
 import eu.europa.ec.dashboardfeature.ui.documents.model.DocumentCredentialsInfoUi
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
@@ -46,6 +46,7 @@ import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.IssuerDetailsCardDataUi
+import eu.europa.ec.uilogic.config.ConfigUILogic
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -75,7 +76,7 @@ sealed class DocumentDetailsInteractorIssuancePartialState {
 sealed class DocumentDetailsInteractorPartialState {
     data class Success(
         val issuerDetails: IssuerDetailsCardDataUi,
-        val documentDetailsDomain: DocumentDetailsDomain,
+        val documentDetailsUi: DocumentDetailsUi,
         val documentIsBookmarked: Boolean,
         val documentCredentialsInfoUi: DocumentCredentialsInfoUi?,
     ) : DocumentDetailsInteractorPartialState()
@@ -105,10 +106,7 @@ sealed class DocumentDetailsInteractorDeleteBookmarkPartialState {
 }
 
 interface DocumentDetailsInteractor {
-    fun getDocumentDetails(
-        documentId: DocumentId,
-        wasIssuerDetailsExpanded: Boolean?
-    ): Flow<DocumentDetailsInteractorPartialState>
+    fun getDocumentDetails(documentId: DocumentId): Flow<DocumentDetailsInteractorPartialState>
 
     /**
      * Removes [documentId]. When PID activation is required, removing the main PID removes all
@@ -151,8 +149,8 @@ class DocumentDetailsInteractorImpl(
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val deviceAuthenticationInteractor: DeviceAuthenticationInteractor,
     private val resourceProvider: ResourceProvider,
-    private val uuidProvider: UuidProvider,
     private val configLogic: ConfigLogic,
+    private val configUILogic: ConfigUILogic,
     private val prefKeys: PrefKeys,
     private val sessionController: SessionController,
 ) : DocumentDetailsInteractor {
@@ -162,7 +160,6 @@ class DocumentDetailsInteractorImpl(
 
     override fun getDocumentDetails(
         documentId: DocumentId,
-        wasIssuerDetailsExpanded: Boolean?,
     ): Flow<DocumentDetailsInteractorPartialState> =
         flow {
             val issuedDocument =
@@ -170,13 +167,16 @@ class DocumentDetailsInteractorImpl(
                         as? IssuedDocument
 
             issuedDocument?.let { safeIssuedDocument ->
-                val documentDetailsDomainResult =
-                    DocumentDetailsTransformer.transformToDocumentDetailsDomain(
-                        document = safeIssuedDocument,
-                        resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
-                    )
-                val documentDetailsDomain = documentDetailsDomainResult.getOrThrow()
+                val userLocale = resourceProvider.getLocale()
+                val documentDetailsDomain = transformToDocumentDetailsDomain(
+                    document = safeIssuedDocument,
+                    resourceProvider = resourceProvider,
+                    locale = userLocale,
+                ).getOrThrow()
+                val documentDetailsUi = documentDetailsDomain.transformToDocumentDetailsUi(
+                    userImageClaimKeys = configUILogic.userImageClaimKeys,
+                    locale = userLocale,
+                )
 
                 val documentCredentialsInfo = if (prefKeys.getShowBatchIssuanceCounter()) {
                     createDocumentCredentialsInfoUi(
@@ -187,8 +187,7 @@ class DocumentDetailsInteractorImpl(
                     null
                 }
 
-                val userLocale = resourceProvider.getLocale()
-                val issuerName = safeIssuedDocument.localizedIssuerMetadata(userLocale)?.name
+                val issuerName = safeIssuedDocument.localizedIssuerName(userLocale)
                 val issuerLogo =
                     walletCoreDocumentsController.getIssuerLogo(safeIssuedDocument, userLocale)
 
@@ -223,8 +222,7 @@ class DocumentDetailsInteractorImpl(
                             expirationDate = documentDetailsDomain.documentExpirationDate
                         )
                     },
-                    isExpanded = wasIssuerDetailsExpanded == true || hasStatusRefreshFailed ||
-                            hasReIssuanceFailed,
+                    isExpanded = hasStatusRefreshFailed || hasReIssuanceFailed,
                     issuerTrustVerdict = issuerTrustVerdict,
                     hasStatusRefreshFailed = hasStatusRefreshFailed,
                     hasReIssuanceFailed = hasReIssuanceFailed,
@@ -233,7 +231,7 @@ class DocumentDetailsInteractorImpl(
                 emit(
                     DocumentDetailsInteractorPartialState.Success(
                         issuerDetails = issuerDetails,
-                        documentDetailsDomain = documentDetailsDomain,
+                        documentDetailsUi = documentDetailsUi,
                         documentIsBookmarked = documentIsBookmarked,
                         documentCredentialsInfoUi = documentCredentialsInfo,
                     )

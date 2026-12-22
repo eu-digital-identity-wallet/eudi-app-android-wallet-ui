@@ -19,8 +19,10 @@ package eu.europa.ec.issuancefeature.ui.code
 import android.content.Context
 import androidx.lifecycle.viewModelScope
 import eu.europa.ec.authenticationlogic.secure.SecurePin
+import eu.europa.ec.businesslogic.extension.ifEmptyOrNull
 import eu.europa.ec.commonfeature.config.IssuanceSuccessUiConfig
 import eu.europa.ec.commonfeature.config.OfferCodeUiConfig
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.issuancefeature.di.getOrCreateCredentialOfferScope
 import eu.europa.ec.issuancefeature.interactor.DocumentOfferInteractor
@@ -55,6 +57,7 @@ data class State(
 ) : ViewState
 
 sealed class Event : ViewEvent {
+    data class LanguageTagsChanged(val languageTags: String) : Event()
     data object Pop : Event()
     data object DismissError : Event()
     data class OnPinEntered(val code: SecurePin, val context: Context) : Event()
@@ -84,7 +87,7 @@ sealed class DocumentOfferCodeBottomSheetContent {
 
     data class PartialSuccessWithUntrustedIssuer(
         val issuedDocumentIds: List<DocumentId>,
-        val notIssuedDocuments: List<String>,
+        val notIssuedDocuments: List<LocalizedLabel>,
     ) : DocumentOfferCodeBottomSheetContent()
 }
 
@@ -96,6 +99,7 @@ class DocumentOfferCodeViewModel(
 ) : MviViewModel<Event, State, Effect>() {
 
     private var _documentOfferInteractor: DocumentOfferInteractor? = documentOfferInteractor
+    private var displayLanguageTags: String? = null
 
     private val documentOfferInteractor: DocumentOfferInteractor
         get() = _documentOfferInteractor
@@ -118,6 +122,8 @@ class DocumentOfferCodeViewModel(
 
     override fun handleEvents(event: Event) {
         when (event) {
+            is Event.LanguageTagsChanged -> onLanguageTagsChanged(event.languageTags)
+
             is Event.Pop -> {
                 if (viewState.value.bottomSheetClosingInProgress) return
                 pop()
@@ -168,6 +174,29 @@ class DocumentOfferCodeViewModel(
                     setState { copy(bottomSheetClosingInProgress = true) }
                     hideBottomSheet()
                 }
+            }
+        }
+    }
+
+    private fun onLanguageTagsChanged(languageTags: String) {
+        val tags = languageTags.ifEmpty { resourceProvider.getLocale().toLanguageTag() }
+        if (displayLanguageTags == tags) return
+        displayLanguageTags = tags
+
+        viewModelScope.launch {
+            val config = viewState.value.offerCodeUiConfig
+            val issuerName = documentOfferInteractor.getLocalizedIssuerName(
+                offerUri = config.offerUri,
+                languageTags = tags,
+            ).ifEmptyOrNull(default = config.issuerName)
+            if (displayLanguageTags != tags) return@launch
+
+            setState {
+                copy(
+                    offerCodeUiConfig = offerCodeUiConfig.copy(issuerName = issuerName),
+                    screenTitle = calculateScreenTitle(issuerName = issuerName),
+                    screenSubtitle = calculateScreenCaption(txCodeLength = offerCodeUiConfig.txCodeLength),
+                )
             }
         }
     }
@@ -277,7 +306,7 @@ class DocumentOfferCodeViewModel(
     private fun goToDocumentIssuanceSuccessScreen(
         documentIds: List<DocumentId>,
         onSuccessNavigation: ConfigNavigation,
-        notIssuedDocuments: List<String> = emptyList(),
+        notIssuedDocuments: List<LocalizedLabel> = emptyList(),
     ) {
         setEffect {
             Effect.Navigation.SwitchScreen(

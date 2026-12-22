@@ -39,7 +39,8 @@ import eu.europa.ec.corelogic.controller.DeleteDocumentPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.extension.getExpiryDate
 import eu.europa.ec.corelogic.extension.isExpired
-import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
+import eu.europa.ec.corelogic.extension.localizedIssuerName
+import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.model.DocumentCategory
 import eu.europa.ec.corelogic.model.toDocumentCategory
 import eu.europa.ec.corelogic.model.toDocumentIdentifier
@@ -259,6 +260,8 @@ class DocumentsInteractorImpl(
             val documentCategories = walletCoreDocumentsController.getAllDocumentCategories()
 
             val userLocale = resourceProvider.getLocale()
+            val unknownIssuerName =
+                resourceProvider.getString(R.string.documents_screen_filters_unknown_issuer)
 
             val showBatchIssuanceCounter = prefKeys.getShowBatchIssuanceCounter()
 
@@ -272,27 +275,28 @@ class DocumentsInteractorImpl(
                     val documentIsSuspended = documentIsRevoked &&
                             walletCoreDocumentsController.isDocumentSuspended(document.id)
 
+                    val issuerId = document.issuerMetadata?.credentialIssuerIdentifier
+                        ?.takeIf { identifier -> identifier.isNotBlank() }
+                        ?: DocumentFilterIds.FILTER_BY_ISSUER_UNKNOWN
+                    val issuerName = document.localizedIssuerName(userLocale)
+                        ?: unknownIssuerName
+                    val issuerFilterName = issuerName.takeIf {
+                        issuerId != DocumentFilterIds.FILTER_BY_ISSUER_UNKNOWN
+                    } ?: unknownIssuerName
+
                     when (document) {
                         is IssuedDocument -> {
-                            val localizedIssuerMetadata =
-                                document.localizedIssuerMetadata(userLocale)
-
-                            val issuerName = localizedIssuerMetadata?.name
-                                ?: resourceProvider.getString(R.string.documents_screen_filters_unknown_issuer)
-
                             val documentIdentifier = document.toDocumentIdentifier()
 
                             val documentCategory = documentIdentifier.toDocumentCategory(
                                 allCategories = documentCategories
                             )
 
-                            val documentName = document.name
+                            val documentName = document.localizedName(userLocale)
 
                             val documentSearchTags = buildList {
                                 add(documentName)
-                                if (issuerName.isNotBlank()) {
-                                    add(issuerName)
-                                }
+                                add(issuerName)
                             }
 
                             val documentExpirationDate = document.getExpiryDate()
@@ -385,7 +389,8 @@ class DocumentsInteractorImpl(
                                     searchTags = documentSearchTags,
                                     issuedDate = document.issuedAt,
                                     expiryDate = documentExpirationDate,
-                                    issuer = issuerName,
+                                    issuerId = issuerId,
+                                    issuerName = issuerFilterName,
                                     name = documentName,
                                     category = documentCategory,
                                     isRevoked = documentIsRevoked
@@ -397,11 +402,6 @@ class DocumentsInteractorImpl(
                             val isFailed = document.id in failedDeferredIds
                             val pendingColor =
                                 if (isFailed) ThemeColorKey.Error else ThemeColorKey.Warning
-                            val localizedIssuerMetadata =
-                                document.localizedIssuerMetadata(userLocale)
-
-                            val issuerName = localizedIssuerMetadata?.name
-                                ?: resourceProvider.getString(R.string.documents_screen_filters_unknown_issuer)
 
                             val documentIdentifier = document.toDocumentIdentifier()
 
@@ -409,13 +409,11 @@ class DocumentsInteractorImpl(
                                 allCategories = documentCategories
                             )
 
-                            val documentName = document.name
+                            val documentName = document.localizedName(userLocale)
 
                             val documentSearchTags = buildList {
                                 add(documentName)
-                                if (issuerName.isNotBlank()) {
-                                    add(issuerName)
-                                }
+                                add(issuerName)
                             }
 
                             FilterableItem(
@@ -463,7 +461,8 @@ class DocumentsInteractorImpl(
                                     searchTags = documentSearchTags,
                                     issuedDate = null,
                                     expiryDate = null,
-                                    issuer = issuerName,
+                                    issuerId = issuerId,
+                                    issuerName = issuerFilterName,
                                     name = documentName,
                                     category = documentCategory,
                                     isRevoked = documentIsRevoked
@@ -647,7 +646,7 @@ class DocumentsInteractorImpl(
                 name = resourceProvider.getString(R.string.documents_screen_filters_filter_by_issuer),
                 filters = emptyList(),
                 filterableAction = FilterMultipleAction<DocumentsFilterableAttributes> { attributes, filter ->
-                    attributes.issuer == filter.name
+                    attributes.issuerId == filter.id
                 }
             ),
             // Filter by category
@@ -730,19 +729,34 @@ class DocumentsInteractorImpl(
             }
     }
 
+    /**
+     * Creates one filter per issuer. Different issuers can share a name in the current language;
+     * those show their identifier too, so that users can tell them apart.
+     */
     private fun addIssuerFilter(documents: FilterableList): List<FilterItem> {
-        return documents.items
-            .distinctBy { (it.attributes as DocumentsFilterableAttributes).issuer }
-            .map { filterableItem ->
-                with(filterableItem.attributes as DocumentsFilterableAttributes) {
-                    FilterItem(
-                        id = issuer,
-                        name = issuer,
-                        selected = true,
-                        isDefault = true,
-                    )
-                }
+        val issuers = documents.items
+            .map { item -> item.attributes as DocumentsFilterableAttributes }
+            .distinctBy { attributes -> attributes.issuerId }
+        val nameCounts = issuers
+            .groupingBy { issuer -> issuer.issuerName }
+            .eachCount()
+
+        return issuers.map { issuer ->
+            val showIdentifier = issuer.issuerId != DocumentFilterIds.FILTER_BY_ISSUER_UNKNOWN &&
+                    nameCounts.getValue(issuer.issuerName) > 1
+            val filterName = if (showIdentifier) {
+                "${issuer.issuerName} (${issuer.issuerId})"
+            } else {
+                issuer.issuerName
             }
+
+            FilterItem(
+                id = issuer.issuerId,
+                name = filterName,
+                selected = true,
+                isDefault = true,
+            )
+        }
     }
 
 }

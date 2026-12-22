@@ -16,15 +16,13 @@
 
 package eu.europa.ec.businesslogic.provider
 
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 interface UuidProvider {
     fun provideUuid(): String
 }
 
-class UuidProviderImpl() : UuidProvider {
-    @OptIn(ExperimentalUuidApi::class)
+class UuidProviderImpl : UuidProvider {
     override fun provideUuid(): String {
         return Uuid.random().toString()
     }

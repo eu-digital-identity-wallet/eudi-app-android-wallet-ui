@@ -604,6 +604,15 @@ fun createMockedNamespaceData(
     return builder.build()
 }
 
+/** Claim metadata with English and Greek display names. */
+fun mockedClaimMetadata(path: List<String>, english: String, greek: String) = IssuerMetadata.Claim(
+    path = path,
+    display = listOf(
+        IssuerMetadata.Claim.Display(name = english, locale = Locale.ENGLISH),
+        IssuerMetadata.Claim.Display(name = greek, locale = Locale.forLanguageTag("el")),
+    ),
+)
+
 /** A mocked [MsoMdocClaim] populated from the given fields. */
 fun mockedMdocClaim(
     dataElementName: String,
@@ -863,6 +872,43 @@ suspend fun getMockedPidWithBasicFieldsAndMetadata() = getMockedFullPid().copy(
     )
 )
 
+suspend fun getMockedPidWithLocalizedMetadata(): IssuedDocument {
+    val greek = Locale.forLanguageTag("el")
+    val metadata = mockedIssuerMetadata.copy(
+        display = listOf(
+            IssuerMetadata.Display(name = mockedPidDocName, locale = Locale.ENGLISH),
+            IssuerMetadata.Display(name = "Ταυτότητα", locale = greek),
+        ),
+        issuerDisplay = listOf(
+            IssuerMetadata.IssuerDisplay(name = "Issuer", locale = Locale.ENGLISH),
+            IssuerMetadata.IssuerDisplay(name = "Εκδότης", locale = greek),
+        ),
+        claims = listOf(
+            IssuerMetadata.Claim(
+                path = listOf(mockedMdocPidNameSpace, "given_name"),
+                display = listOf(
+                    IssuerMetadata.Claim.Display(name = "Given name", locale = Locale.ENGLISH),
+                    IssuerMetadata.Claim.Display(name = "Όνομα", locale = greek),
+                ),
+            ),
+            IssuerMetadata.Claim(
+                path = listOf(mockedMdocPidNameSpace, "family_name"),
+                display = listOf(
+                    IssuerMetadata.Claim.Display(
+                        name = "Family name",
+                        locale = Locale.ENGLISH
+                    )
+                ),
+            ),
+        ),
+    )
+    val document = getMockedPidWithBasicFields()
+    return document.copy(
+        issuerMetadata = metadata,
+        data = (document.data as MsoMdocData).copy(issuerMetadata = metadata),
+    )
+}
+
 suspend fun getMockedSdJwtPidWithBasicFields() = getMockedSdJwtFullPid().copy(
     data = SdJwtVcData(
         format = mockedSdJwtPidFormat,
@@ -918,6 +964,42 @@ suspend fun getMockedMdlWithBasicFields() = getMockedFullMdl().copy(
         )
     )
 )
+
+/** An mDL with repeated restriction codes and two groups whose titles sort differently in Greek. */
+suspend fun mockedMdlWithDrivingPrivileges(): IssuedDocument {
+    val namespace = mockedMdocMdlNameSpace
+    val claims = listOf(
+        mockedMdocClaim(
+            dataElementName = "driving_privileges",
+            nameSpace = namespace,
+            value = listOf(
+                mapOf(
+                    "vehicle_category_code" to "B",
+                    "codes" to listOf(mapOf("code" to "78"), mapOf("code" to "S02")),
+                ),
+                mapOf("vehicle_category_code" to "A", "codes" to listOf(mapOf("code" to "S03"))),
+            ),
+            issuerMetadata = mockedClaimMetadata(
+                path = listOf(namespace, "driving_privileges"),
+                english = "Driving privileges",
+                greek = "Κατηγορίες",
+            ),
+        ),
+        mockedMdocClaim(
+            dataElementName = "address",
+            nameSpace = namespace,
+            value = mapOf("city" to "Athens"),
+            issuerMetadata = mockedClaimMetadata(
+                path = listOf(namespace, "address"),
+                english = "Address",
+                greek = "Τόπος κατοικίας",
+            ),
+        ),
+    )
+    val data = mock<MsoMdocData>()
+    whenever(data.claims).thenReturn(claims)
+    return getMockedMdlWithBasicFields().copy(data = data)
+}
 
 suspend fun getMockedMdlWithNoExpirationDate(): IssuedDocument = getMockedFullMdl().copy(
     data = MsoMdocData(

@@ -22,6 +22,7 @@ import eu.europa.ec.commonfeature.ui.request.model.RegistrationWarningUi
 import eu.europa.ec.commonfeature.ui.request.model.RelyingPartyHeaderUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
+import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.AppIcons
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
 import eu.europa.ec.uilogic.component.content.ContentErrorConfig
@@ -50,6 +51,7 @@ data class State(
     val presentationScopeId: String = "",
 
     val requestDataUi: RequestDataUi = RequestDataUi.Initial,
+    val languageTags: String? = null,
     val claimsAreSelectable: Boolean = true,
 
     val intentAction: IntentAction? = null,
@@ -70,6 +72,7 @@ data class State(
 
 sealed class Event : ViewEvent {
     data class Init(val intentAction: IntentAction?) : Event()
+    data class LanguageTagsChanged(val languageTags: String) : Event()
     data object DoWork : Event()
     data object DismissError : Event()
     data object OnBack : Event()
@@ -128,10 +131,18 @@ sealed class RequestBottomSheetContent {
     data object UserImageConfirmation : RequestBottomSheetContent()
 }
 
-abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
+abstract class RequestViewModel(
+    protected val resourceProvider: ResourceProvider,
+) : MviViewModel<Event, State, Effect>() {
     protected var viewModelJob: Job? = null
 
     abstract fun getNextScreen(): String
+
+    /**
+     * Loads the request, also when the user retries after an error. It starts from
+     * [RequestDataUi.Initial], so that a pending language update cannot end the loading indicator
+     * before the new request arrives.
+     */
     abstract fun doWork()
 
     /**
@@ -148,9 +159,59 @@ abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
      * */
     open fun cleanUp() {}
 
+    protected open fun updateDocumentAndClaimNames(languageTags: String) {}
+
     open fun updateData(updatedItems: List<RequestDocumentItemUi>) {
         setState {
             copy(requestDataUi = requestDataUi.withSelectedDocuments(updatedItems))
+        }
+    }
+
+    protected fun showRequest(
+        requestData: RequestDataUi,
+        header: RelyingPartyHeaderUi,
+        warning: RegistrationWarningUi?,
+        requestAllowsClaimSelection: Boolean,
+    ) {
+        setState {
+            copy(
+                isLoading = false,
+                error = null,
+                relyingPartyHeader = header,
+                registrationWarning = warning,
+                requestDataUi = requestData,
+                claimsAreSelectable = requestAllowsClaimSelection,
+            )
+        }
+        updateData(updatedItems = viewState.value.requestDataUi.selectedDocuments)
+    }
+
+    /**
+     * Shows the names resolved for [languageTags], unless a newer language change replaced them or
+     * [doWork] is loading the request again, which resets it to [RequestDataUi.Initial]. When a
+     * selection or an expansion changed since [originalRequest], the names are resolved again on
+     * the latest request, so that the user's choices are kept.
+     */
+    protected fun applyLocalizedNames(
+        languageTags: String,
+        originalRequest: RequestDataUi,
+        localizedRequest: RequestDataUi,
+    ) {
+        val state = viewState.value
+        if (!state.isLoading || state.languageTags != languageTags) return
+
+        if (state.requestDataUi.selectedCombination == null) return
+
+        if (state.requestDataUi !== originalRequest) {
+            updateDocumentAndClaimNames(languageTags)
+            return
+        }
+
+        setState {
+            copy(
+                isLoading = false,
+                requestDataUi = localizedRequest,
+            )
         }
     }
 
@@ -162,6 +223,8 @@ abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
 
     override fun handleEvents(event: Event) {
         when (event) {
+            is Event.LanguageTagsChanged -> onLanguageTagsChanged(event.languageTags)
+
             is Event.Init -> {
                 if (init(event.intentAction)) doWork()
             }
@@ -285,6 +348,7 @@ abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
             }
 
             is Event.BottomSheet.UserImageConfirmation.Share -> {
+                if (viewState.value.isLoading) return
                 setState { copy(shareAfterSheetCloses = true) }
                 hideBottomSheet()
             }
@@ -293,6 +357,25 @@ abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
                 setState { copy(shareAfterSheetCloses = false) }
                 hideBottomSheet()
             }
+        }
+    }
+
+    private fun onLanguageTagsChanged(languageTags: String) {
+        val tags = languageTags.ifEmpty { resourceProvider.getLocale().toLanguageTag() }
+        val state = viewState.value
+        if (state.languageTags == tags) return
+
+        val shouldUpdateNames =
+            state.requestDataUi.selectedCombination != null && state.error == null
+        setState {
+            copy(
+                languageTags = tags,
+                isLoading = isLoading || shouldUpdateNames,
+            )
+        }
+
+        if (shouldUpdateNames) {
+            updateDocumentAndClaimNames(tags)
         }
     }
 

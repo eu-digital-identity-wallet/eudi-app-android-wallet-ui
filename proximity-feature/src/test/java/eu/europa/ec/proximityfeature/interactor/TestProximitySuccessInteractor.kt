@@ -17,23 +17,26 @@
 package eu.europa.ec.proximityfeature.interactor
 
 import eu.europa.ec.businesslogic.controller.log.LogController
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.controller.WalletCorePresentationController
 import eu.europa.ec.corelogic.model.ClaimItemId
+import eu.europa.ec.corelogic.model.PresentationSelectionDomain
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransformToUiItemsStrings
 import eu.europa.ec.testfeature.util.getMockedFullPid
+import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.mockedDocumentSuccessBannerText
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
+import eu.europa.ec.testfeature.util.mockedMdlWithDrivingPrivileges
+import eu.europa.ec.testfeature.util.mockedMdocMdlDocType
+import eu.europa.ec.testfeature.util.mockedMdocMdlNameSpace
 import eu.europa.ec.testfeature.util.mockedMdocPidNameSpace
 import eu.europa.ec.testfeature.util.mockedMdocPresentationSelection
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
-import eu.europa.ec.testfeature.util.mockedUuid
 import eu.europa.ec.testfeature.util.mockedVerifierName
 import eu.europa.ec.testlogic.extension.runFlowTest
 import eu.europa.ec.testlogic.extension.runTest
@@ -56,6 +59,7 @@ import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.util.Locale
 
 class TestProximitySuccessInteractor {
 
@@ -75,9 +79,6 @@ class TestProximitySuccessInteractor {
     private lateinit var configUILogic: ConfigUILogic
 
     @Mock
-    private lateinit var uuidProvider: UuidProvider
-
-    @Mock
     private lateinit var logController: LogController
 
     private lateinit var interactor: ProximitySuccessInteractor
@@ -92,7 +93,6 @@ class TestProximitySuccessInteractor {
         interactor = ProximitySuccessInteractorImpl(
             walletCoreDocumentsController = walletCoreDocumentsController,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             walletCorePresentationController = walletCorePresentationController,
             configUILogic = configUILogic,
             logController = logController,
@@ -139,7 +139,6 @@ class TestProximitySuccessInteractor {
         val newInteractor = ProximitySuccessInteractorImpl(
             walletCoreDocumentsController = walletCoreDocumentsController,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             configUILogic = configUILogic,
             logController = logController,
         )
@@ -194,38 +193,41 @@ class TestProximitySuccessInteractor {
     }
 
     // Case 2:
-    // 1. walletCorePresentationController.disclosedDocuments returns a list with one DisclosedDocument
-    //    referencing the mocked PID with one non-empty disclosed item.
-    // 2. walletCoreDocumentsController.getDocumentById returns the mocked PID IssuedDocument.
+    // 1. A PID and an mDL are disclosed together. The PID lacks a Greek family name.
+    // 2. The locale provider returns Greek on its first call and English on subsequent calls.
     // 3. walletCorePresentationController.verifierName returns a non-empty name.
     // 4. walletCorePresentationController.verifierIsFullyVerified returns true.
 
     // Case 2 Expected Result:
     // Success state with:
-    //  - documentsUi containing one NestedListItem with the document's id/name/supporting text/icon
-    //    and non-empty nested claims items,
+    //  - both cards using the same Greek locale for sorting and display,
+    //  - the PID showing the given name in Greek and the family name in English,
     //  - headerConfig whose description is the standard string,
     //  - relyingPartyData with the verifier's name and isVerified = true.
     @Test
     fun `Given Case 2, When getUiItems is called, Then Case 2 Expected Result is returned`() {
         coroutineRule.runTest {
             // Given
-            val pid = getMockedFullPid()
-            val disclosedDocument = mockedMdocPresentationSelection(
+            val pid = getMockedPidWithLocalizedMetadata()
+            val pidSelection = mockedMdocPresentationSelection(
                 documentId = mockedPidId,
                 namespace = mockedMdocPidNameSpace,
-                dataElements = listOf("family_name"),
+                dataElements = listOf("given_name", "family_name"),
             )
+            val mdlSelection = mockMdlSelectionWithDrivingPrivileges()
 
             whenever(walletCorePresentationController.disclosedDocuments)
-                .thenReturn(mutableListOf(disclosedDocument))
+                .thenReturn(mutableListOf(pidSelection, mdlSelection))
             whenever(walletCoreDocumentsController.getDocumentById(documentId = mockedPidId))
                 .thenReturn(pid)
             whenever(walletCorePresentationController.verifierName).thenReturn(mockedVerifierName)
             whenever(walletCorePresentationController.verifierIsFullyVerified).thenReturn(true)
             mockSuccessHeaderStrings()
             mockTransformToUiItemsStrings(resourceProvider)
-            whenever(uuidProvider.provideUuid()).thenReturn(mockedUuid)
+            whenever(resourceProvider.getLocale()).thenReturn(
+                Locale.forLanguageTag("el-GR"),
+                Locale.ENGLISH
+            )
 
             // When
             interactor.getUiItems().runFlowTest {
@@ -234,7 +236,8 @@ class TestProximitySuccessInteractor {
                 assertTrue(result is ProximitySuccessInteractorGetUiItemsPartialState.Success)
                 result as ProximitySuccessInteractorGetUiItemsPartialState.Success
 
-                assertEquals(1, result.documentsUi.size)
+                verify(resourceProvider, times(1)).getLocale()
+                assertEquals(2, result.documentsUi.size)
                 val docUi = result.documentsUi.first()
                 assertEquals(
                     ClaimItemId.DocumentHeader(
@@ -244,7 +247,7 @@ class TestProximitySuccessInteractor {
                     docUi.header.itemId
                 )
                 assertEquals(
-                    ListItemMainContentDataUi.Text(text = pid.name),
+                    ListItemMainContentDataUi.Text(text = "Ταυτότητα"),
                     docUi.header.mainContentData
                 )
                 assertEquals(
@@ -258,7 +261,17 @@ class TestProximitySuccessInteractor {
                     docUi.header.trailingContentData
                 )
                 assertEquals(false, docUi.isExpanded)
-                assertTrue(docUi.nestedItems.isNotEmpty())
+                assertEquals(
+                    listOf("Family name", "Όνομα"),
+                    docUi.nestedItems.map { item -> item.header.overlineText },
+                )
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Κατηγορίες"),
+                        ListItemMainContentDataUi.Text("Τόπος κατοικίας"),
+                    ),
+                    result.documentsUi.last().nestedItems.map { group -> group.header.mainContentData },
+                )
 
                 assertEquals(
                     ContentHeaderConfig(
@@ -433,9 +446,75 @@ class TestProximitySuccessInteractor {
         }
     }
 
+    /**
+     * Case 7:
+     * 1. The disclosed mDL contains an address and driving privileges.
+     * 2. The language changes from English to Greek between calls to getUiItems.
+     *
+     * Case 7 Expected Result:
+     * The localized groups reverse their order and each retains its original ID.
+     */
+    @Test
+    fun `Given a disclosed mDL, When the language changes, Then groups sort by their new titles and keep their IDs`() {
+        coroutineRule.runTest {
+            // Given
+            val mdlSelection = mockMdlSelectionWithDrivingPrivileges()
+            whenever(walletCorePresentationController.disclosedDocuments)
+                .thenReturn(mutableListOf(mdlSelection))
+            mockSuccessHeaderStrings()
+            mockTransformToUiItemsStrings(resourceProvider)
+            lateinit var englishGroupIds: List<String>
+
+            // When
+            interactor.getUiItems().runFlowTest {
+                // Then
+                val result = awaitItem() as ProximitySuccessInteractorGetUiItemsPartialState.Success
+                val groups = result.documentsUi.single().nestedItems
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Address"),
+                        ListItemMainContentDataUi.Text("Driving privileges"),
+                    ),
+                    groups.map { group -> group.header.mainContentData },
+                )
+                englishGroupIds = groups.map { group -> group.header.itemId }
+                assertEquals(2, englishGroupIds.distinct().size)
+            }
+
+            // When
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+            interactor.getUiItems().runFlowTest {
+                // Then
+                val result = awaitItem() as ProximitySuccessInteractorGetUiItemsPartialState.Success
+                val groups = result.documentsUi.single().nestedItems
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Κατηγορίες"),
+                        ListItemMainContentDataUi.Text("Τόπος κατοικίας"),
+                    ),
+                    groups.map { group -> group.header.mainContentData },
+                )
+                assertEquals(
+                    englishGroupIds.reversed(),
+                    groups.map { group -> group.header.itemId })
+            }
+        }
+    }
+
     //endregion
 
     //region helper functions
+    private suspend fun mockMdlSelectionWithDrivingPrivileges(): PresentationSelectionDomain {
+        val mdl = mockedMdlWithDrivingPrivileges()
+        whenever(walletCoreDocumentsController.getDocumentById(documentId = mdl.id)).thenReturn(mdl)
+        return mockedMdocPresentationSelection(
+            documentId = mdl.id,
+            docType = mockedMdocMdlDocType,
+            namespace = mockedMdocMdlNameSpace,
+            dataElements = listOf("address", "driving_privileges"),
+        )
+    }
+
     private fun mockSuccessHeaderStrings() {
         whenever(resourceProvider.getString(R.string.document_success_header_description_when_error))
             .thenReturn(mockedErrorDescription)

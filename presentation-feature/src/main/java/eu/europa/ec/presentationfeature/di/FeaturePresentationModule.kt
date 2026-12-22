@@ -76,14 +76,12 @@ fun providePresentationLoadingInteractor(
 fun providePresentationSuccessInteractor(
     walletCoreDocumentsController: WalletCoreDocumentsController,
     resourceProvider: ResourceProvider,
-    uuidProvider: UuidProvider,
     configUILogic: ConfigUILogic,
     logController: LogController,
 ): PresentationSuccessInteractor {
     return PresentationSuccessInteractorImpl(
         walletCoreDocumentsController,
         resourceProvider,
-        uuidProvider,
         configUILogic,
         logController,
     )

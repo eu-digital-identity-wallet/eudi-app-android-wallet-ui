@@ -18,14 +18,15 @@ package eu.europa.ec.issuancefeature.interactor
 
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.extension.safeAsync
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.extension.toExpandableListItems
 import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
-import eu.europa.ec.corelogic.extension.localizedIssuerMetadata
+import eu.europa.ec.corelogic.extension.localizedIssuerName
+import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.extension.toClaimPaths
 import eu.europa.ec.corelogic.extension.toIssuerVerificationTextResId
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
@@ -65,14 +66,13 @@ interface DocumentIssuanceSuccessInteractor {
      */
     fun getUiItems(
         documentIds: List<DocumentId>,
-        notIssuedDocuments: List<String> = emptyList(),
+        notIssuedDocuments: List<LocalizedLabel> = emptyList(),
     ): Flow<DocumentIssuanceSuccessInteractorGetUiItemsPartialState>
 }
 
 class DocumentIssuanceSuccessInteractorImpl(
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val resourceProvider: ResourceProvider,
-    private val uuidProvider: UuidProvider,
     private val configUILogic: ConfigUILogic,
     private val logController: LogController,
 ) : DocumentIssuanceSuccessInteractor {
@@ -82,7 +82,7 @@ class DocumentIssuanceSuccessInteractorImpl(
 
     override fun getUiItems(
         documentIds: List<DocumentId>,
-        notIssuedDocuments: List<String>,
+        notIssuedDocuments: List<LocalizedLabel>,
     ): Flow<DocumentIssuanceSuccessInteractorGetUiItemsPartialState> {
         return flow {
 
@@ -104,9 +104,7 @@ class DocumentIssuanceSuccessInteractorImpl(
                     val documentIssuerIsTrusted =
                         issuerTrustVerdict == IssuerTrustVerdictDomain.TRUSTED
 
-                    val localizedIssuerMetadata = document.localizedIssuerMetadata(userLocale)
-
-                    localizedIssuerMetadata?.name?.let { safeIssuerName ->
+                    document.localizedIssuerName(userLocale)?.let { safeIssuerName ->
                         issuerName = safeIssuerName
                     }
 
@@ -123,7 +121,7 @@ class DocumentIssuanceSuccessInteractorImpl(
                         paths = claimsPaths,
                         claims = document.data.claims,
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
+                        locale = userLocale,
                     )
 
                     val claimsUi = domainClaims.map { selectedDomainClaim ->
@@ -131,13 +129,16 @@ class DocumentIssuanceSuccessInteractorImpl(
                             docId = documentId,
                             queryId = null,
                             userImageClaimKeys = configUILogic.userImageClaimKeys,
+                            locale = userLocale,
                         )
                     }
 
                     val documentUi = ExpandableListItemUi.NestedListItem(
                         header = ListItemDataUi(
                             itemId = documentId,
-                            mainContentData = ListItemMainContentDataUi.Text(text = document.name),
+                            mainContentData = ListItemMainContentDataUi.Text(
+                                text = document.localizedName(userLocale),
+                            ),
                             supportingContentData = if (documentIssuerIsTrusted) {
                                 ListItemSupportingContentDataUi.Text(
                                     text = resourceProvider.getString(R.string.document_success_collapsed_supporting_text),
@@ -190,10 +191,12 @@ class DocumentIssuanceSuccessInteractorImpl(
                     documentsUi = documentsUi,
                     headerConfig = headerConfig,
                     bannerText = resourceProvider.getString(R.string.issuance_success_banner_text),
-                    warningText = notIssuedDocuments.takeIf { it.isNotEmpty() }?.let { names ->
+                    warningText = if (notIssuedDocuments.isEmpty()) null else {
                         resourceProvider.getString(
                             R.string.issuance_success_not_issued_text,
-                            names.joinToString(separator = ", "),
+                            notIssuedDocuments.joinToString(separator = ", ") { name ->
+                                name.resolve(userLocale)
+                            },
                         )
                     },
                 )

@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +76,11 @@ fun SuccessScreen(
 ) {
     val context = LocalContext.current
     val state: State by viewModel.viewState.collectAsStateWithLifecycle()
+    val languageTags = LocalConfiguration.current.locales.toLanguageTags()
+
+    LaunchedEffect(viewModel, languageTags) {
+        viewModel.setEvent(Event.LanguageTagsChanged(languageTags))
+    }
 
     ContentScreen(
         isLoading = false,
@@ -181,7 +187,7 @@ private fun SuccessScreenView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = SPACING_SMALL.dp),
-                text = state.successConfig.textElementsConfig.description,
+                text = state.description,
                 style = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onSurface
                 ),
@@ -260,14 +266,16 @@ private fun ButtonRow(text: String) {
 
 @ThemeModePreviews
 @Composable
-private fun SuccessDefaultPreview() {
+private fun SuccessScreenDefaultPreview() {
     PreviewTheme {
+        val descriptionResId = R.string.quick_pin_change_success_description
         SuccessScreenView(
             state = State(
+                description = stringResource(descriptionResId),
                 successConfig = SuccessUIConfig(
                     textElementsConfig = SuccessUIConfig.TextElementsConfig(
                         text = stringResource(R.string.generic_success),
-                        description = stringResource(R.string.quick_pin_change_success_description),
+                        descriptionResId = descriptionResId,
                     ),
                     imageConfig = SuccessUIConfig.ImageConfig(),
                     buttonConfig = listOf(
@@ -294,14 +302,16 @@ private fun SuccessDefaultPreview() {
 
 @ThemeModePreviews
 @Composable
-private fun SuccessPendingPreview() {
+private fun SuccessScreenPendingPreview() {
     PreviewTheme {
+        val descriptionResId = R.string.issuance_add_document_deferred_success_description
         SuccessScreenView(
             state = State(
+                description = stringResource(descriptionResId),
                 successConfig = SuccessUIConfig(
                     textElementsConfig = SuccessUIConfig.TextElementsConfig(
                         text = stringResource(R.string.issuance_add_document_deferred_success_text),
-                        description = stringResource(R.string.issuance_add_document_deferred_success_description),
+                        descriptionResId = descriptionResId,
                         color = ThemeColorKey.Pending,
                     ),
                     imageConfig = SuccessUIConfig.ImageConfig(

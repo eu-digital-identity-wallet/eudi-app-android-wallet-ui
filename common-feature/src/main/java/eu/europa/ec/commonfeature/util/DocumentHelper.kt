@@ -18,17 +18,17 @@ package eu.europa.ec.commonfeature.util
 
 import eu.europa.ec.businesslogic.extension.decodeFromBase64ToString
 import eu.europa.ec.businesslogic.extension.encodeToBase64String
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.businesslogic.util.safeLet
 import eu.europa.ec.businesslogic.util.toDateFormatted
-import eu.europa.ec.corelogic.extension.getLocalizedClaimName
 import eu.europa.ec.corelogic.extension.identifierString
 import eu.europa.ec.corelogic.extension.removeEmptyGroups
 import eu.europa.ec.corelogic.extension.sortRecursivelyBy
 import eu.europa.ec.corelogic.extension.toClaimPathSegment
 import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimPathDomain
+import eu.europa.ec.corelogic.model.ClaimPathSegment
 import eu.europa.ec.corelogic.model.ClaimType
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.format.DocumentClaim
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocClaim
@@ -40,7 +40,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
-import kotlin.uuid.ExperimentalUuidApi
 
 fun extractValueFromDocumentOrEmpty(
     document: IssuedDocument,
@@ -94,35 +93,39 @@ private fun getGenderValue(value: String, resourceProvider: ResourceProvider): S
         }
     }
 
-fun getReadableNameFromIdentifier(
-    claimMetaData: IssuerMetadata.Claim?,
-    userLocale: Locale,
+private fun IssuerMetadata.Claim?.localizedLabel(
     fallback: String,
-): String {
-    return claimMetaData
-        ?.display.getLocalizedClaimName(
-            userLocale = userLocale,
-            fallback = fallback
-        )
-}
+    suffix: String = "",
+): LocalizedLabel =
+    LocalizedLabel(
+        fallback = fallback + suffix,
+        translations = this?.display.orEmpty().map { display ->
+            LocalizedLabel.Translation(
+                locale = display.locale,
+                text = display.name?.plus(suffix)
+            )
+        }
+    )
 
+/**
+ * [groupPath] follows the keys and array indices of the source value as we descend.
+ * All leaves of that value keep the same [disclosurePath].
+ */
 fun createKeyValue(
     item: Any,
     groupKey: String,
     childKey: String = "",
     disclosurePath: ClaimPathDomain,
+    groupPath: ClaimPathDomain,
     resourceProvider: ResourceProvider,
-    uuidProvider: UuidProvider,
     claimMetaData: IssuerMetadata.Claim?,
     allItems: MutableList<ClaimDomain>,
 ) {
 
-    @OptIn(ExperimentalUuidApi::class)
     fun addFlatOrGroupedChildren(
         allItems: MutableList<ClaimDomain>,
         children: List<ClaimDomain>,
         groupKey: String,
-        displayTitle: String,
         predicate: () -> Boolean
     ) {
 
@@ -134,13 +137,8 @@ fun createKeyValue(
             allItems.add(
                 ClaimDomain.Group(
                     key = groupKey,
-                    displayTitle = displayTitle,
-                    // the path on a UI-only group is just a unique id, never matched against a
-                    // real disclosure path
-                    path = ClaimPathDomain.forUiGroup(
-                        groupId = uuidProvider.provideUuid(),
-                        type = disclosurePath.type,
-                    ),
+                    title = claimMetaData.localizedLabel(fallback = groupKey),
+                    path = groupPath,
                     items = children
                 )
             )
@@ -169,8 +167,8 @@ fun createKeyValue(
                         groupKey = newGroupKey,
                         childKey = newChildKey,
                         disclosurePath = disclosurePath,
+                        groupPath = groupPath.child(ClaimPathSegment.Key(key)),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider,
                         claimMetaData = null,
                         allItems = children
                     )
@@ -181,11 +179,6 @@ fun createKeyValue(
                 allItems = allItems,
                 children = children,
                 groupKey = groupKey,
-                displayTitle = getReadableNameFromIdentifier(
-                    claimMetaData = claimMetaData,
-                    userLocale = resourceProvider.getLocale(),
-                    fallback = groupKey
-                )
             ) {
                 childKeys.none { it.isEmpty() }
             }
@@ -198,16 +191,17 @@ fun createKeyValue(
             val isRecordLevel = childKey.isEmpty()
 
             item.forEachIndexed { index, value ->
-                value?.let {
+                value?.let { entry ->
 
                     val entryChildren: MutableList<ClaimDomain> = mutableListOf()
+                    val entryPath = groupPath.child(ClaimPathSegment.Index(index))
 
                     createKeyValue(
-                        item = it,
+                        item = entry,
                         groupKey = groupKey,
                         disclosurePath = disclosurePath,
+                        groupPath = entryPath,
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider,
                         claimMetaData = claimMetaData,
                         allItems = entryChildren
                     )
@@ -226,19 +220,11 @@ fun createKeyValue(
                         groupedChildren.add(
                             ClaimDomain.Group(
                                 key = "$groupKey-$position",
-                                displayTitle = "${
-                                    getReadableNameFromIdentifier(
-                                        claimMetaData = claimMetaData,
-                                        userLocale = resourceProvider.getLocale(),
-                                        fallback = groupKey
-                                    )
-                                } $position",
-                                // UUID-only path for a UI sub-group; never matched against a
-                                // real disclosure path
-                                path = ClaimPathDomain.forUiGroup(
-                                    groupId = uuidProvider.provideUuid(),
-                                    type = disclosurePath.type,
+                                title = claimMetaData.localizedLabel(
+                                    fallback = groupKey,
+                                    suffix = " $position"
                                 ),
+                                path = entryPath,
                                 items = entryChildren
                             )
                         )
@@ -252,11 +238,6 @@ fun createKeyValue(
                 allItems = allItems,
                 children = groupedChildren,
                 groupKey = groupKey,
-                displayTitle = getReadableNameFromIdentifier(
-                    claimMetaData = claimMetaData,
-                    userLocale = resourceProvider.getLocale(),
-                    fallback = groupKey
-                )
             ) {
                 childKey.isEmpty()
             }
@@ -284,16 +265,15 @@ fun createKeyValue(
                 else -> item.toString()
             }
 
+            val title = if (childKey.isEmpty()) {
+                claimMetaData.localizedLabel(fallback = groupKey)
+            } else {
+                LocalizedLabel(childKey)
+            }
             allItems.add(
                 ClaimDomain.Primitive(
                     key = childKey.ifEmpty { groupKey },
-                    displayTitle = childKey.ifEmpty {
-                        getReadableNameFromIdentifier(
-                            claimMetaData = claimMetaData,
-                            userLocale = resourceProvider.getLocale(),
-                            fallback = groupKey
-                        )
-                    },
+                    title = title,
                     path = disclosurePath,
                     isRequired = false,
                     value = formattedValue
@@ -328,11 +308,8 @@ private fun insertPath(
     disclosurePath: ClaimPathDomain,
     claims: List<DocumentClaim>,
     resourceProvider: ResourceProvider,
-    uuidProvider: UuidProvider,
 ): List<ClaimDomain> {
     if (path.segments.isEmpty()) return tree
-
-    val userLocale = resourceProvider.getLocale()
 
     val key = path.segments.first()
     // segment as a string, for the String-keyed node/claim lookups below
@@ -373,10 +350,10 @@ private fun insertPath(
                 createKeyValue(
                     item = safeClaimValue,
                     groupKey = currentClaim.identifierString,
-                    resourceProvider = resourceProvider,
-                    uuidProvider = uuidProvider,
-                    claimMetaData = currentClaim.issuerMetadata,
                     disclosurePath = disclosurePath,
+                    groupPath = disclosurePath,
+                    resourceProvider = resourceProvider,
+                    claimMetaData = currentClaim.issuerMetadata,
                     allItems = accumulatedClaims,
                 )
 
@@ -397,18 +374,14 @@ private fun insertPath(
                     disclosurePath = disclosurePath,
                     claims = childClaims,
                     resourceProvider = resourceProvider,
-                    uuidProvider = uuidProvider,
                 )
             )
         } else {
             // Create a new group and insert the next path segment
+            val groupKey = currentClaim?.identifierString ?: keyString
             ClaimDomain.Group(
-                key = currentClaim?.identifierString ?: keyString,
-                displayTitle = getReadableNameFromIdentifier(
-                    claimMetaData = currentClaim?.issuerMetadata,
-                    userLocale = userLocale,
-                    fallback = currentClaim?.identifierString ?: keyString
-                ),
+                key = groupKey,
+                title = currentClaim?.issuerMetadata.localizedLabel(fallback = groupKey),
                 path = ClaimPathDomain(
                     segments = disclosurePath.segments.take((disclosurePath.segments.size - path.segments.size) + 1),
                     type = path.type
@@ -419,7 +392,6 @@ private fun insertPath(
                     disclosurePath = disclosurePath,
                     claims = childClaims,
                     resourceProvider = resourceProvider,
-                    uuidProvider = uuidProvider,
                 )
             )
         }
@@ -444,7 +416,7 @@ fun transformPathsToDomainClaims(
     paths: List<ClaimPathDomain>,
     claims: List<DocumentClaim>,
     resourceProvider: ResourceProvider,
-    uuidProvider: UuidProvider
+    locale: Locale,
 ): List<ClaimDomain> {
     return paths.fold<ClaimPathDomain, List<ClaimDomain>>(initial = emptyList()) { acc, path ->
         insertPath(
@@ -453,10 +425,9 @@ fun transformPathsToDomainClaims(
             disclosurePath = path,
             claims = claims,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider
         )
     }.removeEmptyGroups()
-        .sortRecursivelyBy {
-            it.displayTitle.lowercase()
+        .sortRecursivelyBy { claim ->
+            claim.title.resolve(locale).lowercase()
         }
 }

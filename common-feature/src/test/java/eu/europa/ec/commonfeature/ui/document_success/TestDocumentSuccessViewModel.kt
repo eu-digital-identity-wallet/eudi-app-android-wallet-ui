@@ -38,11 +38,17 @@ class TestDocumentSuccessViewModel {
     /** A success screen whose next step is a verifier's redirect to [link]. */
     private class FakeDocumentSuccessViewModel(private val link: String) :
         DocumentSuccessViewModel() {
+
+        var loadCount = 0
+            private set
+
         override fun getNextScreenConfigNavigation() = ConfigNavigation(
             navigationType = NavigationType.Deeplink(link = link, routeToPop = INITIATOR_ROUTE)
         )
 
-        override fun doWork() {}
+        override fun doWork() {
+            loadCount++
+        }
 
         override fun getPendingIntent(): Intent? = null
     }
@@ -95,6 +101,22 @@ class TestDocumentSuccessViewModel {
                 }
             }
         }
+    }
+
+    @Test
+    fun `Given the shared documents, When the screen resumes or changes language, Then they load once per language`() {
+        // Given
+        val viewModel = FakeDocumentSuccessViewModel(link = "https://verifier.example/done")
+
+        // When
+        viewModel.handleEvents(Event.DoWork(languageTags = "en-GB"))
+        viewModel.handleEvents(Event.DoWork(languageTags = "en-GB"))
+        val loadsInOneLanguage = viewModel.loadCount
+        viewModel.handleEvents(Event.DoWork(languageTags = "el-GR"))
+
+        // Then
+        assertEquals(1, loadsInOneLanguage)
+        assertEquals(2, viewModel.loadCount)
     }
 
     private companion object {

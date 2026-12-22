@@ -17,12 +17,14 @@
 package eu.europa.ec.issuancefeature.interactor
 
 import eu.europa.ec.businesslogic.controller.log.LogController
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.issuancefeature.util.mockedErrorDescription
+import eu.europa.ec.issuancefeature.util.mockedGreekMdlName
+import eu.europa.ec.issuancefeature.util.mockedMdlLabel
 import eu.europa.ec.issuancefeature.util.mockedMdocPidClaims
+import eu.europa.ec.issuancefeature.util.mockedPhotoIdLabel
 import eu.europa.ec.issuancefeature.util.mockedSdJwtPidClaims
 import eu.europa.ec.issuancefeature.util.mockedSuccessDescription
 import eu.europa.ec.resourceslogic.R
@@ -41,6 +43,9 @@ import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
 import eu.europa.ec.testfeature.util.mockedIssuanceSuccessBannerText
 import eu.europa.ec.testfeature.util.mockedIssuerLogo
 import eu.europa.ec.testfeature.util.mockedIssuerName
+import eu.europa.ec.testfeature.util.mockedMdlDocName
+import eu.europa.ec.testfeature.util.mockedMdlWithDrivingPrivileges
+import eu.europa.ec.testfeature.util.mockedPhotoIdDocName
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedSdJwtPidId
 import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
@@ -70,10 +75,12 @@ import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import java.net.URI
+import java.util.Locale
 
 class TestDocumentIssuanceSuccessInteractor {
 
@@ -90,9 +97,6 @@ class TestDocumentIssuanceSuccessInteractor {
     private lateinit var configUILogic: ConfigUILogic
 
     @Mock
-    private lateinit var uuidProvider: UuidProvider
-
-    @Mock
     private lateinit var logController: LogController
 
     private lateinit var interactor: DocumentIssuanceSuccessInteractor
@@ -106,7 +110,6 @@ class TestDocumentIssuanceSuccessInteractor {
 
         interactor = DocumentIssuanceSuccessInteractorImpl(
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider,
             walletCoreDocumentsController = walletCoreDocumentsController,
             configUILogic = configUILogic,
             logController = logController,
@@ -490,6 +493,7 @@ class TestDocumentIssuanceSuccessInteractor {
                     ),
                     awaitItem()
                 )
+                verify(resourceProvider, times(1)).getLocale()
             }
         }
     }
@@ -612,6 +616,68 @@ class TestDocumentIssuanceSuccessInteractor {
                         bannerText = mockedIssuanceSuccessBannerText,
                     ),
                     awaitItem()
+                )
+            }
+        }
+    }
+
+    /**
+     * Case 9:
+     * 1. The issued mDL contains an address and driving privileges.
+     * 2. The language changes from English to Greek between calls to getUiItems.
+     *
+     * Case 9 Expected Result:
+     * The localized groups reverse their order and each retains its original ID.
+     */
+    @Test
+    fun `Given an issued mDL, When the language changes, Then groups sort by their new titles and keep their IDs`() {
+        coroutineRule.runTest {
+            // Given
+            val mdl = mockedMdlWithDrivingPrivileges()
+            mockGetDocumentByIdCall(response = mdl)
+            mockHeaderConfigDescription(isErrorCase = false)
+            mockGetUiItemsStrings(
+                resourceProvider = resourceProvider,
+                supportingText = mockedDocumentSuccessCollapsedSupportingText,
+            )
+            lateinit var englishGroupIds: List<String>
+
+            // When
+            interactor.getUiItems(documentIds = listOf(mdl.id)).runFlowTest {
+                // Then
+                val result =
+                    awaitItem() as DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success
+                val document = result.documentsUi.single()
+                assertEquals(mdl.id, document.header.itemId)
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Address"),
+                        ListItemMainContentDataUi.Text("Driving privileges"),
+                    ),
+                    document.nestedItems.map { group -> group.header.mainContentData },
+                )
+                englishGroupIds = document.nestedItems.map { group -> group.header.itemId }
+                assertEquals(2, englishGroupIds.distinct().size)
+            }
+
+            // When
+            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
+            interactor.getUiItems(documentIds = listOf(mdl.id)).runFlowTest {
+                // Then
+                val result =
+                    awaitItem() as DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success
+                val document = result.documentsUi.single()
+                assertEquals(mdl.id, document.header.itemId)
+                assertEquals(
+                    listOf(
+                        ListItemMainContentDataUi.Text("Κατηγορίες"),
+                        ListItemMainContentDataUi.Text("Τόπος κατοικίας"),
+                    ),
+                    document.nestedItems.map { group -> group.header.mainContentData },
+                )
+                assertEquals(
+                    englishGroupIds.reversed(),
+                    document.nestedItems.map { group -> group.header.itemId },
                 )
             }
         }
@@ -759,34 +825,44 @@ class TestDocumentIssuanceSuccessInteractor {
         }
     }
 
+    // Case 12:
+    // 1. The PID was issued, but the Photo ID and mDL failed.
+    // 2. Only the mDL has a Greek translation.
+    //
+    // Case 12 Expected Result:
+    // The warning follows the current language and preserves the other name and its position.
     @Test
-    fun `Given documents the issuer did not issue, When getUiItems is called, Then the success state names them in a warning`() {
+    fun `Given partial issuance, When the language changes, Then the warning uses the available translations`() {
         coroutineRule.runTest {
             // Given
-            mockHeaderConfigDescription(isErrorCase = true)
+            mockHeaderConfigDescription(isErrorCase = false)
             mockTransformToDocumentDetailsDomainStrings(resourceProvider)
             mockGetUiItemsStrings(
                 resourceProvider = resourceProvider,
                 supportingText = mockedDocumentSuccessCollapsedSupportingText,
             )
-            mockGetDocumentByIdCall(response = null)
-            whenever(
-                resourceProvider.getString(
-                    R.string.issuance_success_not_issued_text,
-                    "Photo ID, mDL",
-                )
-            ).thenReturn(mockedNotIssuedWarning)
+            mockGetDocumentByIdCall(response = getMockedPidWithBasicFields())
+            val notIssuedDocuments = listOf(mockedPhotoIdLabel, mockedMdlLabel)
+            val englishWarning = mockNotIssuedWarning(mockedMdlDocName)
+            val greekWarning = mockNotIssuedWarning(mockedGreekMdlName)
 
-            // When
-            interactor.getUiItems(
-                documentIds = listOf(),
-                notIssuedDocuments = listOf("Photo ID", "mDL"),
-            ).runFlowTest {
-                // Then
-                val success =
-                    awaitItem() as DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success
-
-                assertEquals(mockedNotIssuedWarning, success.warningText)
+            listOf(
+                mockedDefaultLocale to englishWarning,
+                Locale.forLanguageTag("el-GR") to greekWarning,
+                mockedDefaultLocale to englishWarning,
+            ).forEach { (locale, expectedWarning) ->
+                // When
+                whenever(resourceProvider.getLocale()).thenReturn(locale)
+                interactor.getUiItems(
+                    documentIds = listOf(mockedPidId),
+                    notIssuedDocuments = notIssuedDocuments,
+                ).runFlowTest {
+                    // Then
+                    val success =
+                        awaitItem() as DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success
+                    assertEquals(mockedPidId, success.documentsUi.single().header.itemId)
+                    assertEquals(expectedWarning, success.warningText)
+                }
             }
         }
     }
@@ -820,6 +896,14 @@ class TestDocumentIssuanceSuccessInteractor {
     //endregion
 
     //region Mock Calls
+
+    private fun mockNotIssuedWarning(mdlName: String): String {
+        val names = "$mockedPhotoIdDocName, $mdlName"
+        val warning = "These documents were not added to your wallet: $names."
+        whenever(resourceProvider.getString(R.string.issuance_success_not_issued_text, names))
+            .thenReturn(warning)
+        return warning
+    }
 
     private fun mockHeaderConfigDescription(
         isErrorCase: Boolean
@@ -875,9 +959,6 @@ class TestDocumentIssuanceSuccessInteractor {
         )
 
     private val mockedIssuerTrustNotConfirmedText = "Issuer trust not confirmed"
-
-    private val mockedNotIssuedWarning =
-        "These documents were not added to your wallet: Photo ID, mDL."
 
     private val mockedIssuerTrustNotConfirmedSupportingContent =
         ListItemSupportingContentDataUi.Text(

@@ -63,7 +63,7 @@ val featureCommonModule = module {
     viewModel { (qrScannedConfig: String) ->
         QrScanViewModel(get(), get(), get(), qrScannedConfig)
     }
-    viewModel { (successConfig: String) -> SuccessViewModel(get(), successConfig) }
+    viewModel { (successConfig: String) -> SuccessViewModel(get(), get(), successConfig) }
     viewModel { (trustMarkConfig: String) ->
         TrustMarkViewModel(get(), get(), trustMarkConfig)
     }

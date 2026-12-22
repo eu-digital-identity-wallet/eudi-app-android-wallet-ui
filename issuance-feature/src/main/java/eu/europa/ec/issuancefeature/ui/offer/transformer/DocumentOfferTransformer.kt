@@ -16,17 +16,20 @@
 
 package eu.europa.ec.issuancefeature.ui.offer.transformer
 
-import eu.europa.ec.issuancefeature.ui.offer.model.DocumentOfferUi
+import eu.europa.ec.corelogic.extension.getName
+import eu.europa.ec.eudi.wallet.issue.openid4vci.Offer
 import eu.europa.ec.uilogic.component.ListItemDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
+import java.util.Locale
 
 internal object DocumentOfferTransformer {
-    fun List<DocumentOfferUi>.toListItemDataUiList(): List<ListItemDataUi> {
-        return this.mapIndexed { index, item ->
+    fun List<Offer.OfferedDocument>.toListItemDataUiList(locale: Locale): List<ListItemDataUi> =
+        mapIndexed { index, document ->
             ListItemDataUi(
                 itemId = index.toString(),
-                mainContentData = ListItemMainContentDataUi.Text(text = item.title)
+                mainContentData = ListItemMainContentDataUi.Text(
+                    text = document.getName(locale).orEmpty()
+                )
             )
         }
-    }
 }

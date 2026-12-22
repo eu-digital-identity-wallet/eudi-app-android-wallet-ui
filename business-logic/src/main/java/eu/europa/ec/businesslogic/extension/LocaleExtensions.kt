@@ -38,13 +38,14 @@ fun Locale.compareLocaleLanguage(localeToCompare: Locale?): Boolean =
  *
  * This function attempts to find a string within a list of items that matches the user's
  * locale. Each item in the list is expected to have an associated locale and
- * a string value. If no match is found, a provided fallback string is used.
+ * a string value. An item with missing or blank text is skipped. If no match is found, the first
+ * item with text is used, then the provided fallback string.
  *
  * @param T The type of the items in the list.
  * @param userLocale The user's locale to match against.
  * @param localeExtractor A lambda function that extracts the locale from an item in the list.
  * @param stringExtractor A lambda function that extracts the string value from an item in the list.
- * @param fallback The fallback string to use if no if no match is found.
+ * @param fallback The fallback string to use if no item has text.
  * @return The localized string if found, otherwise the fallback string.
  *
  * @receiver The list of items to search within.
@@ -55,12 +56,25 @@ fun <T> List<T>?.getLocalizedString(
     stringExtractor: (T) -> String?,
     fallback: String,
 ): String {
-    return this.getLocalizedValue(
+    return this.getLocalizedStringOrNull(
+        userLocale = userLocale,
+        localeExtractor = localeExtractor,
+        stringExtractor = stringExtractor,
+    ) ?: fallback
+}
+
+/** Like [getLocalizedString], but returns `null` when no item has text. */
+fun <T> List<T>?.getLocalizedStringOrNull(
+    userLocale: Locale,
+    localeExtractor: (T) -> Locale?,
+    stringExtractor: (T) -> String?,
+): String? {
+    return this?.filter { item -> !stringExtractor(item).isNullOrBlank() }.getLocalizedValue(
         userLocale = userLocale,
         localeExtractor = localeExtractor,
         valueExtractor = stringExtractor,
-        fallback = fallback,
-    ) ?: fallback
+        fallback = null,
+    )
 }
 
 /**

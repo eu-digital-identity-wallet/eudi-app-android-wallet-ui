@@ -29,7 +29,6 @@ import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractorIssuanc
 import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractorPartialState
 import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractorStoreBookmarkPartialState
 import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsUi
-import eu.europa.ec.dashboardfeature.ui.documents.detail.transformer.DocumentDetailsTransformer.transformToDocumentDetailsUi
 import eu.europa.ec.dashboardfeature.ui.documents.model.DocumentCredentialsInfoUi
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.resourceslogic.R
@@ -37,8 +36,8 @@ import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.IssuerDetailsCardDataUi
 import eu.europa.ec.uilogic.component.content.ContentErrorConfig
 import eu.europa.ec.uilogic.component.wrap.BottomSheetTextDataUi
-import eu.europa.ec.uilogic.config.ConfigUILogic
 import eu.europa.ec.uilogic.extension.toggleExpansionState
+import eu.europa.ec.uilogic.extension.withExpansionStateFrom
 import eu.europa.ec.uilogic.mvi.MviViewModel
 import eu.europa.ec.uilogic.mvi.ViewEvent
 import eu.europa.ec.uilogic.mvi.ViewSideEffect
@@ -51,6 +50,7 @@ import eu.europa.ec.uilogic.navigation.helper.generateComposableArguments
 import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.navigation.helper.hasDeepLink
 import eu.europa.ec.uilogic.serializer.UiSerializer
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 data class State(
@@ -156,18 +156,25 @@ class DocumentDetailsViewModel(
     private val documentDetailsInteractor: DocumentDetailsInteractor,
     private val uiSerializer: UiSerializer,
     private val resourceProvider: ResourceProvider,
-    private val configUILogic: ConfigUILogic,
     private val documentId: DocumentId,
 ) : MviViewModel<Event, State, Effect>() {
+    private var detailsLanguageTag: String? = null
+    private var loadDetailsJob: Job? = null
+    private var loadDetailsError: ContentErrorConfig? = null
+
     override fun setInitialState(): State = State()
 
     override fun handleEvents(event: Event) {
         when (event) {
             is Event.Init -> {
-                if (viewState.value.documentDetailsUi == null) {
-                    getDocumentDetails(event)
-                } else {
+                val hasDetails = viewState.value.documentDetailsUi != null
+                if (hasDetails) {
                     handleDeepLink(event.deepLink)
+                }
+                if (!hasDetails
+                    || detailsLanguageTag != resourceProvider.getLocale().toLanguageTag()
+                ) {
+                    getDocumentDetails()
                 }
             }
 
@@ -242,7 +249,7 @@ class DocumentDetailsViewModel(
             }
 
             is Event.OnRevocationStatusChanged -> {
-                getDocumentDetails(event)
+                getDocumentDetails()
             }
 
             is Event.OnReIssuanceTriggered -> {
@@ -310,51 +317,73 @@ class DocumentDetailsViewModel(
         }
     }
 
-    private fun getDocumentDetails(event: Event) {
+    /**
+     * Loads the details, or loads them again after a language or status change. A repeated load
+     * keeps the loading indicator and the error of a deletion or re-issuance that runs at the same
+     * time, and clears only the error of an earlier load.
+     */
+    private fun getDocumentDetails() {
+        loadDetailsJob?.cancel()
+        detailsLanguageTag = resourceProvider.getLocale().toLanguageTag()
+        val isInitialLoad = viewState.value.documentDetailsUi == null
         setState {
             copy(
-                isLoading = documentDetailsUi == null,
-                error = null
+                isLoading = isInitialLoad || isLoading,
+                error = error.takeUnless { isInitialLoad || it === loadDetailsError }
             )
         }
 
-        viewModelScope.launch {
-            documentDetailsInteractor.getDocumentDetails(
-                documentId = documentId,
-                wasIssuerDetailsExpanded = viewState.value.issuerDetails?.isExpanded
-            ).collect { response ->
-                when (response) {
-                    is DocumentDetailsInteractorPartialState.Success -> {
-                        val documentDetailsUi = response.documentDetailsDomain
-                            .transformToDocumentDetailsUi(userImageClaimKeys = configUILogic.userImageClaimKeys)
-
-                        setState {
-                            copy(
-                                isLoading = false,
-                                error = null,
-                                documentDetailsUi = documentDetailsUi,
-                                documentCredentialsInfoUi = response.documentCredentialsInfoUi,
-                                title = documentDetailsUi.documentName,
-                                isDocumentBookmarked = response.documentIsBookmarked,
-                                issuerDetails = response.issuerDetails,
-                            )
-                        }
-                    }
-
-                    is DocumentDetailsInteractorPartialState.Failure -> {
-                        setState {
-                            copy(
-                                isLoading = false,
-                                error = ContentErrorConfig(
-                                    onRetry = { setEvent(event) },
-                                    errorSubTitle = response.error,
-                                    onCancel = { setEvent(Event.Pop) }
+        loadDetailsJob = viewModelScope.launch {
+            documentDetailsInteractor.getDocumentDetails(documentId = documentId)
+                .collect { response ->
+                    when (response) {
+                        is DocumentDetailsInteractorPartialState.Success -> {
+                            val details = response.documentDetailsUi
+                            setState {
+                                val claims = details.documentClaims.withExpansionStateFrom(
+                                    currentItems = documentDetailsUi?.documentClaims.orEmpty(),
                                 )
+                                copy(
+                                    isLoading = if (isInitialLoad) false else isLoading,
+                                    documentDetailsUi = details.copy(documentClaims = claims),
+                                    documentCredentialsInfoUi = response.documentCredentialsInfoUi,
+                                    title = details.documentName,
+                                    isDocumentBookmarked = if (isInitialLoad) {
+                                        response.documentIsBookmarked
+                                    } else {
+                                        isDocumentBookmarked
+                                    },
+                                    issuerDetails = response.issuerDetails.keepCardExpansionState(
+                                        currentCard = issuerDetails
+                                    ),
+                                )
+                            }
+                        }
+
+                        is DocumentDetailsInteractorPartialState.Failure -> {
+                            detailsLanguageTag = null
+                            val state = viewState.value
+                            if (
+                                !isInitialLoad &&
+                                (state.isLoading || state.error != null)
+                            ) {
+                                return@collect
+                            }
+
+                            loadDetailsError = ContentErrorConfig(
+                                onRetry = { getDocumentDetails() },
+                                errorSubTitle = response.error,
+                                onCancel = { setEvent(Event.Pop) }
                             )
+                            setState {
+                                copy(
+                                    isLoading = false,
+                                    error = loadDetailsError
+                                )
+                            }
                         }
                     }
                 }
-            }
         }
     }
 
@@ -545,7 +574,7 @@ class DocumentDetailsViewModel(
                                     errorSubTitle = it.errorMessage,
                                     onCancel = {
                                         setEvent(Event.DismissError)
-                                        getDocumentDetails(Event.Init(deepLink = null))
+                                        getDocumentDetails()
                                     }
                                 )
                             )
@@ -586,6 +615,20 @@ class DocumentDetailsViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Keeps the card as the user left it, who may have collapsed it after seeing an earlier
+     * warning. Only a failure the card did not show yet opens it.
+     */
+    private fun IssuerDetailsCardDataUi.keepCardExpansionState(
+        currentCard: IssuerDetailsCardDataUi?,
+    ): IssuerDetailsCardDataUi {
+        if (currentCard == null) return this
+
+        val hasNewFailure = (hasStatusRefreshFailed && !currentCard.hasStatusRefreshFailed)
+                || (hasReIssuanceFailed && !currentCard.hasReIssuanceFailed)
+        return copy(isExpanded = currentCard.isExpanded || hasNewFailure)
     }
 
     private fun toggleIssuerDetailsCardExpansionState() {

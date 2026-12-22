@@ -16,13 +16,14 @@
 
 package eu.europa.ec.commonfeature.ui.request.model
 
-import eu.europa.ec.commonfeature.extension.toExpandableListItems
-import eu.europa.ec.commonfeature.extension.toSelectiveExpandableListItems
+import eu.europa.ec.commonfeature.extension.toRequestClaimItems
 import eu.europa.ec.commonfeature.extension.userImageItemIds
 import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimItemId
 import eu.europa.ec.corelogic.model.ClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimType
+import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedMdocPidNameSpace
 import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPidId
@@ -757,13 +758,13 @@ class TestRequestDataUi {
         userImageClaimKeys: Set<String> = mockedUserImageClaimKeys,
     ): RequestDocumentItemUi {
         val payload = DocumentPayloadDomain(
-            docName = mockedPidDocName,
+            docName = LocalizedLabel(mockedPidDocName),
             docId = docId,
             docFormatDomain = DocumentFormatDomain.MsoMdoc,
             docClaimsDomain = keys.map { key ->
                 ClaimDomain.Primitive(
                     key = key,
-                    displayTitle = key,
+                    title = LocalizedLabel(key),
                     path = ClaimPathDomain.ofPlainKeys(
                         names = listOf(key),
                         type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace),
@@ -772,6 +773,7 @@ class TestRequestDataUi {
                     isRequired = false,
                 )
             },
+            queryId = null,
         )
         return RequestDocumentItemUi(
             domainPayload = payload,
@@ -781,11 +783,12 @@ class TestRequestDataUi {
                     itemId = docId,
                     mainContentData = ListItemMainContentDataUi.Text(mockedPidDocName),
                 ),
-                nestedItems = if (selectable) {
-                    payload.toSelectiveExpandableListItems(userImageClaimKeys = userImageClaimKeys)
-                } else {
-                    payload.toExpandableListItems(userImageClaimKeys = userImageClaimKeys)
-                },
+                nestedItems = payload.toRequestClaimItems(
+                    userImageClaimKeys = userImageClaimKeys,
+                    claimsAreSelectable = selectable,
+                    locale = mockedDefaultLocale,
+                    currentItems = emptyList(),
+                ),
                 isExpanded = false,
             ),
         )
@@ -816,7 +819,7 @@ class TestRequestDataUi {
     private val mockedDocument = RequestDocumentItemUi(
         userImageItemIds = emptySet(),
         domainPayload = DocumentPayloadDomain(
-            docName = mockedPidDocName,
+            docName = LocalizedLabel(mockedPidDocName),
             docId = mockedPidId,
             docFormatDomain = DocumentFormatDomain.MsoMdoc,
             docClaimsDomain = emptyList(),

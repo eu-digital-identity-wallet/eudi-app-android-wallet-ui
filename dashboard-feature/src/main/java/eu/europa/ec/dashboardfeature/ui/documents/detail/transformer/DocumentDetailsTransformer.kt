@@ -16,13 +16,13 @@
 
 package eu.europa.ec.dashboardfeature.ui.documents.detail.transformer
 
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.businesslogic.util.DAY_MONTH_YEAR_FULL_PATTERN
 import eu.europa.ec.businesslogic.util.FULL_DATETIME_PATTERN_24H_SEPARATED_BY_DASH
 import eu.europa.ec.businesslogic.util.formatInstant
 import eu.europa.ec.commonfeature.extension.toExpandableListItems
 import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
 import eu.europa.ec.corelogic.extension.getExpiryDate
+import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.extension.toClaimPaths
 import eu.europa.ec.corelogic.model.toDocumentIdentifier
 import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsDomain
@@ -31,13 +31,14 @@ import eu.europa.ec.dashboardfeature.ui.documents.model.DocumentCredentialsInfoU
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
+import java.util.Locale
 
 object DocumentDetailsTransformer {
 
     suspend fun transformToDocumentDetailsDomain(
         document: IssuedDocument,
         resourceProvider: ResourceProvider,
-        uuidProvider: UuidProvider
+        locale: Locale,
     ): Result<DocumentDetailsDomain> = runCatching {
         val claimsPaths = document.data.claims.flatMap { claim ->
             claim.toClaimPaths()
@@ -47,11 +48,11 @@ object DocumentDetailsTransformer {
             paths = claimsPaths,
             claims = document.data.claims,
             resourceProvider = resourceProvider,
-            uuidProvider = uuidProvider
+            locale = locale,
         )
 
         return@runCatching DocumentDetailsDomain(
-            docName = document.name,
+            docName = document.localizedName(locale),
             docId = document.id,
             issuerId = document.issuerMetadata?.credentialIssuerIdentifier.orEmpty(),
             documentConfigId = document.issuerMetadata?.documentConfigurationIdentifier.orEmpty(),
@@ -66,23 +67,24 @@ object DocumentDetailsTransformer {
         )
     }
 
-    fun DocumentDetailsDomain.transformToDocumentDetailsUi(userImageClaimKeys: Set<String>): DocumentDetailsUi {
-        val documentDetailsUi = this.documentClaims.map { domainClaim ->
-            domainClaim.toExpandableListItems(
-                docId = this.docId,
+    fun DocumentDetailsDomain.transformToDocumentDetailsUi(
+        userImageClaimKeys: Set<String>,
+        locale: Locale,
+    ): DocumentDetailsUi = DocumentDetailsUi(
+        documentId = docId,
+        documentName = docName,
+        issuerId = issuerId,
+        documentConfigId = documentConfigId,
+        documentIdentifier = documentIdentifier,
+        documentClaims = documentClaims.map { claim ->
+            claim.toExpandableListItems(
+                docId = docId,
                 queryId = null,
                 userImageClaimKeys = userImageClaimKeys,
+                locale = locale,
             )
         }
-        return DocumentDetailsUi(
-            documentId = this.docId,
-            documentName = this.docName,
-            issuerId = this.issuerId,
-            documentConfigId = this.documentConfigId,
-            documentIdentifier = this.documentIdentifier,
-            documentClaims = documentDetailsUi,
-        )
-    }
+    )
 
     suspend fun createDocumentCredentialsInfoUi(
         document: IssuedDocument,

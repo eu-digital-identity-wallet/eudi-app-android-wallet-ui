@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -59,6 +60,7 @@ import eu.europa.ec.commonfeature.util.TestTag
 import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimType
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.theme.values.warning
 import eu.europa.ec.uilogic.component.AppIcons
@@ -218,6 +220,10 @@ fun RequestScreen(
         }
     }
 
+    val languageTags = LocalConfiguration.current.locales.toLanguageTags()
+    LaunchedEffect(viewModel, languageTags) {
+        viewModel.setEvent(Event.LanguageTagsChanged(languageTags))
+    }
     OncePerViewModelEffect(viewModel) {
         viewModel.setEvent(Event.Init(intentAction = intentAction))
     }
@@ -841,13 +847,13 @@ private fun previewRequestDocumentItem(isExpanded: Boolean): RequestDocumentItem
     return RequestDocumentItemUi(
         userImageItemIds = emptySet(),
         domainPayload = DocumentPayloadDomain(
-            docName = "docName",
+            docName = LocalizedLabel("docName"),
             docId = "docId",
             docFormatDomain = DocumentFormatDomain.MsoMdoc,
             docClaimsDomain = listOf(
                 ClaimDomain.Primitive(
                     key = "key",
-                    displayTitle = "title",
+                    title = LocalizedLabel("title"),
                     value = "value",
                     isRequired = false,
                     path = ClaimPathDomain.ofPlainKeys(
@@ -855,7 +861,8 @@ private fun previewRequestDocumentItem(isExpanded: Boolean): RequestDocumentItem
                         type = ClaimType.MsoMdoc(namespace = "namespace")
                     )
                 ),
-            )
+            ),
+            queryId = null,
         ),
         headerUi = ExpandableListItemUi.NestedListItem(
             header = ListItemDataUi(

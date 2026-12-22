@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.extension
 
+import eu.europa.ec.businesslogic.extension.getLocalizedStringOrNull
 import eu.europa.ec.businesslogic.extension.getLocalizedValue
 import eu.europa.ec.eudi.wallet.document.Document
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
@@ -23,6 +24,17 @@ import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import java.time.Instant
 import java.util.Locale
 import kotlin.time.toJavaInstant
+
+fun Document.localizedName(userLocale: Locale): String =
+    issuerMetadata.getLocalizedDocumentName(userLocale = userLocale, fallback = name)
+
+/** The issuer's name in the user's language, or `null` when the issuer published no name. */
+fun Document.localizedIssuerName(userLocale: Locale): String? =
+    issuerMetadata?.issuerDisplay.getLocalizedStringOrNull(
+        userLocale = userLocale,
+        localeExtractor = { it.locale },
+        stringExtractor = { it.name },
+    )
 
 fun Document.localizedIssuerMetadata(locale: Locale): IssuerMetadata.IssuerDisplay? {
     return issuerMetadata?.issuerDisplay.getLocalizedValue(

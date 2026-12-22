@@ -67,6 +67,7 @@ import eu.europa.ec.dashboardfeature.ui.transactions.history.TransactionHistoryV
 import eu.europa.ec.dashboardfeature.ui.transactions.list.TransactionsViewModel
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
+import eu.europa.ec.uilogic.config.ConfigUILogic
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -87,7 +88,7 @@ val featureDashboardModule = module {
     viewModelOf(::DashboardViewModel)
     viewModelOf(::DocumentSignViewModel)
     viewModel { (documentId: DocumentId) ->
-        DocumentDetailsViewModel(get(), get(), get(), get(), documentId)
+        DocumentDetailsViewModel(get(), get(), get(), documentId)
     }
     viewModelOf(::DocumentsViewModel)
     viewModelOf(::HomeViewModel)
@@ -111,11 +112,13 @@ fun provideDashboardInteractor(
     walletWorkScheduler: WalletWorkScheduler,
     sessionController: SessionController,
     deferredIssuanceScheduler: DeferredIssuanceScheduler,
+    walletCoreDocumentsController: WalletCoreDocumentsController,
 ): DashboardInteractor = DashboardInteractorImpl(
     resourceProvider,
     walletWorkScheduler,
     sessionController,
     deferredIssuanceScheduler,
+    walletCoreDocumentsController,
 )
 
 fun provideSettingsInteractor(
@@ -191,8 +194,8 @@ fun provideDocumentDetailsInteractor(
     walletCoreDocumentsController: WalletCoreDocumentsController,
     deviceAuthenticationInteractor: DeviceAuthenticationInteractor,
     resourceProvider: ResourceProvider,
-    uuidProvider: UuidProvider,
     configLogic: ConfigLogic,
+    configUILogic: ConfigUILogic,
     prefKeys: PrefKeys,
     sessionController: SessionController,
 ): DocumentDetailsInteractor =
@@ -200,8 +203,8 @@ fun provideDocumentDetailsInteractor(
         walletCoreDocumentsController,
         deviceAuthenticationInteractor,
         resourceProvider,
-        uuidProvider,
         configLogic,
+        configUILogic,
         prefKeys,
         sessionController,
     )

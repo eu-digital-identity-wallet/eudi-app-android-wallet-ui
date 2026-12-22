@@ -35,6 +35,7 @@ import eu.europa.ec.uilogic.mvi.ViewState
 import eu.europa.ec.uilogic.navigation.helper.generateComposableArguments
 import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.navigation.helper.isOpenableExternalLink
+import kotlinx.coroutines.Job
 
 data class State(
     val isLoading: Boolean = false,
@@ -49,7 +50,7 @@ data class State(
 ) : ViewState
 
 sealed class Event : ViewEvent {
-    data object DoWork : Event()
+    data class DoWork(val languageTags: String) : Event()
     data object StickyButtonPressed : Event()
 
     data class ExpandOrCollapseSuccessDocumentItem(val itemId: String) : Event()
@@ -87,6 +88,9 @@ sealed class Effect : ViewSideEffect {
 
 abstract class DocumentSuccessViewModel : MviViewModel<Event, State, Effect>() {
 
+    private var displayLanguageTags: String? = null
+    protected var loadItemsJob: Job? = null
+
     abstract fun getNextScreenConfigNavigation(): ConfigNavigation
     abstract fun doWork()
     abstract fun getPendingIntent(): Intent?
@@ -102,7 +106,13 @@ abstract class DocumentSuccessViewModel : MviViewModel<Event, State, Effect>() {
 
     override fun handleEvents(event: Event) {
         when (event) {
-            is Event.DoWork -> doWork()
+            is Event.DoWork -> {
+                if (displayLanguageTags != event.languageTags) {
+                    displayLanguageTags = event.languageTags
+                    loadItemsJob?.cancel()
+                    doWork()
+                }
+            }
 
             is Event.ExpandOrCollapseSuccessDocumentItem -> expandOrCollapseSuccessDocumentItem(id = event.itemId)
 

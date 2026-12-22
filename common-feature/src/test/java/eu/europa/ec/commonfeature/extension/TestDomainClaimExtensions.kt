@@ -19,11 +19,14 @@ package eu.europa.ec.commonfeature.extension
 import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimType
+import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
 import eu.europa.ec.uilogic.component.ListItemLeadingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -31,7 +34,7 @@ class TestDomainClaimExtensions {
 
     private fun primitive(key: String) = ClaimDomain.Primitive(
         key = key,
-        displayTitle = key,
+        title = LocalizedLabel(key),
         path = ClaimPathDomain.ofPlainKeys(names = listOf(key), type = ClaimType.SdJwtVc),
         value = "imageBase64",
         isRequired = false,
@@ -42,7 +45,40 @@ class TestDomainClaimExtensions {
             docId = "docId",
             queryId = null,
             userImageClaimKeys = userImageClaimKeys,
+            locale = mockedDefaultLocale,
         ) as ExpandableListItemUi.SingleListItem).header
+
+    //region toExpandableListItems
+
+    // Case 1:
+    // An expandable group and its primitive share the same structural path.
+    //
+    // Case 1 Expected Result:
+    // The group and the disclosure have distinct row IDs.
+    @Test
+    fun `Given a group and leaf at the same path, When rendered, Then their IDs differ`() {
+        // Given
+        val leaf = primitive("nationalities")
+        val group = ClaimDomain.Group(
+            key = leaf.key,
+            title = leaf.title,
+            path = leaf.path,
+            items = listOf(leaf),
+        )
+
+        // When
+        val row = group.toExpandableListItems(
+            docId = "docId",
+            queryId = null,
+            userImageClaimKeys = mockedUserImageClaimKeys,
+            locale = mockedDefaultLocale,
+        ) as ExpandableListItemUi.NestedListItem
+
+        // Then
+        assertNotEquals(row.header.itemId, row.nestedItems.single().header.itemId)
+    }
+
+    //endregion
 
     @Test
     fun `Given the default keys, When portrait is rendered, Then it is shown as the user image`() {

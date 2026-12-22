@@ -84,14 +84,12 @@ fun provideProximityLoadingInteractor(
 fun provideProximitySuccessInteractor(
     walletCoreDocumentsController: WalletCoreDocumentsController,
     resourceProvider: ResourceProvider,
-    uuidProvider: UuidProvider,
     configUILogic: ConfigUILogic,
     logController: LogController,
 ): ProximitySuccessInteractor {
     return ProximitySuccessInteractorImpl(
         walletCoreDocumentsController,
         resourceProvider,
-        uuidProvider,
         configUILogic,
         logController,
     )

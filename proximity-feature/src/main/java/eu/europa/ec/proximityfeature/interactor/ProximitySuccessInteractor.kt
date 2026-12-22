@@ -19,13 +19,13 @@ package eu.europa.ec.proximityfeature.interactor
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.extension.ifEmptyOrNull
 import eu.europa.ec.businesslogic.extension.safeAsync
-import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.extension.toExpandableListItems
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractor
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractorDelegate
 import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.controller.WalletCorePresentationController
+import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.extension.toClaimPaths
 import eu.europa.ec.corelogic.model.ClaimItemId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
@@ -63,7 +63,6 @@ interface ProximitySuccessInteractor : ScopedPresentationInteractor {
 class ProximitySuccessInteractorImpl(
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val resourceProvider: ResourceProvider,
-    private val uuidProvider: UuidProvider,
     private val configUILogic: ConfigUILogic,
     private val logController: LogController,
     walletCorePresentationController: WalletCorePresentationController? = null
@@ -81,6 +80,7 @@ class ProximitySuccessInteractorImpl(
             val verifierName = walletCorePresentationController.verifierName
 
             val isVerified = walletCorePresentationController.verifierIsFullyVerified == true
+            val userLocale = resourceProvider.getLocale()
 
             walletCorePresentationController.disclosedDocuments?.forEach { selection ->
                 try {
@@ -100,7 +100,7 @@ class ProximitySuccessInteractorImpl(
                         paths = disclosedClaimPaths,
                         claims = document.data.claims,
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
+                        locale = userLocale,
                     )
 
                     val disclosedClaimsUi = disclosedClaims.map { disclosedClaim ->
@@ -108,6 +108,7 @@ class ProximitySuccessInteractorImpl(
                             docId = documentId,
                             queryId = selection.queryId,
                             userImageClaimKeys = configUILogic.userImageClaimKeys,
+                            locale = userLocale,
                         )
                     }
 
@@ -118,7 +119,9 @@ class ProximitySuccessInteractorImpl(
                                     docId = documentId,
                                     queryId = selection.queryId,
                                 ).encode(),
-                                mainContentData = ListItemMainContentDataUi.Text(text = document.name),
+                                mainContentData = ListItemMainContentDataUi.Text(
+                                    text = document.localizedName(userLocale),
+                                ),
                                 supportingContentData = ListItemSupportingContentDataUi.Text(
                                     text = resourceProvider.getString(R.string.document_success_collapsed_supporting_text),
                                 ),

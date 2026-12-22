@@ -34,6 +34,7 @@ import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestTransactionDataUi
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.uilogic.component.ListItemDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
@@ -173,10 +174,11 @@ class TestRequestScreen {
     ): RequestDocumentItemUi =
         RequestDocumentItemUi(
             domainPayload = DocumentPayloadDomain(
-                docName = documentName(index),
+                docName = LocalizedLabel(documentName(index)),
                 docId = "doc-$index",
                 docFormatDomain = DocumentFormatDomain.MsoMdoc,
                 docClaimsDomain = emptyList(),
+                queryId = null,
             ),
             headerUi = ExpandableListItemUi.NestedListItem(
                 header = ListItemDataUi(

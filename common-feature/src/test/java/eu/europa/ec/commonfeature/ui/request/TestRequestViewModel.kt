@@ -16,8 +16,7 @@
 
 package eu.europa.ec.commonfeature.ui.request
 
-import eu.europa.ec.commonfeature.extension.toExpandableListItems
-import eu.europa.ec.commonfeature.extension.toSelectiveExpandableListItems
+import eu.europa.ec.commonfeature.extension.toRequestClaimItems
 import eu.europa.ec.commonfeature.extension.userImageItemIds
 import eu.europa.ec.commonfeature.ui.request.model.DocumentFormatDomain
 import eu.europa.ec.commonfeature.ui.request.model.DocumentPayloadDomain
@@ -30,6 +29,8 @@ import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimItemId
 import eu.europa.ec.corelogic.model.ClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimType
+import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedMdocPidNameSpace
 import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPidId
@@ -42,11 +43,13 @@ import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import eu.europa.ec.uilogic.extension.toggleCheckboxState
 import eu.europa.ec.uilogic.navigation.helper.IntentAction
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.mockito.kotlin.mock
 
 class TestRequestViewModel {
 
@@ -56,7 +59,7 @@ class TestRequestViewModel {
     /** The shared request logic, with the flow-specific parts reduced to a fixed next screen. */
     private class FakeRequestViewModel(
         private val canBeOpened: Boolean = true,
-    ) : RequestViewModel() {
+    ) : RequestViewModel(resourceProvider = mock()) {
 
         var isWorkStarted = false
             private set
@@ -302,6 +305,7 @@ class TestRequestViewModel {
             viewModel.effect.runFlowTest {
                 // When
                 viewModel.handleEvents(Event.StickyButtonPressed)
+                coroutineRule.testScope.runCurrent()
 
                 // Then
                 expectNoEvents()
@@ -365,13 +369,13 @@ class TestRequestViewModel {
         docId: String = mockedPidId,
     ): RequestDocumentItemUi {
         val payload = DocumentPayloadDomain(
-            docName = mockedPidDocName,
+            docName = LocalizedLabel(mockedPidDocName),
             docId = docId,
             docFormatDomain = DocumentFormatDomain.MsoMdoc,
             docClaimsDomain = keys.map { key ->
                 ClaimDomain.Primitive(
                     key = key,
-                    displayTitle = key,
+                    title = LocalizedLabel(key),
                     path = ClaimPathDomain.ofPlainKeys(
                         names = listOf(key),
                         type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace),
@@ -380,6 +384,7 @@ class TestRequestViewModel {
                     isRequired = false,
                 )
             },
+            queryId = null,
         )
         return RequestDocumentItemUi(
             domainPayload = payload,
@@ -389,11 +394,12 @@ class TestRequestViewModel {
                     itemId = docId,
                     mainContentData = ListItemMainContentDataUi.Text(mockedPidDocName),
                 ),
-                nestedItems = if (selectable) {
-                    payload.toSelectiveExpandableListItems(userImageClaimKeys = mockedUserImageClaimKeys)
-                } else {
-                    payload.toExpandableListItems(userImageClaimKeys = mockedUserImageClaimKeys)
-                },
+                nestedItems = payload.toRequestClaimItems(
+                    userImageClaimKeys = mockedUserImageClaimKeys,
+                    claimsAreSelectable = selectable,
+                    locale = mockedDefaultLocale,
+                    currentItems = emptyList(),
+                ),
                 isExpanded = false,
             ),
         )

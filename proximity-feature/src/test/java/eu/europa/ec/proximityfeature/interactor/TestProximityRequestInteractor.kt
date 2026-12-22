@@ -29,6 +29,7 @@ import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransactio
 import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransformToUiItemsStrings
 import eu.europa.ec.testfeature.util.getMockedMdlWithBasicFields
 import eu.europa.ec.testfeature.util.getMockedPidWithBasicFields
+import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
@@ -99,6 +100,7 @@ class TestProximityRequestInteractor {
             walletCoreDocumentsController = walletCoreDocumentsController,
             uuidProvider = uuidProvider,
             configUILogic = configUILogic,
+            dispatcher = coroutineRule.testDispatcher,
         )
 
         whenever(resourceProvider.genericErrorMessage()).thenReturn(mockedGenericErrorMessage)
@@ -347,7 +349,7 @@ class TestProximityRequestInteractor {
                         storageDocuments = listOf(mockedPidWithBasicFields),
                         requestMatchesDomain = listOf(mockedValidPidWithBasicFieldsRequestMatch),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
+                        locale = mockedDefaultLocale,
                     )
 
                     // Then
@@ -362,6 +364,7 @@ class TestProximityRequestInteractor {
                                         resourceProvider = resourceProvider,
                                         claimsAreSelectable = mockedSelectableClaims,
                                         userImageClaimKeys = mockedUserImageClaimKeys,
+                                        locale = mockedDefaultLocale,
                                     ),
                                     matches = listOf(mockedValidPidWithBasicFieldsRequestMatch),
                                 )
@@ -414,7 +417,7 @@ class TestProximityRequestInteractor {
                         storageDocuments = listOf(mockedMdlWithBasicFields),
                         requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
+                        locale = mockedDefaultLocale,
                     )
 
                     // Then
@@ -429,6 +432,7 @@ class TestProximityRequestInteractor {
                                         resourceProvider = resourceProvider,
                                         claimsAreSelectable = mockedSelectableClaims,
                                         userImageClaimKeys = mockedUserImageClaimKeys,
+                                        locale = mockedDefaultLocale,
                                     ),
                                     matches = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                                 )
@@ -494,7 +498,7 @@ class TestProximityRequestInteractor {
                             mockedValidPidWithBasicFieldsRequestMatch
                         ),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
+                        locale = mockedDefaultLocale,
                     )
 
                     // Then
@@ -509,6 +513,7 @@ class TestProximityRequestInteractor {
                                         resourceProvider = resourceProvider,
                                         claimsAreSelectable = mockedSelectableClaims,
                                         userImageClaimKeys = mockedUserImageClaimKeys,
+                                        locale = mockedDefaultLocale,
                                     ),
                                     matches = listOf(
                                         mockedValidMdlWithBasicFieldsRequestMatch,
@@ -577,7 +582,7 @@ class TestProximityRequestInteractor {
                             mockedValidMdlWithBasicFieldsRequestMatch
                         ),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
+                        locale = mockedDefaultLocale,
                     )
 
                     // Then
@@ -592,6 +597,7 @@ class TestProximityRequestInteractor {
                                         resourceProvider = resourceProvider,
                                         claimsAreSelectable = mockedSelectableClaims,
                                         userImageClaimKeys = mockedUserImageClaimKeys,
+                                        locale = mockedDefaultLocale,
                                     ),
                                     matches = listOf(
                                         mockedValidPidWithBasicFieldsRequestMatch,
@@ -811,7 +817,7 @@ class TestProximityRequestInteractor {
                         ),
                         requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                         resourceProvider = resourceProvider,
-                        uuidProvider = uuidProvider
+                        locale = mockedDefaultLocale,
                     )
 
                     // Then
@@ -826,6 +832,7 @@ class TestProximityRequestInteractor {
                                         resourceProvider = resourceProvider,
                                         claimsAreSelectable = mockedSelectableClaims,
                                         userImageClaimKeys = mockedUserImageClaimKeys,
+                                        locale = mockedDefaultLocale,
                                     ),
                                     matches = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                                 )
@@ -871,6 +878,7 @@ class TestProximityRequestInteractor {
             uuidProvider = uuidProvider,
             walletCoreDocumentsController = walletCoreDocumentsController,
             configUILogic = configUILogic,
+            dispatcher = coroutineRule.testDispatcher,
         )
 
         // Then
@@ -973,7 +981,7 @@ class TestProximityRequestInteractor {
                 storageDocuments = listOf(mockedMdlWithBasicFields),
                 requestMatchesDomain = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
                 resourceProvider = resourceProvider,
-                uuidProvider = uuidProvider,
+                locale = mockedDefaultLocale,
             ).getOrThrow()
             val selectedCombination = RequestCombinationUi(
                 transactionData = null,
@@ -982,6 +990,7 @@ class TestProximityRequestInteractor {
                     resourceProvider = resourceProvider,
                     claimsAreSelectable = mockedSelectableClaims,
                     userImageClaimKeys = mockedUserImageClaimKeys,
+                    locale = mockedDefaultLocale,
                 ),
                 matches = listOf(mockedValidMdlWithBasicFieldsRequestMatch),
             )

@@ -16,7 +16,7 @@
 
 package eu.europa.ec.dashboardfeature.util
 
-import eu.europa.ec.corelogic.model.ClaimDomain
+import eu.europa.ec.corelogic.model.ClaimItemId
 import eu.europa.ec.corelogic.model.ClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimPathSegment
 import eu.europa.ec.corelogic.model.ClaimRefDomain
@@ -34,11 +34,9 @@ import eu.europa.ec.corelogic.model.QualifiedIdentifierDomain
 import eu.europa.ec.corelogic.model.RecordedRegistrationCheckDomain
 import eu.europa.ec.corelogic.model.TransactionLogDomain
 import eu.europa.ec.corelogic.model.TransactionResultDomain
-import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsDomain
 import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsUi
+import eu.europa.ec.eudi.wallet.document.NameSpace
 import eu.europa.ec.resourceslogic.R
-import eu.europa.ec.testfeature.util.mockedFormattedExpirationDate
-import eu.europa.ec.testfeature.util.mockedFormattedIssuanceDate
 import eu.europa.ec.testfeature.util.mockedMdlDocName
 import eu.europa.ec.testfeature.util.mockedMdlId
 import eu.europa.ec.testfeature.util.mockedMdocMdlNameSpace
@@ -46,14 +44,13 @@ import eu.europa.ec.testfeature.util.mockedMdocPidNameSpace
 import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.uilogic.component.ListItemDataUi
+import eu.europa.ec.uilogic.component.ListItemLeadingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import java.time.LocalDateTime
 
 internal const val mockedBookmarkId = "mockedBookmarkId"
 internal const val mockedChangeLogUrl = "https://example.com/changelog"
-
-private const val mockedClaimIsRequired = false
 
 internal val mockedFullPidUi = DocumentDetailsUi(
     documentId = mockedPidId,
@@ -71,98 +68,17 @@ internal val mockedUnsignedPidUi = mockedFullPidUi.copy(
     documentIdentifier = DocumentIdentifier.MdocPid,
 )
 
-internal val mockedBasicPidDomain = DocumentDetailsDomain(
-    docName = mockedPidDocName,
-    docId = mockedPidId,
-    issuerId = "",
-    documentConfigId = "",
-    documentIdentifier = DocumentIdentifier.MdocPid,
+internal val mockedBasicPidUi = mockedFullPidUi.copy(
     documentClaims = listOf(
-        ClaimDomain.Primitive(
-            key = "family_name",
-            value = "ANDERSSON",
-            displayTitle = "family_name",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("family_name"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "given_name",
-            value = "JAN",
-            displayTitle = "given_name",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("given_name"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "age_over_18",
-            value = "yes",
-            displayTitle = "age_over_18",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("age_over_18"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "age_over_65",
-            value = "no",
-            displayTitle = "age_over_65",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("age_over_65"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "age_birth_year",
-            value = "1985",
-            displayTitle = "age_birth_year",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("age_birth_year"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "birth_city",
-            value = "KATRINEHOLM",
-            displayTitle = "birth_city",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("birth_city"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "gender",
-            value = "Male",
-            displayTitle = "gender",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("gender"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "expiry_date",
-            value = "30 Mar 2050",
-            displayTitle = "expiry_date",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("expiry_date"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocPidNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        )
-    ).sortedBy {
-        it.displayTitle.lowercase()
-    },
-    documentIssuanceDate = mockedFormattedIssuanceDate,
-    documentExpirationDate = mockedFormattedExpirationDate,
+        createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "age_birth_year", "1985"),
+        createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "age_over_18", "yes"),
+        createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "age_over_65", "no"),
+        createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "birth_city", "KATRINEHOLM"),
+        createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "expiry_date", "30 Mar 2050"),
+        createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "family_name", "ANDERSSON"),
+        createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "gender", "Male"),
+        createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "given_name", "JAN"),
+    )
 )
 
 internal val mockedFullMdlUi = DocumentDetailsUi(
@@ -178,141 +94,55 @@ internal val mockedPendingMdlUi = mockedFullMdlUi
 
 internal val mockedBasicMdlUi = mockedFullMdlUi.copy(
     documentClaims = listOf(
+        createMdocClaimListItem(mockedMdlId, mockedMdocMdlNameSpace, "birth_place", "SWEDEN"),
+        createMdocClaimListItem(mockedMdlId, mockedMdocMdlNameSpace, "expiry_date", "30 Mar 2050"),
+        createMdocClaimListItem(mockedMdlId, mockedMdocMdlNameSpace, "family_name", "ANDERSSON"),
+        createMdocClaimListItem(mockedMdlId, mockedMdocMdlNameSpace, "given_name", "JAN"),
         ExpandableListItemUi.SingleListItem(
             header = ListItemDataUi(
-                itemId = "",
-                overlineText = "expiry_date",
-                mainContentData = ListItemMainContentDataUi.Text("30 Mar 2050")
-            )
-        ),
-        ExpandableListItemUi.SingleListItem(
-            header = ListItemDataUi(
-                itemId = "",
-                overlineText = "sex",
-                mainContentData = ListItemMainContentDataUi.Text("male")
-            )
-        ),
-        ExpandableListItemUi.SingleListItem(
-            header = ListItemDataUi(
-                itemId = "",
-                overlineText = "birth_place",
-                mainContentData = ListItemMainContentDataUi.Text("SWEDEN")
-            )
-        ),
-        ExpandableListItemUi.SingleListItem(
-            header = ListItemDataUi(
-                itemId = "",
+                itemId = mdocClaimItemId(mockedMdlId, mockedMdocMdlNameSpace, "portrait"),
                 overlineText = "portrait",
-                mainContentData = ListItemMainContentDataUi.Image("SE")
+                mainContentData = ListItemMainContentDataUi.Text(""),
+                leadingContentData = ListItemLeadingContentDataUi.UserImage(userBase64Image = "SE"),
             )
         ),
+        createMdocClaimListItem(mockedMdlId, mockedMdocMdlNameSpace, "sex", "Male"),
         ExpandableListItemUi.SingleListItem(
             header = ListItemDataUi(
-                itemId = "",
-                overlineText = "given_name",
-                mainContentData = ListItemMainContentDataUi.Text("JAN")
-            )
-        ),
-        ExpandableListItemUi.SingleListItem(
-            header = ListItemDataUi(
-                itemId = "",
-                overlineText = "family_name",
-                mainContentData = ListItemMainContentDataUi.Text("ANDERSSON")
-            )
-        ),
-        ExpandableListItemUi.SingleListItem(
-            header = ListItemDataUi(
-                itemId = "",
+                itemId = mdocClaimItemId(
+                    mockedMdlId,
+                    mockedMdocMdlNameSpace,
+                    "signature_usual_mark"
+                ),
                 overlineText = "signature_usual_mark",
-                mainContentData = ListItemMainContentDataUi.Image("SE")
+                mainContentData = ListItemMainContentDataUi.Image("SE"),
             )
-        )
+        ),
     )
 )
 
-internal val mockedBasicMdlDomain = DocumentDetailsDomain(
-    docName = mockedMdlDocName,
-    docId = mockedMdlId,
-    issuerId = "",
-    documentConfigId = "",
-    documentIdentifier = DocumentIdentifier.OTHER("org.iso.18013.5.1.mDL"),
-    documentClaims = listOf(
-        ClaimDomain.Primitive(
-            key = "family_name",
-            value = "ANDERSSON",
-            displayTitle = "family_name",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("family_name"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocMdlNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "given_name",
-            value = "JAN",
-            displayTitle = "given_name",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("given_name"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocMdlNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "birth_place",
-            value = "SWEDEN",
-            displayTitle = "birth_place",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("birth_place"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocMdlNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "expiry_date",
-            value = "30 Mar 2050",
-            displayTitle = "expiry_date",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("expiry_date"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocMdlNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "portrait",
-            value = "SE",
-            displayTitle = "portrait",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("portrait"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocMdlNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "signature_usual_mark",
-            value = "SE",
-            displayTitle = "signature_usual_mark",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("signature_usual_mark"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocMdlNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        ),
-        ClaimDomain.Primitive(
-            key = "sex",
-            value = "Male",
-            displayTitle = "sex",
-            path = ClaimPathDomain.ofPlainKeys(
-                names = listOf("sex"),
-                type = ClaimType.MsoMdoc(namespace = mockedMdocMdlNameSpace)
-            ),
-            isRequired = mockedClaimIsRequired
-        )
-    ).sortedBy {
-        it.displayTitle.lowercase()
-    },
-    documentIssuanceDate = mockedFormattedIssuanceDate,
-    documentExpirationDate = mockedFormattedExpirationDate,
+internal fun createMdocClaimListItem(
+    docId: String,
+    nameSpace: NameSpace,
+    claimIdentifier: String,
+    value: String,
+): ExpandableListItemUi.SingleListItem = ExpandableListItemUi.SingleListItem(
+    header = ListItemDataUi(
+        itemId = mdocClaimItemId(docId, nameSpace, claimIdentifier),
+        overlineText = claimIdentifier,
+        mainContentData = ListItemMainContentDataUi.Text(value),
+    )
 )
+
+private fun mdocClaimItemId(docId: String, nameSpace: NameSpace, claimIdentifier: String): String =
+    ClaimItemId.Claim(
+        docId = docId,
+        queryId = null,
+        path = ClaimPathDomain.ofPlainKeys(
+            names = listOf(claimIdentifier),
+            type = ClaimType.MsoMdoc(namespace = nameSpace),
+        ),
+    ).encode()
 
 internal val mockedMdlUiWithNoUserNameAndNoUserImage: DocumentDetailsUi = mockedFullMdlUi
 

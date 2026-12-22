@@ -23,6 +23,7 @@ import eu.europa.ec.commonfeature.ui.document_success.DocumentSuccessViewModel
 import eu.europa.ec.issuancefeature.interactor.DocumentIssuanceSuccessInteractor
 import eu.europa.ec.issuancefeature.interactor.DocumentIssuanceSuccessInteractorGetUiItemsPartialState
 import eu.europa.ec.uilogic.config.ConfigNavigation
+import eu.europa.ec.uilogic.extension.withExpansionStateFrom
 import eu.europa.ec.uilogic.serializer.UiSerializer
 import kotlinx.coroutines.launch
 
@@ -45,7 +46,7 @@ class DocumentIssuanceSuccessViewModel(
             copy(isLoading = true)
         }
 
-        viewModelScope.launch {
+        loadItemsJob = viewModelScope.launch {
             interactor.getUiItems(
                 documentIds = deserializedIssuanceSuccessUiConfig.documentIds,
                 notIssuedDocuments = deserializedIssuanceSuccessUiConfig.notIssuedDocuments,
@@ -65,7 +66,9 @@ class DocumentIssuanceSuccessViewModel(
                                 headerConfig = response.headerConfig,
                                 bannerText = response.bannerText,
                                 warningText = response.warningText,
-                                items = response.documentsUi,
+                                items = response.documentsUi.withExpansionStateFrom(
+                                    currentItems = items,
+                                ),
                                 isLoading = false,
                             )
                         }

@@ -17,6 +17,7 @@
 package eu.europa.ec.commonfeature.ui.request.model
 
 import eu.europa.ec.corelogic.model.ClaimDomain
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.corelogic.model.PresentationMatchDomain
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.format.DocumentFormat
@@ -68,7 +69,7 @@ private fun ExpandableListItemUi.disclosesAnyOf(itemIds: Set<String>): Boolean =
 }
 
 data class DocumentPayloadDomain(
-    val docName: String,
+    val docName: LocalizedLabel,
     val docId: DocumentId,
     val docFormatDomain: DocumentFormatDomain,
     val docClaimsDomain: List<ClaimDomain>,
@@ -76,7 +77,7 @@ data class DocumentPayloadDomain(
      * The originating DCQL query id (null for non-DCQL flows like proximity); distinguishes two
      * payloads for the same document under different queries.
      */
-    val queryId: String? = null,
+    val queryId: String?,
 )
 
 sealed class DocumentFormatDomain {

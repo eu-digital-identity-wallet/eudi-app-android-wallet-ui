@@ -25,7 +25,8 @@ data class DocumentsFilterableAttributes(
     val name: String,
     val expiryDate: Instant?,
     val issuedDate: Instant?,
-    val issuer: String,
+    val issuerId: String,
+    val issuerName: String,
     val category: DocumentCategory,
     val isRevoked: Boolean,
 ) : FilterableAttributes

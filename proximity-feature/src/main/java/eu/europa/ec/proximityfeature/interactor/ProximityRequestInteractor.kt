@@ -21,6 +21,7 @@ import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractor
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractorDelegate
 import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
+import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.transformer.RequestTransformer
 import eu.europa.ec.corelogic.controller.TransferEventPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
@@ -29,8 +30,11 @@ import eu.europa.ec.corelogic.model.RelyingPartyDomain
 import eu.europa.ec.corelogic.model.overaskedClaimsOrEmpty
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.config.ConfigUILogic
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.withContext
 
 sealed class ProximityRequestInteractorPartialState {
     data class Success(
@@ -50,6 +54,13 @@ sealed class ProximityRequestInteractorPartialState {
 
 interface ProximityRequestInteractor : ScopedPresentationInteractor {
     fun getRequestDocuments(): Flow<ProximityRequestInteractorPartialState>
+
+    suspend fun updateLocalizedNames(
+        request: RequestDataUi,
+        languageTags: String,
+        claimsAreSelectable: Boolean,
+    ): RequestDataUi
+
     fun stopPresentation()
     fun updateRequestedDocuments(selectedCombination: RequestCombinationUi?)
 }
@@ -59,6 +70,7 @@ class ProximityRequestInteractorImpl(
     private val uuidProvider: UuidProvider,
     private val walletCoreDocumentsController: WalletCoreDocumentsController,
     private val configUILogic: ConfigUILogic,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     walletCorePresentationController: WalletCorePresentationController? = null
 ) : ProximityRequestInteractor,
     ScopedPresentationInteractorDelegate(walletCorePresentationController) {
@@ -135,11 +147,26 @@ class ProximityRequestInteractorImpl(
 
                 else -> null
             }
-        }.safeAsync {
+        }.safeAsync(dispatcher = dispatcher) {
             ProximityRequestInteractorPartialState.Failure(
                 error = it.localizedMessage ?: genericErrorMsg
             )
         }
+
+    override suspend fun updateLocalizedNames(
+        request: RequestDataUi,
+        languageTags: String,
+        claimsAreSelectable: Boolean,
+    ): RequestDataUi = withContext(dispatcher) {
+        runCatching {
+            RequestTransformer.updateLocalizedNames(
+                request = request,
+                languageTags = languageTags,
+                claimsAreSelectable = claimsAreSelectable,
+                userImageClaimKeys = configUILogic.userImageClaimKeys,
+            )
+        }.getOrDefault(request)
+    }
 
     override fun stopPresentation() {
         walletCorePresentationController.stopPresentation()

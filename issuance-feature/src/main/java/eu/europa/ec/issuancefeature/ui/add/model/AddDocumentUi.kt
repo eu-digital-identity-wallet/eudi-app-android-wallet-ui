@@ -16,10 +16,14 @@
 
 package eu.europa.ec.issuancefeature.ui.add.model
 
+import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.uilogic.component.ListItemDataUi
+
+typealias AddDocumentOptions = List<Pair<String, List<AddDocumentUi>>>
 
 data class AddDocumentUi(
     val credentialIssuerId: String,
     val configurationIds: List<String>,
+    val title: LocalizedLabel,
     val itemData: ListItemDataUi,
 )
