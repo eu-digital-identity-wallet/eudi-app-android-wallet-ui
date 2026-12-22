@@ -18,26 +18,15 @@ package eu.europa.ec.presentationfeature.interactor
 
 import android.content.Intent
 import eu.europa.ec.businesslogic.controller.log.LogController
-import eu.europa.ec.businesslogic.extension.ifEmptyOrNull
 import eu.europa.ec.businesslogic.extension.safeAsync
-import eu.europa.ec.commonfeature.extension.toExpandableListItems
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractor
 import eu.europa.ec.commonfeature.interactor.ScopedPresentationInteractorDelegate
-import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
+import eu.europa.ec.commonfeature.ui.document_success.transformer.DocumentSuccessTransformer
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.controller.WalletCorePresentationController
-import eu.europa.ec.corelogic.extension.localizedName
-import eu.europa.ec.corelogic.extension.toClaimPaths
-import eu.europa.ec.corelogic.model.ClaimItemId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
-import eu.europa.ec.uilogic.component.AppIcons
-import eu.europa.ec.uilogic.component.ListItemDataUi
-import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
-import eu.europa.ec.uilogic.component.ListItemSupportingContentDataUi
-import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
-import eu.europa.ec.uilogic.component.RelyingPartyDataUi
 import eu.europa.ec.uilogic.component.content.ContentHeaderConfig
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import eu.europa.ec.uilogic.config.ConfigUILogic
@@ -89,88 +78,34 @@ class PresentationSuccessInteractorImpl(
 
     override fun getUiItems(): Flow<PresentationSuccessInteractorGetUiItemsPartialState> {
         return flow {
-
-            val documentsUi = mutableListOf<ExpandableListItemUi.NestedListItem>()
-
             val verifierName = walletCorePresentationController.verifierName
-
             val isVerified = walletCorePresentationController.verifierIsFullyVerified == true
             val userLocale = resourceProvider.getLocale()
 
-            walletCorePresentationController.disclosedDocuments?.forEach { selection ->
-                try {
-                    val documentId = selection.documentId
-                    val document =
-                        walletCoreDocumentsController.getDocumentById(documentId = documentId) as IssuedDocument
+            val documentsUi = walletCorePresentationController.disclosedDocuments.orEmpty()
+                .mapNotNull { selection ->
+                    try {
+                        val document = walletCoreDocumentsController
+                            .getDocumentById(documentId = selection.documentId) as IssuedDocument
 
-                    // the request can be a wildcard or ancestor (e.g. ["nationalities", null]) that
-                    // won't equal a stored path, so keep every stored leaf it matches
-                    val storagePaths = document.data.claims.flatMap { it.toClaimPaths() }
-                    val requestedPaths = selection.selectedClaims
-                    val disclosedClaimPaths = storagePaths.filter { available ->
-                        requestedPaths.any { requested -> requested.matches(available) }
-                    }
-
-                    val disclosedClaims = transformPathsToDomainClaims(
-                        paths = disclosedClaimPaths,
-                        claims = document.data.claims,
-                        resourceProvider = resourceProvider,
-                        locale = userLocale,
-                    )
-
-                    val disclosedClaimsUi = disclosedClaims.map { disclosedClaim ->
-                        disclosedClaim.toExpandableListItems(
-                            docId = documentId,
-                            queryId = selection.queryId,
+                        DocumentSuccessTransformer.transformToDocumentUi(
+                            document = document,
+                            selection = selection,
+                            resourceProvider = resourceProvider,
                             userImageClaimKeys = configUILogic.userImageClaimKeys,
                             locale = userLocale,
                         )
+                    } catch (e: Exception) {
+                        logFailure(e)
+                        null
                     }
-
-                    if (disclosedClaimsUi.isNotEmpty()) {
-                        val disclosedDocumentUi = ExpandableListItemUi.NestedListItem(
-                            header = ListItemDataUi(
-                                itemId = ClaimItemId.DocumentHeader(
-                                    docId = documentId,
-                                    queryId = selection.queryId,
-                                ).encode(),
-                                mainContentData = ListItemMainContentDataUi.Text(
-                                    text = document.localizedName(userLocale),
-                                ),
-                                supportingContentData = ListItemSupportingContentDataUi.Text(
-                                    text = resourceProvider.getString(R.string.document_success_collapsed_supporting_text),
-                                ),
-                                trailingContentData = ListItemTrailingContentDataUi.Icon(
-                                    iconData = AppIcons.KeyboardArrowDown
-                                )
-                            ),
-                            nestedItems = disclosedClaimsUi,
-                            isExpanded = false,
-                        )
-
-                        documentsUi.add(disclosedDocumentUi)
-                    }
-                } catch (e: Exception) {
-                    logFailure(e)
                 }
-            }
 
-            val headerConfigDescription = if (documentsUi.isEmpty()) {
-                resourceProvider.getString(R.string.document_success_header_description_when_error)
-            } else {
-                resourceProvider.getString(R.string.document_success_header_description)
-            }
-            val headerConfig = ContentHeaderConfig(
-                description = headerConfigDescription,
-                relyingPartyData = RelyingPartyDataUi(
-                    logo = null,
-                    isVerified = isVerified,
-                    name = verifierName.ifEmptyOrNull(
-                        default = resourceProvider.getString(R.string.document_success_relying_party_default_name)
-                    ),
-                    uniqueId = null,
-                    description = null,
-                )
+            val headerConfig = DocumentSuccessTransformer.transformToHeaderConfig(
+                documentsUi = documentsUi,
+                relyingPartyName = verifierName,
+                relyingPartyIsVerified = isVerified,
+                resourceProvider = resourceProvider,
             )
 
             emit(

@@ -21,11 +21,15 @@ import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.controller.WalletCorePresentationController
 import eu.europa.ec.corelogic.model.ClaimItemId
 import eu.europa.ec.corelogic.model.PresentationSelectionDomain
+import eu.europa.ec.eudi.wallet.document.format.SdJwtVcData
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.testfeature.util.StringResourceProviderMocker.mockTransformToUiItemsStrings
+import eu.europa.ec.testfeature.util.copy
+import eu.europa.ec.testfeature.util.getMockedFullMdl
 import eu.europa.ec.testfeature.util.getMockedFullPid
 import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
+import eu.europa.ec.testfeature.util.getMockedSdJwtFullPid
 import eu.europa.ec.testfeature.util.mockedDocumentSuccessBannerText
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
@@ -36,12 +40,16 @@ import eu.europa.ec.testfeature.util.mockedMdocMdlNameSpace
 import eu.europa.ec.testfeature.util.mockedMdocPidNameSpace
 import eu.europa.ec.testfeature.util.mockedMdocPresentationSelection
 import eu.europa.ec.testfeature.util.mockedPidId
+import eu.europa.ec.testfeature.util.mockedSdJwtPidFormat
+import eu.europa.ec.testfeature.util.mockedSdJwtPidId
+import eu.europa.ec.testfeature.util.mockedSdJwtPresentationSelection
 import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
 import eu.europa.ec.testfeature.util.mockedVerifierName
 import eu.europa.ec.testlogic.extension.runFlowTest
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import eu.europa.ec.uilogic.component.AppIcons
+import eu.europa.ec.uilogic.component.ListItemLeadingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ListItemSupportingContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
@@ -56,6 +64,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -497,6 +507,101 @@ class TestProximitySuccessInteractor {
                 assertEquals(
                     englishGroupIds.reversed(),
                     groups.map { group -> group.header.itemId })
+            }
+        }
+    }
+
+    /**
+     * Case 8:
+     * 1. Three documents were shared: one that is no longer stored, one whose data cannot be read
+     *    and the mDL.
+     *
+     * Case 8 Expected Result:
+     * Success state with the card of the mDL only, and one logged failure for each other document.
+     */
+    @Test
+    fun `Given shared documents that cannot be shown, When getUiItems is called, Then the others are shown and each failure is logged`() {
+        coroutineRule.runTest {
+            // Given
+            val unreadableSdJwtPid = getMockedSdJwtFullPid().copy(
+                data = SdJwtVcData(
+                    format = mockedSdJwtPidFormat,
+                    issuerMetadata = null,
+                    sdJwtVc = "unreadable",
+                )
+            )
+            val mdlSelection = mockMdlSelectionWithDrivingPrivileges()
+            whenever(walletCorePresentationController.disclosedDocuments).thenReturn(
+                mutableListOf(
+                    mockedMdocPresentationSelection(
+                        documentId = mockedPidId,
+                        namespace = mockedMdocPidNameSpace,
+                        dataElements = listOf("family_name"),
+                    ),
+                    mockedSdJwtPresentationSelection(
+                        documentId = mockedSdJwtPidId,
+                        claimPaths = listOf(listOf("family_name")),
+                    ),
+                    mdlSelection,
+                )
+            )
+            whenever(walletCoreDocumentsController.getDocumentById(documentId = mockedPidId))
+                .thenReturn(null)
+            whenever(walletCoreDocumentsController.getDocumentById(documentId = mockedSdJwtPidId))
+                .thenReturn(unreadableSdJwtPid)
+            mockSuccessHeaderStrings()
+            mockTransformToUiItemsStrings(resourceProvider)
+
+            // When
+            interactor.getUiItems().runFlowTest {
+                // Then
+                val result = awaitItem() as ProximitySuccessInteractorGetUiItemsPartialState.Success
+                assertEquals(
+                    ClaimItemId.DocumentHeader(
+                        docId = mdlSelection.documentId,
+                        queryId = null,
+                    ).encode(),
+                    result.documentsUi.single().header.itemId
+                )
+                assertEquals(mockedNormalDescription, result.headerConfig.description)
+                verify(logController, times(2))
+                    .e(eq("ProximitySuccessInteractorImpl"), any<Exception>())
+            }
+        }
+    }
+
+    /**
+     * Case 9:
+     * 1. The disclosed mDL contains the portrait, whose key is in configUILogic.userImageClaimKeys.
+     *
+     * Case 9 Expected Result:
+     * The claim is an image of the holder and not a text.
+     */
+    @Test
+    fun `Given a disclosed portrait, When getUiItems is called, Then it is an image of the holder`() {
+        coroutineRule.runTest {
+            // Given
+            val mdl = getMockedFullMdl()
+            val portraitSelection = mockedMdocPresentationSelection(
+                documentId = mdl.id,
+                docType = mockedMdocMdlDocType,
+                namespace = mockedMdocMdlNameSpace,
+                dataElements = listOf("portrait"),
+            )
+            whenever(walletCorePresentationController.disclosedDocuments)
+                .thenReturn(mutableListOf(portraitSelection))
+            whenever(walletCoreDocumentsController.getDocumentById(documentId = mdl.id))
+                .thenReturn(mdl)
+            mockSuccessHeaderStrings()
+            mockTransformToUiItemsStrings(resourceProvider)
+
+            // When
+            interactor.getUiItems().runFlowTest {
+                // Then
+                val result = awaitItem() as ProximitySuccessInteractorGetUiItemsPartialState.Success
+                val portrait = result.documentsUi.single().nestedItems.single().header
+                assertTrue(portrait.leadingContentData is ListItemLeadingContentDataUi.UserImage)
+                assertEquals(ListItemMainContentDataUi.Text(text = ""), portrait.mainContentData)
             }
         }
     }
