@@ -24,6 +24,7 @@ import eu.europa.ec.uilogic.mvi.ViewEvent
 import eu.europa.ec.uilogic.mvi.ViewSideEffect
 import eu.europa.ec.uilogic.mvi.ViewState
 import eu.europa.ec.uilogic.navigation.ModuleRoute
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -71,11 +72,13 @@ class SplashViewModel(
             )
         }
         viewModelScope.launch {
+            val afterSplashRoute = async { interactor.getAfterSplashRoute() }
+
             if (animateLogo) {
                 delay((viewState.value.logoAnimationDuration + 500).toLong())
             }
 
-            when (val result = interactor.getAfterSplashRoute()) {
+            when (val result = afterSplashRoute.await()) {
                 is SplashRoutePartialState.Success -> {
                     setEffect { Effect.Navigation.SwitchScreen(result.route) }
                 }

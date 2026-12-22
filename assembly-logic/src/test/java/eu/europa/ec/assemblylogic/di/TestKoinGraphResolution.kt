@@ -20,10 +20,16 @@ import android.app.Application
 import androidx.room.Room
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
+import eu.europa.ec.businesslogic.config.ConfigLogic
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefsController
+import eu.europa.ec.corelogic.controller.WalletCoreTransactionRecordingController
+import eu.europa.ec.eudi.rqes.core.RqesSigningRecord
 import eu.europa.ec.storagelogic.service.DatabaseService
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -39,7 +45,10 @@ import org.koin.core.definition.Kind
 import org.koin.core.module.flatten
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
+import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -59,6 +68,7 @@ class TestKoinGraphResolution {
 
     private lateinit var application: Application
     private lateinit var koin: Koin
+    private var isDatabaseOpened = false
 
     @Before
     fun before() {
@@ -67,6 +77,7 @@ class TestKoinGraphResolution {
         loadKoinModules(
             module {
                 single<DatabaseService> {
+                    isDatabaseOpened = true
                     Room.inMemoryDatabaseBuilder(get(), DatabaseService::class.java).build()
                 }
                 single<PrefsController> { InMemoryPrefsController() }
@@ -104,6 +115,62 @@ class TestKoinGraphResolution {
             emptySet<KClass<*>>(),
             injectedParameterSamples.keys - definitions.map { it.primaryType }.toSet(),
         )
+    }
+
+    @Test
+    fun `Given the app starts, When the signing SDK is configured, Then the database is not opened`() {
+        // When
+        val signingLogger = koin.get<ConfigLogic>().rqesConfig.signingLogger
+
+        // Then
+        assertNotNull(signingLogger)
+        assertFalse(isDatabaseOpened)
+    }
+
+    @Test
+    fun `Given the signing SDK is configured, When a signing has finished, Then it is recorded`() {
+        // Given
+        val recordingController = mock<WalletCoreTransactionRecordingController>()
+        val signingLogger = koin.get<ConfigLogic>().rqesConfig.signingLogger
+        val record = RqesSigningRecord(
+            outcome = RqesSigningRecord.Outcome.Completed,
+            certificateSerialNumber = null,
+            documents = emptyList(),
+        )
+        loadKoinModules(
+            module { single<WalletCoreTransactionRecordingController> { recordingController } }
+        )
+
+        // When
+        signingLogger?.onSigningCompleted(record)
+
+        // Then
+        verify(recordingController).onSigningCompleted(record)
+    }
+
+    @Test
+    fun `Given the signing cannot be recorded, When it has finished, Then the failure is logged and not passed on`() {
+        // Given
+        val error = IllegalStateException("The database cannot be opened")
+        val logController = mock<LogController>()
+        loadKoinModules(
+            module {
+                single<LogController> { logController }
+                single<WalletCoreTransactionRecordingController> { throw error }
+            }
+        )
+        val signingLogger = koin.get<ConfigLogic>().rqesConfig.signingLogger
+        val record = RqesSigningRecord(
+            outcome = RqesSigningRecord.Outcome.Completed,
+            certificateSerialNumber = null,
+            documents = emptyList(),
+        )
+
+        // When
+        signingLogger?.onSigningCompleted(record)
+
+        // Then
+        verify(logController).e(eq("RqesSigningLogger"), any<Throwable>())
     }
 
     private fun resolveInRoot(definition: BeanDefinition<*>) {
