@@ -225,6 +225,10 @@ class PresentationRequestViewModel(
         )
     }
 
+    override fun declineRequest() {
+        interactor.declineRequest()
+    }
+
     override fun cleanUp() {
         super.cleanUp()
         interactor.stopPresentation()

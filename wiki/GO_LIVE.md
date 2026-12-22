@@ -699,8 +699,9 @@ transaction data, even one that is then not offered because one of its queries h
 (see [Revocation And Status Checking](#revocation-and-status-checking)); an option with no document
 that can be shown is not offered and not checked. The request screen then shows "This
 request asks you to sign data that the wallet cannot show in full, so it was declined." in place
-of the documents, with Share disabled and no Retry (`RequestDataUi.Declined`). The verifier receives
-no error response.
+of the documents, with Share disabled and no Retry (`RequestDataUi.Declined`). Nothing is sent while
+the screen is shown. When the user leaves it, the verifier of an OpenID4VP request is told that the
+request was declined (`WalletCorePresentationController.declineRequest`).
 
 The wallet displays hashes and checksums as the relying party supplied them. It does not verify
 them: neither the app nor Wallet Core compares a document opened from its link with them, so the
@@ -3098,6 +3099,8 @@ Before release candidate approval, test:
   redirect is supplied, confirm it opens and returning to the Wallet does not reopen the presentation.
   Confirm that a redirect that is not `https` opens nothing, after a presentation and after a
   rejection.
+* An OpenID4VP request that the user leaves with Back or Cancel: the verifier is told once that it
+  was declined, and the history shows the presentation as not completed.
 * Presentation from a verifier with no valid registration certificate, and from one asking beyond
   its registered scope.
 * Relayed OpenID4VP request and response handling.

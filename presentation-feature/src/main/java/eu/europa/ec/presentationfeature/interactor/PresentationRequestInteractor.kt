@@ -63,6 +63,7 @@ sealed class PresentationRequestInteractorPartialState {
 interface PresentationRequestInteractor : ScopedPresentationInteractor {
     fun getRequestDocuments(): Flow<PresentationRequestInteractorPartialState>
     fun stopPresentation()
+    fun declineRequest()
     fun updateRequestedDocuments(selectedCombination: RequestCombinationUi?)
     fun setConfig(config: RequestUriConfig, intentAction: IntentAction?)
 }
@@ -187,6 +188,10 @@ class PresentationRequestInteractorImpl(
 
     override fun stopPresentation() {
         walletCorePresentationController.stopPresentation()
+    }
+
+    override fun declineRequest() {
+        walletCorePresentationController.declineRequest()
     }
 
     /**

@@ -1254,6 +1254,18 @@ class TestPresentationRequestInteractor {
     }
     //endregion
 
+    //region declineRequest
+    @Test
+    fun `Given a presentation controller, When declineRequest is called, Then declineRequest should be executed on the controller`() {
+        // When
+        interactor.declineRequest()
+
+        // Then
+        verify(walletCorePresentationController, times(1))
+            .declineRequest()
+    }
+    //endregion
+
     //region helper functions
     private fun mockWalletCorePresentationControllerEventEmission(event: TransferEventPartialState) {
         whenever(walletCorePresentationController.events)

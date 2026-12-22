@@ -217,6 +217,13 @@ interface WalletCorePresentationController {
     suspend fun stopProximityPresentation()
 
     /**
+     * Tells the verifier of an OpenID4VP request that the user declined it. Does nothing when the
+     * wallet refused the request before showing it, or when it was already answered by sharing or
+     * declining it.
+     */
+    fun declineRequest()
+
+    /**
      * Starts QR engagement. This will trigger [events] emission.
      *
      * [TransferEventPartialState.QrEngagementReady] -> QR String to show QR
@@ -319,6 +326,9 @@ class WalletCorePresentationControllerImpl(
 
     private val hasDispatchedProximityResponse = AtomicBoolean(false)
 
+    /** Whether the user's answer to the OpenID4VP request, to share or to decline, was sent. */
+    private val hasAnsweredRemoteRequest = AtomicBoolean(false)
+
     override var verifierIsFullyVerified: Boolean? = null
 
     override val requestAllowsClaimSelection: Boolean
@@ -360,38 +370,46 @@ class WalletCorePresentationControllerImpl(
                 )
             },
             onError = { throwable ->
-                trySendBlocking(
-                    if (throwable.isUntrustedVerifierRejection()) {
-                        TransferEventPartialState.VerifierNotTrusted
-                    } else {
-                        TransferEventPartialState.Error(
-                            error = throwable.message.orEmpty().ifEmpty { genericErrorMessage },
-                            isProximitySendFailure = hasDispatchedProximityResponse.get(),
-                        )
-                    }
-                )
+                if (processedRequest == null || isAnswerExpected()) {
+                    trySendBlocking(
+                        if (throwable.isUntrustedVerifierRejection()) {
+                            TransferEventPartialState.VerifierNotTrusted
+                        } else {
+                            TransferEventPartialState.Error(
+                                error = throwable.message.orEmpty().ifEmpty { genericErrorMessage },
+                                isProximitySendFailure = hasDispatchedProximityResponse.get(),
+                            )
+                        }
+                    )
+                }
             },
             onRequestReceived = { result ->
                 hasDispatchedProximityResponse.set(false)
                 trySendBlocking(handleRequestReceived(result))
             },
             onResponseSent = {
-                trySendBlocking(
-                    TransferEventPartialState.ResponseSent
-                )
+                if (isAnswerExpected()) {
+                    trySendBlocking(
+                        TransferEventPartialState.ResponseSent
+                    )
+                }
             },
             onRedirect = { uri ->
-                redirectUri = uri
+                if (isAnswerExpected()) {
+                    redirectUri = uri
 
-                trySendBlocking(
-                    TransferEventPartialState.Redirect(
-                        uri = uri
+                    trySendBlocking(
+                        TransferEventPartialState.Redirect(
+                            uri = uri
+                        )
                     )
-                )
+                }
             },
 
             onRejected = { uri ->
-                trySendBlocking(TransferEventPartialState.Rejected(redirectUri = uri))
+                if (isAnswerExpected()) {
+                    trySendBlocking(TransferEventPartialState.Rejected(redirectUri = uri))
+                }
             },
 
             intentToSend = { intent ->
@@ -533,6 +551,7 @@ class WalletCorePresentationControllerImpl(
             if (isProximityDispatch) {
                 hasDispatchedProximityResponse.set(true)
             }
+            hasAnsweredRemoteRequest.set(true)
             wallet.sendResponse(generatedResponse.response)
             SendRequestedDocumentsPartialState.RequestSent
         }.getOrElse { exception ->
@@ -655,6 +674,27 @@ class WalletCorePresentationControllerImpl(
     override suspend fun stopProximityPresentation() {
         stopProximityJob.join()
     }
+
+    /**
+     * Stops the presentation before it sends the refusal. Wallet Core reports a delivered refusal
+     * with the events of a delivered response, and would record the presentation as completed; once
+     * stopped, the history keeps it as not completed.
+     */
+    override fun declineRequest() {
+        if (processedRequest == null || isRequestRefused) return
+        if (requireConfig() !is PresentationControllerConfig.OpenId4VP) return
+        if (!hasAnsweredRemoteRequest.compareAndSet(false, true)) return
+        eudiWallet.stopProximityPresentation()
+        eudiWallet.rejectRemotePresentation()
+    }
+
+    /**
+     * Whether a reported result can be for this session's answer. The result of a request declined
+     * just before reaches the listener of the next OpenID4VP request too, and must not end it. An
+     * error that is reported before the request has arrived is about opening the request.
+     */
+    private fun isAnswerExpected(): Boolean =
+        requireConfig() !is PresentationControllerConfig.OpenId4VP || hasAnsweredRemoteRequest.get()
 
     /**
      * Projects a received Wallet Core request into one of three [TransferEventPartialState]s:

@@ -136,6 +136,9 @@ abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
 
     open fun init(intentAction: IntentAction?) {}
 
+    /** Called when the user leaves the request without sharing, before the screen closes. */
+    open fun declineRequest() {}
+
     /**
      * Called during [NavigationType.Pop].
      * */
@@ -170,6 +173,7 @@ abstract class RequestViewModel : MviViewModel<Event, State, Effect>() {
 
             is Event.OnBack -> {
                 if (viewState.value.bottomSheetClosingInProgress) return
+                declineRequest()
                 handleOnBack()
             }
 
