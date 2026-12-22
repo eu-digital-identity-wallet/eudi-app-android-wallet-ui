@@ -94,7 +94,6 @@ fun provideUuidProvider(): UuidProvider {
 fun provideCryptoController(keystoreController: KeystoreController): CryptoController =
     CryptoControllerImpl(keystoreController)
 
-fun provideFormValidator(logController: LogController): FormValidator =
-    FormValidatorImpl(logController)
+fun provideFormValidator(): FormValidator = FormValidatorImpl()
 
 fun provideFiltersValidator(): FilterValidator = FilterValidatorImpl()
