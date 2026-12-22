@@ -160,6 +160,7 @@ class DocumentDetailsViewModel(
 ) : MviViewModel<Event, State, Effect>() {
     private var detailsLanguageTag: String? = null
     private var loadDetailsJob: Job? = null
+    private var loadDetailsError: ContentErrorConfig? = null
 
     override fun setInitialState(): State = State()
 
@@ -173,7 +174,7 @@ class DocumentDetailsViewModel(
                 if (!hasDetails
                     || detailsLanguageTag != resourceProvider.getLocale().toLanguageTag()
                 ) {
-                    getDocumentDetails(event)
+                    getDocumentDetails()
                 }
             }
 
@@ -248,7 +249,7 @@ class DocumentDetailsViewModel(
             }
 
             is Event.OnRevocationStatusChanged -> {
-                getDocumentDetails(event)
+                getDocumentDetails()
             }
 
             is Event.OnReIssuanceTriggered -> {
@@ -316,17 +317,20 @@ class DocumentDetailsViewModel(
         }
     }
 
-    private fun getDocumentDetails(event: Event) {
+    /**
+     * Loads the details, or loads them again after a language or status change. A repeated load
+     * keeps the loading indicator and the error of a deletion or re-issuance that runs at the same
+     * time, and clears only the error of an earlier load.
+     */
+    private fun getDocumentDetails() {
         loadDetailsJob?.cancel()
         detailsLanguageTag = resourceProvider.getLocale().toLanguageTag()
         val isInitialLoad = viewState.value.documentDetailsUi == null
-        if (isInitialLoad) {
-            setState {
-                copy(
-                    isLoading = true,
-                    error = null
-                )
-            }
+        setState {
+            copy(
+                isLoading = isInitialLoad || isLoading,
+                error = error.takeUnless { isInitialLoad || it === loadDetailsError }
+            )
         }
 
         loadDetailsJob = viewModelScope.launch {
@@ -349,8 +353,8 @@ class DocumentDetailsViewModel(
                                     } else {
                                         isDocumentBookmarked
                                     },
-                                    issuerDetails = response.issuerDetails.withExpansionStateFrom(
-                                        issuerDetails
+                                    issuerDetails = response.issuerDetails.keepCardExpansionState(
+                                        currentCard = issuerDetails
                                     ),
                                 )
                             }
@@ -358,7 +362,6 @@ class DocumentDetailsViewModel(
 
                         is DocumentDetailsInteractorPartialState.Failure -> {
                             detailsLanguageTag = null
-                            // Keep the loading indicator or error from a concurrent deletion or re-issuance.
                             val state = viewState.value
                             if (
                                 !isInitialLoad &&
@@ -367,17 +370,15 @@ class DocumentDetailsViewModel(
                                 return@collect
                             }
 
+                            loadDetailsError = ContentErrorConfig(
+                                onRetry = { getDocumentDetails() },
+                                errorSubTitle = response.error,
+                                onCancel = { setEvent(Event.Pop) }
+                            )
                             setState {
                                 copy(
                                     isLoading = false,
-                                    error = ContentErrorConfig(
-                                        onRetry = {
-                                            setEvent(Event.DismissError)
-                                            setEvent(event)
-                                        },
-                                        errorSubTitle = response.error,
-                                        onCancel = { setEvent(Event.Pop) }
-                                    )
+                                    error = loadDetailsError
                                 )
                             }
                         }
@@ -573,7 +574,7 @@ class DocumentDetailsViewModel(
                                     errorSubTitle = it.errorMessage,
                                     onCancel = {
                                         setEvent(Event.DismissError)
-                                        getDocumentDetails(Event.Init(deepLink = null))
+                                        getDocumentDetails()
                                     }
                                 )
                             )
@@ -616,15 +617,18 @@ class DocumentDetailsViewModel(
         }
     }
 
-    private fun IssuerDetailsCardDataUi.withExpansionStateFrom(
-        current: IssuerDetailsCardDataUi?,
+    /**
+     * Keeps the card as the user left it, who may have collapsed it after seeing an earlier
+     * warning. Only a failure the card did not show yet opens it.
+     */
+    private fun IssuerDetailsCardDataUi.keepCardExpansionState(
+        currentCard: IssuerDetailsCardDataUi?,
     ): IssuerDetailsCardDataUi {
-        if (current == null) return this
+        if (currentCard == null) return this
 
-        // The user may have collapsed the card after seeing an earlier warning.
-        val hasNewFailure = (hasStatusRefreshFailed && !current.hasStatusRefreshFailed)
-                || (hasReIssuanceFailed && !current.hasReIssuanceFailed)
-        return copy(isExpanded = current.isExpanded || hasNewFailure)
+        val hasNewFailure = (hasStatusRefreshFailed && !currentCard.hasStatusRefreshFailed)
+                || (hasReIssuanceFailed && !currentCard.hasReIssuanceFailed)
+        return copy(isExpanded = currentCard.isExpanded || hasNewFailure)
     }
 
     private fun toggleIssuerDetailsCardExpansionState() {
