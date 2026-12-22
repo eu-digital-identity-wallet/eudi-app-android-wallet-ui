@@ -530,6 +530,10 @@ class TestPrefsPinThrottleProvider {
             write(key) { values[key] = value }
         }
 
+        override suspend fun setAll(strings: Map<String, String>, ints: Map<String, Int>) {
+            (strings + ints).forEach { (key, value) -> write(key) { values[key] = value } }
+        }
+
         override suspend fun getString(key: String, defaultValue: String): String =
             read(key) { values[key] as? String ?: defaultValue }
 

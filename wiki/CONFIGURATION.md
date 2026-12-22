@@ -870,7 +870,9 @@ hash with a random salt and an iteration count, backed by the encrypted `PrefsCo
 encrypted preferences use Jetpack DataStore with Google Tink AEAD and an Android Keystore master
 key. For production, confirm the iteration count, lockout behavior, device binding, migration,
 backup exclusion, and recovery policy against your security requirements.
-`PrefsPinStorageProvider.setPin` refuses an empty PIN; a provider of your own should do the same.
+`PrefsPinStorageProvider.setPin` refuses an empty PIN, and stores the salt, the hash and the
+iteration count in a single edit, so that an interrupted change leaves the earlier PIN in place. A
+provider of your own should do the same.
 
 The factory reset clears the PIN, with every other preference except the session id and the
 database key, through `PrefKeys.clearAllExceptSessionIdAndDbKey()`. A provider that keeps its data

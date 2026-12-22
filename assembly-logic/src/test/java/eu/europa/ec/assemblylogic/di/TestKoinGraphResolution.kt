@@ -172,6 +172,11 @@ class TestKoinGraphResolution {
         override suspend fun setLong(key: String, value: Long) = values.set(key, value)
         override suspend fun setBool(key: String, value: Boolean) = values.set(key, value)
         override suspend fun setInt(key: String, value: Int) = values.set(key, value)
+        override suspend fun setAll(strings: Map<String, String>, ints: Map<String, Int>) {
+            values.putAll(strings)
+            values.putAll(ints)
+        }
+
         override suspend fun getString(key: String, defaultValue: String) =
             values[key] as? String ?: defaultValue
 

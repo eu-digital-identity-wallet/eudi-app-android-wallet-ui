@@ -1980,6 +1980,8 @@ Production guidance:
 * Constant-time hash comparison.
 * Encrypted preference storage through `PrefsController`.
 * An empty PIN is never stored: `setPin` refuses it.
+* The salt, the hash and the iteration count are stored in a single edit: an interrupted change
+  leaves the earlier PIN in place.
 
 Production guidance:
 
