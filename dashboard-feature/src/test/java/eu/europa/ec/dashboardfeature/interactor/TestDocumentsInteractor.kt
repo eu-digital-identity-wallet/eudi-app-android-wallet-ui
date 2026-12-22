@@ -349,7 +349,8 @@ class TestDocumentsInteractor {
                     assertEquals("Εκδότης", attributes.issuerName)
                     assertEquals(listOf("Ταυτότητα", "Εκδότης"), attributes.searchTags)
                 }
-                val filters = interactor.addDynamicFilters(state.allDocuments, interactor.getFilters())
+                val filters =
+                    interactor.addDynamicFilters(state.allDocuments, interactor.getFilters())
                 val issuer = filters.filterGroups.single { group ->
                     group.id == DocumentFilterIds.FILTER_BY_ISSUER_GROUP_ID
                 }.filters.single()
@@ -1220,7 +1221,10 @@ class TestDocumentsInteractor {
                 metadata = metadata.copy(credentialIssuerIdentifier = "   "),
             )
             mockShowBatchIssuanceCounterPreference(response = false)
-            mockGetDocumentsBaseCalls(documents = listOf(blank, missing, unnamed), mainPid = unnamed)
+            mockGetDocumentsBaseCalls(
+                documents = listOf(blank, missing, unnamed),
+                mainPid = unnamed
+            )
             mockGetDocumentsResourceStrings()
             whenever(resourceProvider.getString(R.string.documents_screen_filters_unknown_issuer))
                 .thenReturn("Unknown")
@@ -1268,7 +1272,12 @@ class TestDocumentsInteractor {
                 acme.copy(issuerName = "Old name"),
                 acme.copy(issuerId = secondId),
                 school,
-            ).map { attributes -> FilterableItem(payload = stubDocumentUi(), attributes = attributes) }
+            ).map { attributes ->
+                FilterableItem(
+                    payload = stubDocumentUi(),
+                    attributes = attributes
+                )
+            }
         )
         val initialFilters = interactor.getFilters()
 
@@ -1449,7 +1458,8 @@ class TestDocumentsInteractor {
             issuer.header.itemId to name.text
         }
         val selected = issuers.single { issuer ->
-            val checkbox = issuer.header.trailingContentData as ListItemTrailingContentDataUi.Checkbox
+            val checkbox =
+                issuer.header.trailingContentData as ListItemTrailingContentDataUi.Checkbox
             checkbox.checkboxData.isChecked
         }
         assertEquals(expectedNames, names)

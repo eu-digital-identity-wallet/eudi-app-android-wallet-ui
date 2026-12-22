@@ -86,7 +86,8 @@ class TestDocumentDetailsTransformer {
             val groups = english.filterIsInstance<ExpandableListItemUi.NestedListItem>()
             val privileges = groups.last()
             val firstEntry = privileges.nestedItems.first() as ExpandableListItemUi.NestedListItem
-            val codes = firstEntry.nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
+            val codes =
+                firstEntry.nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
             val expanded = english.toggleExpansionState(privileges.header.itemId)
                 .toggleExpansionState(firstEntry.header.itemId)
                 .toggleExpansionState(codes.last().header.itemId)
@@ -120,7 +121,9 @@ class TestDocumentDetailsTransformer {
             val restrictions = entries.first().nestedItems
                 .filterIsInstance<ExpandableListItemUi.NestedListItem>()
             assertEquals(codes.last().header.itemId, restrictions.last().header.itemId)
-            assertEquals(listOf(false, true), restrictions.map { restriction -> restriction.isExpanded })
+            assertEquals(
+                listOf(false, true),
+                restrictions.map { restriction -> restriction.isExpanded })
             assertEquals(
                 ListItemTrailingContentDataUi.Icon(iconData = AppIcons.KeyboardArrowUp),
                 restrictions.last().header.trailingContentData,

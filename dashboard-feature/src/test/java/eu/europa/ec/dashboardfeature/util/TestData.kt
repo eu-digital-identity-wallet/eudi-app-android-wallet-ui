@@ -109,7 +109,11 @@ internal val mockedBasicMdlUi = mockedFullMdlUi.copy(
         createMdocClaimListItem(mockedMdlId, mockedMdocMdlNameSpace, "sex", "Male"),
         ExpandableListItemUi.SingleListItem(
             header = ListItemDataUi(
-                itemId = mdocClaimItemId(mockedMdlId, mockedMdocMdlNameSpace, "signature_usual_mark"),
+                itemId = mdocClaimItemId(
+                    mockedMdlId,
+                    mockedMdocMdlNameSpace,
+                    "signature_usual_mark"
+                ),
                 overlineText = "signature_usual_mark",
                 mainContentData = ListItemMainContentDataUi.Image("SE"),
             )

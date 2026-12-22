@@ -1195,19 +1195,33 @@ class TestRequestTransformer {
         coroutineRule.runTest {
             // Given
             val document = getMockedPidWithLocalizedMetadata()
-            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"), Locale.ENGLISH)
+            whenever(resourceProvider.getLocale()).thenReturn(
+                Locale.forLanguageTag("el-GR"),
+                Locale.ENGLISH
+            )
 
             // When
             val combinations = transform(
                 storageDocuments = listOf(document),
-                combinationsDomain = listOf(PresentationCombinationDomain(matches = listOf(pidMatch("given_name")))),
+                combinationsDomain = listOf(
+                    PresentationCombinationDomain(
+                        matches = listOf(
+                            pidMatch(
+                                "given_name"
+                            )
+                        )
+                    )
+                ),
                 claimsAreSelectable = mockedSelectableClaims,
             )
 
             // Then
             val card = combinations.single().documents.single()
             assertEquals(document.id, card.domainPayload.docId)
-            assertEquals(ListItemMainContentDataUi.Text("Ταυτότητα"), card.headerUi.header.mainContentData)
+            assertEquals(
+                ListItemMainContentDataUi.Text("Ταυτότητα"),
+                card.headerUi.header.mainContentData
+            )
             assertEquals("Όνομα", card.headerUi.nestedItems.single().header.overlineText)
         }
     }
@@ -1227,7 +1241,10 @@ class TestRequestTransformer {
         val claim = mockedSdJwtVcClaim(
             pathElement = ClaimPathElement.Claim("learning_outcomes"),
             children = outcomes.mapIndexed { index, outcome ->
-                mockedSdJwtVcClaim(pathElement = ClaimPathElement.ArrayElement(index), value = outcome)
+                mockedSdJwtVcClaim(
+                    pathElement = ClaimPathElement.ArrayElement(index),
+                    value = outcome
+                )
             },
         )
         val document = mockedSdJwtDocument("urn:eu.europa.ec.eudi:learning:credential:1", claim)
@@ -1289,17 +1306,23 @@ class TestRequestTransformer {
             // When
             mockLocale(Locale.forLanguageTag("el-GR"))
             val greek = render(documents, matches).single().headerUi
-            val restored = listOf(greek).withExpansionStateFrom(currentItems = listOf(expanded)).single()
+            val restored =
+                listOf(greek).withExpansionStateFrom(currentItems = listOf(expanded)).single()
 
             // Then
             assertTrue(restored.isExpanded)
             val translated = restored.nestedItems.first() as ExpandableListItemUi.NestedListItem
-            assertEquals(ListItemMainContentDataUi.Text("Κατηγορίες"), translated.header.mainContentData)
+            assertEquals(
+                ListItemMainContentDataUi.Text("Κατηγορίες"),
+                translated.header.mainContentData
+            )
             assertEquals(privileges.header.itemId, translated.header.itemId)
             assertTrue(translated.isExpanded)
-            val entries = translated.nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
+            val entries =
+                translated.nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
             assertEquals(listOf(true, false), entries.map { group -> group.isExpanded })
-            val siblings = entries.first().nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
+            val siblings =
+                entries.first().nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
             assertEquals(listOf(false, true), siblings.map { group -> group.isExpanded })
             assertEquals(
                 ListItemTrailingContentDataUi.Icon(iconData = AppIcons.KeyboardArrowDown),
@@ -1337,7 +1360,8 @@ class TestRequestTransformer {
                 matchesDomain = listOf(match),
                 claimsAreSelectable = mockedSelectableClaims,
             )
-            val unchecked = card.headerUi.nestedItems.map { item -> item.toggleCheckboxState(leafId) }
+            val unchecked =
+                card.headerUi.nestedItems.map { item -> item.toggleCheckboxState(leafId) }
             val remaining = RequestTransformer.createSelectionsDomain(
                 documentItemsUi = listOf(card.copy(headerUi = card.headerUi.copy(nestedItems = unchecked))),
                 matchesDomain = listOf(match),
@@ -1347,7 +1371,10 @@ class TestRequestTransformer {
             // Then
             assertEquals(match.requestedClaims.toSet(), selected.single().selectedClaims)
             assertEquals(setOf(match.requestedClaims.first()), remaining.single().selectedClaims)
-            assertEquals(match.requestedClaims.last().itemId(match.documentId, match.queryId), leafId)
+            assertEquals(
+                match.requestedClaims.last().itemId(match.documentId, match.queryId),
+                leafId
+            )
             assertEquals(setOf(leafId), leaves.map { row -> row.itemId }.toSet())
             assertNotEquals(leafId, privileges.header.itemId)
         }
@@ -1374,7 +1401,8 @@ class TestRequestTransformer {
             )
         }
         val document = mockedMdocDocument(namespace, "capacities" to capacities)
-        val disclosure = ClaimPathDomain.ofPlainKeys(listOf("capacities"), ClaimType.MsoMdoc(namespace))
+        val disclosure =
+            ClaimPathDomain.ofPlainKeys(listOf("capacities"), ClaimType.MsoMdoc(namespace))
         val match = document.requesting(disclosure)
         val card = render(listOf(document), listOf(match)).single().headerUi
         val codePath = disclosure.child(ClaimPathSegment.Index(1))
@@ -1398,7 +1426,10 @@ class TestRequestTransformer {
         val openCode = codes.single { code -> code.isExpanded }
         assertEquals(codeId, openCode.header.itemId)
         val remarks = openCode.nestedItems.single { item -> item.header.overlineText == "remarks" }
-        assertEquals(ListItemMainContentDataUi.Text("Officer on watch"), remarks.header.mainContentData)
+        assertEquals(
+            ListItemMainContentDataUi.Text("Officer on watch"),
+            remarks.header.mainContentData
+        )
         assertEquals(
             setOf(disclosure.itemId(document.id, match.queryId)),
             group.nestedItems.collectLeafRows().map { row -> row.itemId }.toSet(),
@@ -1422,7 +1453,8 @@ class TestRequestTransformer {
             // Given
             val pid = getMockedPidWithLocalizedMetadata()
             val mdl = getMockedMdlWithBasicFields()
-            val first = pidMatch("given_name", "family_name").copy(queryId = mockedTransactionQueryId)
+            val first =
+                pidMatch("given_name", "family_name").copy(queryId = mockedTransactionQueryId)
             val second = first.copy(transactionData = listOf(mockedTransactionDataApproval))
             mockTransactionSectionDependencies()
             val combinations = RequestTransformer.transformToCombinationsUi(
@@ -1435,7 +1467,10 @@ class TestRequestTransformer {
                 ),
                 claimsAreSelectable = mockedSelectableClaims,
                 overaskedClaims = listOf(
-                    OveraskedClaimDomain(path = pidPath("given_name"), attestationTypes = emptySet()),
+                    OveraskedClaimDomain(
+                        path = pidPath("given_name"),
+                        attestationTypes = emptySet()
+                    ),
                 ),
                 userImageClaimKeys = mockedUserImageClaimKeys,
             ).getOrThrow()
@@ -1453,13 +1488,17 @@ class TestRequestTransformer {
                 .toggleTransactionDataExpansion(sectionId = sectionId, itemId = sectionId)
 
             // When
-            val greek = edited.redraw("el-GR,en-US", mockedSelectableClaims) as RequestDataUi.Multiple
+            val greek =
+                edited.redraw("el-GR,en-US", mockedSelectableClaims) as RequestDataUi.Multiple
 
             // Then
             val firstPid = greek.combinations.first().documents.first()
             val secondPid = greek.selectedDocuments.single()
             listOf(firstPid, secondPid).forEach { document ->
-                assertEquals(ListItemMainContentDataUi.Text("Ταυτότητα"), document.headerUi.header.mainContentData)
+                assertEquals(
+                    ListItemMainContentDataUi.Text("Ταυτότητα"),
+                    document.headerUi.header.mainContentData
+                )
                 assertEquals(
                     listOf("Family name", "Όνομα"),
                     document.headerUi.nestedItems.map { row -> row.header.overlineText },
@@ -1469,20 +1508,37 @@ class TestRequestTransformer {
             val localizedTransaction = greek.selectedCombination!!.transactionData!!
             assertEquals(!initialDetails.isExpanded, localizedTransaction.details.isExpanded)
             assertEquals(edited.selectedCombination!!.transactionData, localizedTransaction)
-            val firstGivenName = firstPid.headerUi.nestedItems.single { row -> row.header.itemId == rowId }.header
-            val secondGivenName = secondPid.headerUi.nestedItems.single { row -> row.header.itemId == rowId }.header
-            val firstCheckbox = firstGivenName.trailingContentData as ListItemTrailingContentDataUi.Checkbox
-            val secondCheckbox = secondGivenName.trailingContentData as ListItemTrailingContentDataUi.Checkbox
+            val firstGivenName =
+                firstPid.headerUi.nestedItems.single { row -> row.header.itemId == rowId }.header
+            val secondGivenName =
+                secondPid.headerUi.nestedItems.single { row -> row.header.itemId == rowId }.header
+            val firstCheckbox =
+                firstGivenName.trailingContentData as ListItemTrailingContentDataUi.Checkbox
+            val secondCheckbox =
+                secondGivenName.trailingContentData as ListItemTrailingContentDataUi.Checkbox
             assertTrue(firstCheckbox.checkboxData.isChecked)
             assertFalse(secondCheckbox.checkboxData.isChecked)
-            assertEquals(combinations.first().documents.last(), greek.combinations.first().documents.last())
             assertEquals(
-                expanded.nestedItems.single { row -> row.header.itemId == rowId }.header.copy(overlineText = "Όνομα"),
+                combinations.first().documents.last(),
+                greek.combinations.first().documents.last()
+            )
+            assertEquals(
+                expanded.nestedItems.single { row -> row.header.itemId == rowId }.header.copy(
+                    overlineText = "Όνομα"
+                ),
                 secondGivenName,
             )
             assertEquals(
-                RequestTransformer.createSelectionsDomain(edited.selectedDocuments, listOf(second), mockedSelectableClaims),
-                RequestTransformer.createSelectionsDomain(greek.selectedDocuments, listOf(second), mockedSelectableClaims),
+                RequestTransformer.createSelectionsDomain(
+                    edited.selectedDocuments,
+                    listOf(second),
+                    mockedSelectableClaims
+                ),
+                RequestTransformer.createSelectionsDomain(
+                    greek.selectedDocuments,
+                    listOf(second),
+                    mockedSelectableClaims
+                ),
             )
             assertEquals(edited, greek.redraw("en", mockedSelectableClaims))
             assertEquals(edited, greek.redraw("de", mockedSelectableClaims))
@@ -1506,7 +1562,11 @@ class TestRequestTransformer {
                     children = listOf(
                         mockedSdJwtVcClaim(
                             pathElement = ClaimPathElement.Claim("city"),
-                            issuerMetadata = mockedClaimMetadata(listOf(key, "city"), "City", "Πόλη $title"),
+                            issuerMetadata = mockedClaimMetadata(
+                                listOf(key, "city"),
+                                "City",
+                                "Πόλη $title"
+                            ),
                             value = "Athens",
                         ),
                     ),
@@ -1571,12 +1631,22 @@ class TestRequestTransformer {
         coroutineRule.runTest {
             // Given
             val pid = getMockedPidWithLocalizedMetadata()
-            val combinations = listOf(PresentationCombinationDomain(matches = listOf(pidMatch("given_name"))))
+            val combinations =
+                listOf(PresentationCombinationDomain(matches = listOf(pidMatch("given_name"))))
             val first = RequestDataUi.of(transform(listOf(pid), combinations, true))
             val replacement = pid.issuerMetadata!!.copy(
-                display = listOf(IssuerMetadata.Display(name = "Νέο έγγραφο", locale = Locale.forLanguageTag("el"))),
+                display = listOf(
+                    IssuerMetadata.Display(
+                        name = "Νέο έγγραφο",
+                        locale = Locale.forLanguageTag("el")
+                    )
+                ),
                 claims = listOf(
-                    mockedClaimMetadata(listOf(mockedMdocPidNameSpace, "given_name"), "Given name", "Κύριο όνομα"),
+                    mockedClaimMetadata(
+                        listOf(mockedMdocPidNameSpace, "given_name"),
+                        "Given name",
+                        "Κύριο όνομα"
+                    ),
                 ),
             )
             pid.copy(
@@ -1592,7 +1662,11 @@ class TestRequestTransformer {
 
             // Then
             assertEquals(
-                listOf("Ταυτότητα", "Νέο έγγραφο").map { title -> ListItemMainContentDataUi.Text(title) },
+                listOf("Ταυτότητα", "Νέο έγγραφο").map { title ->
+                    ListItemMainContentDataUi.Text(
+                        title
+                    )
+                },
                 cards.map { card -> card.headerUi.header.mainContentData },
             )
             assertEquals(
@@ -1616,8 +1690,15 @@ class TestRequestTransformer {
             val phone = "123456789"
             val contacts = mockedMdocClaim(
                 dataElementName = key,
-                value = listOf(email, mapOf("phone" to phone, "portrait" to mockedUserBase64Portrait)),
-                issuerMetadata = mockedClaimMetadata(listOf(mockedMdocPidNameSpace, key), "Contacts", "Επαφές"),
+                value = listOf(
+                    email,
+                    mapOf("phone" to phone, "portrait" to mockedUserBase64Portrait)
+                ),
+                issuerMetadata = mockedClaimMetadata(
+                    listOf(mockedMdocPidNameSpace, key),
+                    "Contacts",
+                    "Επαφές"
+                ),
             )
             val data = mock<MsoMdocData>()
             whenever(data.claims).thenReturn(listOf(contacts))
@@ -1631,7 +1712,9 @@ class TestRequestTransformer {
                 ),
             )
             val card = request.selectedDocuments.single()
-            val group = card.headerUi.nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>().single()
+            val group =
+                card.headerUi.nestedItems.filterIsInstance<ExpandableListItemUi.NestedListItem>()
+                    .single()
             val disclosureId = pidPath(key).itemId(pid.id, match.queryId)
             val items = card.headerUi.nestedItems.toggleExpansionState(group.header.itemId)
                 .map { row -> row.toggleCheckboxState(disclosureId) }
@@ -1685,14 +1768,20 @@ class TestRequestTransformer {
             mockedSdJwtVcClaim(
                 pathElement = ClaimPathElement.ArrayElement(index),
                 children = listOf(
-                    mockedSdJwtVcClaim(pathElement = ClaimPathElement.Claim("country_code"), value = country),
+                    mockedSdJwtVcClaim(
+                        pathElement = ClaimPathElement.Claim("country_code"),
+                        value = country
+                    ),
                 ),
             )
         }
         val places = mockedSdJwtVcClaim(
             pathElement = ClaimPathElement.Claim("places_of_work"),
             children = listOf(
-                mockedSdJwtVcClaim(pathElement = ClaimPathElement.Claim("no_fixed_place"), children = entries),
+                mockedSdJwtVcClaim(
+                    pathElement = ClaimPathElement.Claim("no_fixed_place"),
+                    children = entries
+                ),
             ),
         )
         val document = mockedSdJwtDocument("urn:eu.europa.ec.eudi:pda1:1", places)
@@ -1726,7 +1815,8 @@ class TestRequestTransformer {
         val rows = localized.selectedDocuments.single().headerUi.nestedItems
         val root = rows.single() as ExpandableListItemUi.NestedListItem
         val group = root.nestedItems.single() as ExpandableListItemUi.NestedListItem
-        val countries = group.nestedItems.map { item -> item as ExpandableListItemUi.NestedListItem }
+        val countries =
+            group.nestedItems.map { item -> item as ExpandableListItemUi.NestedListItem }
         assertEquals(2, countries.size)
         mapOf(first to "PT", last to "ES").forEach { (path, country) ->
             val id = ClaimItemId.Group(document.id, match.queryId, path).encode()
@@ -1736,7 +1826,10 @@ class TestRequestTransformer {
             assertEquals(path.child(countryKey).itemId(document.id, match.queryId), leaf.itemId)
             assertEquals(ListItemMainContentDataUi.Text(country), leaf.mainContentData)
         }
-        assertEquals(setOf(first.child(countryKey), last.child(countryKey)), selections.single().selectedClaims)
+        assertEquals(
+            setOf(first.child(countryKey), last.child(countryKey)),
+            selections.single().selectedClaims
+        )
     }
 
     /**
@@ -1768,11 +1861,17 @@ class TestRequestTransformer {
             // Then
             val greek = localized.selectedDocuments.single().headerUi
             assertEquals(
-                listOf(ListItemMainContentDataUi.Text("Address"), ListItemMainContentDataUi.Text("Driving privileges")),
+                listOf(
+                    ListItemMainContentDataUi.Text("Address"),
+                    ListItemMainContentDataUi.Text("Driving privileges")
+                ),
                 english.nestedItems.map { item -> item.header.mainContentData },
             )
             assertEquals(
-                listOf(ListItemMainContentDataUi.Text("Τόπος κατοικίας"), ListItemMainContentDataUi.Text("Κατηγορίες")),
+                listOf(
+                    ListItemMainContentDataUi.Text("Τόπος κατοικίας"),
+                    ListItemMainContentDataUi.Text("Κατηγορίες")
+                ),
                 greek.nestedItems.map { item -> item.header.mainContentData },
             )
             assertEquals(originalIds, greek.collectItemIds())
@@ -2486,7 +2585,10 @@ class TestRequestTransformer {
         whenever(resourceProvider.getLocale()).thenReturn(locale)
     }
 
-    private fun mockedMdocDocument(namespace: String, vararg elements: Pair<String, Any>): IssuedDocument {
+    private fun mockedMdocDocument(
+        namespace: String,
+        vararg elements: Pair<String, Any>
+    ): IssuedDocument {
         val claims = elements.map { (key, value) ->
             mockedMdocClaim(dataElementName = key, nameSpace = namespace, value = value)
         }
@@ -2519,7 +2621,10 @@ class TestRequestTransformer {
         transactionData = emptyList(),
     )
 
-    private fun RequestDataUi.redraw(languageTags: String, claimsAreSelectable: Boolean): RequestDataUi =
+    private fun RequestDataUi.redraw(
+        languageTags: String,
+        claimsAreSelectable: Boolean
+    ): RequestDataUi =
         RequestTransformer.updateLocalizedNames(
             request = this,
             languageTags = languageTags,

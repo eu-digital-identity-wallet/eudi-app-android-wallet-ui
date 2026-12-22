@@ -95,9 +95,18 @@ class TestOfferExtensions {
     fun `Given two mdoc types, When getFailedDocumentName is called, Then the matching title is returned`() {
         // Given
         val offer = mockOffer(
-            MsoMdocCredential(docType = "student", credentialMetadata = cardMetadata("Φοιτητική κάρτα")),
-            MsoMdocCredential(docType = "employee", credentialMetadata = cardMetadata("Κάρτα προσωπικού")),
-            SdJwtVcCredential(type = "urn:visitor", credentialMetadata = cardMetadata("Κάρτα επισκέπτη")),
+            MsoMdocCredential(
+                docType = "student",
+                credentialMetadata = cardMetadata("Φοιτητική κάρτα")
+            ),
+            MsoMdocCredential(
+                docType = "employee",
+                credentialMetadata = cardMetadata("Κάρτα προσωπικού")
+            ),
+            SdJwtVcCredential(
+                type = "urn:visitor",
+                credentialMetadata = cardMetadata("Κάρτα επισκέπτη")
+            ),
         )
 
         // When
@@ -118,7 +127,10 @@ class TestOfferExtensions {
     fun `Given one matching SD-JWT, When getFailedDocumentName is called, Then its translated name is returned`() {
         // Given
         val offer = mockOffer(
-            SdJwtVcCredential(type = "urn:student", credentialMetadata = cardMetadata("Φοιτητική κάρτα")),
+            SdJwtVcCredential(
+                type = "urn:student",
+                credentialMetadata = cardMetadata("Φοιτητική κάρτα")
+            ),
         )
 
         // When
@@ -139,8 +151,14 @@ class TestOfferExtensions {
     fun `Given an ambiguous or missing match, When getFailedDocumentName is called, Then the stored name is returned`() {
         // Given
         val offer = mockOffer(
-            SdJwtVcCredential(type = "urn:student", credentialMetadata = cardMetadata("Φοιτητική κάρτα")),
-            SdJwtVcCredential(type = "urn:employee", credentialMetadata = cardMetadata("Κάρτα προσωπικού")),
+            SdJwtVcCredential(
+                type = "urn:student",
+                credentialMetadata = cardMetadata("Φοιτητική κάρτα")
+            ),
+            SdJwtVcCredential(
+                type = "urn:employee",
+                credentialMetadata = cardMetadata("Κάρτα προσωπικού")
+            ),
         )
 
         // When

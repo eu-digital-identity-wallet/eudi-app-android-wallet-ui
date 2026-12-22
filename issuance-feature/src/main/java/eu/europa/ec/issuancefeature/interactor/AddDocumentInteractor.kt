@@ -179,7 +179,8 @@ class AddDocumentInteractorImpl(
         languageTags: String,
     ): AddDocumentOptions = withContext(dispatcher) {
         runCatching {
-            val locale = LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
+            val locale =
+                LocaleUtils.getLocaleFromSelectedLanguage(languageTags.substringBefore(','))
             currentOptions.map { (issuer, items) ->
                 issuer to items.map { option ->
                     val title = ListItemMainContentDataUi.Text(text = option.title.resolve(locale))

@@ -893,7 +893,12 @@ suspend fun getMockedPidWithLocalizedMetadata(): IssuedDocument {
             ),
             IssuerMetadata.Claim(
                 path = listOf(mockedMdocPidNameSpace, "family_name"),
-                display = listOf(IssuerMetadata.Claim.Display(name = "Family name", locale = Locale.ENGLISH)),
+                display = listOf(
+                    IssuerMetadata.Claim.Display(
+                        name = "Family name",
+                        locale = Locale.ENGLISH
+                    )
+                ),
             ),
         ),
     )

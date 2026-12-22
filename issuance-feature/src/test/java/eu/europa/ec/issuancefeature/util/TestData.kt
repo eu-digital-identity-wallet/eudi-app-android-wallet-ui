@@ -70,7 +70,8 @@ internal const val mockedIssuerOrder = 0
 private const val mockedConfigIssuerId = "configurationId"
 
 internal const val mockedGreekMdlName = "Άδεια οδήγησης"
-internal val mockedMdlLabel = mockedLocalizedName(english = mockedMdlDocName, greek = mockedGreekMdlName)
+internal val mockedMdlLabel =
+    mockedLocalizedName(english = mockedMdlDocName, greek = mockedGreekMdlName)
 internal val mockedPhotoIdLabel = LocalizedLabel(mockedPhotoIdDocName)
 
 internal fun mockedLocalizedName(english: String, greek: String): LocalizedLabel = LocalizedLabel(

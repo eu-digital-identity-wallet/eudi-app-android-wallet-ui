@@ -224,7 +224,10 @@ class TestProximitySuccessInteractor {
             whenever(walletCorePresentationController.verifierIsFullyVerified).thenReturn(true)
             mockSuccessHeaderStrings()
             mockTransformToUiItemsStrings(resourceProvider)
-            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"), Locale.ENGLISH)
+            whenever(resourceProvider.getLocale()).thenReturn(
+                Locale.forLanguageTag("el-GR"),
+                Locale.ENGLISH
+            )
 
             // When
             interactor.getUiItems().runFlowTest {
@@ -491,7 +494,9 @@ class TestProximitySuccessInteractor {
                     ),
                     groups.map { group -> group.header.mainContentData },
                 )
-                assertEquals(englishGroupIds.reversed(), groups.map { group -> group.header.itemId })
+                assertEquals(
+                    englishGroupIds.reversed(),
+                    groups.map { group -> group.header.itemId })
             }
         }
     }

@@ -127,7 +127,9 @@ class TestDocumentOfferViewModel {
                 issuerLogo = null,
                 documents = emptyList(),
             )
-            whenever(interactor.getLocalizedOffer(OFFER_URI, languageTags)).thenReturn(localizedOffer)
+            whenever(interactor.getLocalizedOffer(OFFER_URI, languageTags)).thenReturn(
+                localizedOffer
+            )
 
             // When
             listOf(

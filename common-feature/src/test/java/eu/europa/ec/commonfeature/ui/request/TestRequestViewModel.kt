@@ -65,6 +65,7 @@ class TestRequestViewModel {
 
         var documentsToShare: List<RequestDocumentItemUi> = emptyList()
             private set
+
         override fun getNextScreen(): String = NEXT_SCREEN
 
         override fun init(intentAction: IntentAction?): Boolean = canBeOpened

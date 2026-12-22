@@ -514,7 +514,10 @@ class TestAddDocumentInteractor {
                 isPid = false,
                 formatType = mockedMdocAgeVerificationDocType,
                 configurationId = "age",
-                name = mockedLocalizedName(english = "Age verification", greek = "Επαλήθευση ηλικίας"),
+                name = mockedLocalizedName(
+                    english = "Age verification",
+                    greek = "Επαλήθευση ηλικίας"
+                ),
             )
             val licence = age.copy(
                 formatType = mockedMdocMdlFormat.docType,
@@ -574,7 +577,10 @@ class TestAddDocumentInteractor {
                 assertEquals(initial.options.last(), greek.last())
                 assertEquals(initial.options, english)
                 verify(walletCoreDocumentsController, times(1)).getScopedDocuments()
-                verify(resourceProvider, times(1)).getString(R.string.issuance_add_document_pid_combined)
+                verify(
+                    resourceProvider,
+                    times(1)
+                ).getString(R.string.issuance_add_document_pid_combined)
             }
         }
     }
@@ -648,11 +654,15 @@ class TestAddDocumentInteractor {
                 val initialItems = initial.options.single().second
                 val greekItems = greek.single().second
                 val englishItems = english.single().second
-                assertEquals(listOf("A", "B"), initialItems.map { option -> option.itemData.itemId })
+                assertEquals(
+                    listOf("A", "B"),
+                    initialItems.map { option -> option.itemData.itemId })
                 assertEquals(listOf("Κάρτα Α", "Κάρτα Β"), greekItems.titles())
                 assertEquals(listOf("B", "A"), greekItems.map { option -> option.itemData.itemId })
                 assertEquals(listOf("Card", "Card"), englishItems.titles())
-                assertEquals(listOf("A", "B"), englishItems.map { option -> option.itemData.itemId })
+                assertEquals(
+                    listOf("A", "B"),
+                    englishItems.map { option -> option.itemData.itemId })
             }
         }
     }

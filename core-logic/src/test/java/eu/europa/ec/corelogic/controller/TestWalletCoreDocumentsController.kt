@@ -159,7 +159,8 @@ class TestWalletCoreDocumentsController {
         on { format } doReturn MsoMdocFormat(pidType)
     }
     private val failedMdl = mockUnsignedDocument("failed-mdl", "mDL", MsoMdocFormat(MDL_TYPE))
-    private val failedCard = mockUnsignedDocument("failed-card", "Card", SdJwtVcFormat("urn:example:card"))
+    private val failedCard =
+        mockUnsignedDocument("failed-card", "Card", SdJwtVcFormat("urn:example:card"))
 
     @Before
     fun before() {
@@ -622,7 +623,8 @@ class TestWalletCoreDocumentsController {
     fun `Given two failed SD-JWTs, When issueDocuments is called, Then both failures are kept by ID`() =
         coroutineRule.runTest {
             // Given
-            val photoId = mockUnsignedDocument("photo", "Photo ID", SdJwtVcFormat("urn:example:photo"))
+            val photoId =
+                mockUnsignedDocument("photo", "Photo ID", SdJwtVcFormat("urn:example:photo"))
             mockPartialIssuance(
                 IssueEvent.DocumentFailed(photoId, IllegalStateException()),
                 IssueEvent.DocumentFailed(failedCard, IllegalStateException()),

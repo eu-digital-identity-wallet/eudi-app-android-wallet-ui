@@ -587,7 +587,10 @@ class TestDocumentHelper {
                                 ClaimDomain.Group(
                                     key = "codes",
                                     title = LocalizedLabel("codes"),
-                                    path = mdlGroupPath(ClaimPathSegment.Index(0), ClaimPathSegment.Key("codes")),
+                                    path = mdlGroupPath(
+                                        ClaimPathSegment.Index(0),
+                                        ClaimPathSegment.Key("codes")
+                                    ),
                                     items = listOf(
                                         ClaimDomain.Primitive(
                                             key = "codes",
@@ -615,7 +618,10 @@ class TestDocumentHelper {
                                 ClaimDomain.Group(
                                     key = "codes",
                                     title = LocalizedLabel("codes"),
-                                    path = mdlGroupPath(ClaimPathSegment.Index(1), ClaimPathSegment.Key("codes")),
+                                    path = mdlGroupPath(
+                                        ClaimPathSegment.Index(1),
+                                        ClaimPathSegment.Key("codes")
+                                    ),
                                     items = listOf(
                                         ClaimDomain.Primitive(
                                             key = "codes",
@@ -787,7 +793,11 @@ class TestDocumentHelper {
 
         // Then
         val expected = listOf(0, 2).map { index ->
-            path.copy(segments = path.segments + ClaimPathSegment.Index(index) + ClaimPathSegment.Key("contact"))
+            path.copy(
+                segments = path.segments + ClaimPathSegment.Index(index) + ClaimPathSegment.Key(
+                    "contact"
+                )
+            )
         }
         assertEquals(expected, groups.map { group -> group.path })
         groups.forEach { group ->
@@ -1126,7 +1136,11 @@ class TestDocumentHelper {
             listOf<ClaimDomain>(
                 ClaimDomain.Group(
                     key = "nationalities",
-                    title = mockedLabel("nationalities", "el" to "Υπηκοότητες", "en" to "Nationalities"),
+                    title = mockedLabel(
+                        "nationalities",
+                        "el" to "Υπηκοότητες",
+                        "en" to "Nationalities"
+                    ),
                     path = ClaimPathDomain.ofPlainKeys(
                         names = listOf("nationalities"),
                         type = ClaimType.SdJwtVc,
@@ -1192,7 +1206,10 @@ class TestDocumentHelper {
                 ClaimDomain.Group(
                     key = "place_of_birth",
                     title = mockedLabel(
-                        "place_of_birth", "el" to "Τόπος γέννησης", "sv" to "Födelseort", "en" to "Place of birth",
+                        "place_of_birth",
+                        "el" to "Τόπος γέννησης",
+                        "sv" to "Födelseort",
+                        "en" to "Place of birth",
                     ),
                     path = disclosurePath,
                     items = listOf(
@@ -1271,7 +1288,9 @@ class TestDocumentHelper {
         val expectedFirstEntryGroup = ClaimDomain.Group(
             key = "driving_privileges-1",
             title = mockedLabel(
-                "driving_privileges 1", "el" to "Κατηγορίες οδήγησης 1", "en" to "Driving Privileges 1",
+                "driving_privileges 1",
+                "el" to "Κατηγορίες οδήγησης 1",
+                "en" to "Driving Privileges 1",
             ),
             path = mdlGroupPath(ClaimPathSegment.Index(0)),
             items = listOf(
@@ -1351,7 +1370,9 @@ class TestDocumentHelper {
         val expectedSecondEntryGroup = ClaimDomain.Group(
             key = "driving_privileges-2",
             title = mockedLabel(
-                "driving_privileges 2", "el" to "Κατηγορίες οδήγησης 2", "en" to "Driving Privileges 2",
+                "driving_privileges 2",
+                "el" to "Κατηγορίες οδήγησης 2",
+                "en" to "Driving Privileges 2",
             ),
             path = mdlGroupPath(ClaimPathSegment.Index(1)),
             items = listOf(
@@ -1415,7 +1436,9 @@ class TestDocumentHelper {
                 ClaimDomain.Group(
                     key = "driving_privileges",
                     title = mockedLabel(
-                        "driving_privileges", "el" to "Κατηγορίες οδήγησης", "en" to "Driving Privileges",
+                        "driving_privileges",
+                        "el" to "Κατηγορίες οδήγησης",
+                        "en" to "Driving Privileges",
                     ),
                     path = disclosurePath,
                     items = listOf(
@@ -1501,11 +1524,17 @@ class TestDocumentHelper {
         // Then
         assertEquals(2, result.size)
         val groups = result.filterIsInstance<ClaimDomain.Group>()
-        val restricted = groups.single { group -> group.path == mdlGroupPath(ClaimPathSegment.Index(0)) }
-        val unrestricted = groups.single { group -> group.path == mdlGroupPath(ClaimPathSegment.Index(1)) }
+        val restricted =
+            groups.single { group -> group.path == mdlGroupPath(ClaimPathSegment.Index(0)) }
+        val unrestricted =
+            groups.single { group -> group.path == mdlGroupPath(ClaimPathSegment.Index(1)) }
         val codes = restricted.items.filterIsInstance<ClaimDomain.Group>().single()
         assertEquals(
-            mdlGroupPath(ClaimPathSegment.Index(0), ClaimPathSegment.Key("codes"), ClaimPathSegment.Index(0)),
+            mdlGroupPath(
+                ClaimPathSegment.Index(0),
+                ClaimPathSegment.Key("codes"),
+                ClaimPathSegment.Index(0)
+            ),
             codes.path,
         )
         val category = restricted.items.filterIsInstance<ClaimDomain.Primitive>().single()
@@ -1555,7 +1584,8 @@ class TestDocumentHelper {
         val workplaces = disclosure.child(ClaimPathSegment.Key("place_of_work"))
         assertEquals(2, result.size)
         val fieldsByPath = result.associate { group ->
-            val fields = (group as ClaimDomain.Group).items.map { item -> item as ClaimDomain.Primitive }
+            val fields =
+                (group as ClaimDomain.Group).items.map { item -> item as ClaimDomain.Primitive }
             fields.forEach { field -> assertEquals(disclosure, field.path) }
             group.path to fields.associate { field -> field.key to field.value }
         }

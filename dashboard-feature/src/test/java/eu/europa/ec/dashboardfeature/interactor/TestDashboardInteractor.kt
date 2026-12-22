@@ -205,11 +205,24 @@ class TestDashboardInteractor {
 
             // When
             val greek = interactor.getLocalizedRevokedDocumentNames(ids, mockedGreekLanguageTag)
-            val english = interactor.getLocalizedRevokedDocumentNames(ids, mockedDefaultLocale.toLanguageTag())
+            val english = interactor.getLocalizedRevokedDocumentNames(
+                ids,
+                mockedDefaultLocale.toLanguageTag()
+            )
 
             // Then
-            assertEquals(mapOf(mockedSdJwtPidId to mockedPidDocName, mockedPidId to mockedGreekPidName), greek)
-            assertEquals(mapOf(mockedSdJwtPidId to mockedPidDocName, mockedPidId to mockedPidDocName), english)
+            assertEquals(
+                mapOf(
+                    mockedSdJwtPidId to mockedPidDocName,
+                    mockedPidId to mockedGreekPidName
+                ), greek
+            )
+            assertEquals(
+                mapOf(
+                    mockedSdJwtPidId to mockedPidDocName,
+                    mockedPidId to mockedPidDocName
+                ), english
+            )
             verifyNoInteractions(walletWorkScheduler, deferredIssuanceScheduler)
         }
 
@@ -224,7 +237,9 @@ class TestDashboardInteractor {
             // Given
             whenever(walletCoreDocumentsController.getDocumentById(mockedMdlId))
                 .thenThrow(mockedExceptionWithMessage)
-            whenever(walletCoreDocumentsController.getDocumentById(mockedSdJwtPidId)).thenReturn(null)
+            whenever(walletCoreDocumentsController.getDocumentById(mockedSdJwtPidId)).thenReturn(
+                null
+            )
             mockGetDocumentById(getMockedPidWithLocalizedMetadata())
 
             // When
@@ -251,7 +266,10 @@ class TestDashboardInteractor {
 
             // When
             val result = runCatching {
-                interactor.getLocalizedRevokedDocumentNames(listOf(mockedPidId), mockedGreekLanguageTag)
+                interactor.getLocalizedRevokedDocumentNames(
+                    listOf(mockedPidId),
+                    mockedGreekLanguageTag
+                )
             }
 
             // Then

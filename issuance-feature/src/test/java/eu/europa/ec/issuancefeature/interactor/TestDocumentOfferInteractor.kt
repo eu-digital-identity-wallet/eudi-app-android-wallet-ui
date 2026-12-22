@@ -616,6 +616,7 @@ class TestDocumentOfferInteractor {
                 assertEquals(expectedResult, awaitItem())
             }
         }
+
     // Case 11:
     // Offer with txCodeSpec = null. The `safeLet` over `response.offer.txCodeSpec?.inputMode`
     // and `?.length` returns null → both inner branches are skipped via the safe-call
@@ -857,14 +858,21 @@ class TestDocumentOfferInteractor {
             interactor.credentialOffers[mockedUriPath2] = mockOffer(
                 issuerName = mockedIssuerName,
                 offeredDocuments = listOf(
-                    mockOfferedDocument(display = bilingualDisplay(mockedMdlDocName, mockedGreekMdlName)),
+                    mockOfferedDocument(
+                        display = bilingualDisplay(
+                            mockedMdlDocName,
+                            mockedGreekMdlName
+                        )
+                    ),
                     mockOfferedDocument(name = mockedPidDocName),
                 ),
             )
 
             // When
-            val first = interactor.getLocalizedOffer(mockedUriPath1, mockedGreekLocale.toLanguageTag())
-            val second = interactor.getLocalizedOffer(mockedUriPath2, mockedGreekLocale.toLanguageTag())
+            val first =
+                interactor.getLocalizedOffer(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+            val second =
+                interactor.getLocalizedOffer(mockedUriPath2, mockedGreekLocale.toLanguageTag())
 
             // Then
             assertEquals(mockedGreekIssuerName, first?.issuerName)
@@ -907,7 +915,8 @@ class TestDocumentOfferInteractor {
             // When
             interactor.resolveDocumentOffer(mockedUriPath1).runFlowTest {
                 val initial = awaitItem() as ResolveDocumentOfferInteractorPartialState.NoDocument
-                val greek = interactor.getLocalizedOffer(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+                val greek =
+                    interactor.getLocalizedOffer(mockedUriPath1, mockedGreekLocale.toLanguageTag())
 
                 // Then
                 assertEquals(mockedIssuerName, initial.offer.issuerName)
@@ -931,7 +940,8 @@ class TestDocumentOfferInteractor {
             interactor.credentialOffers[mockedUriPath1] = mockBilingualOffer()
 
             // When
-            val result = interactor.getLocalizedOffer(mockedUriPath2, mockedGreekLocale.toLanguageTag())
+            val result =
+                interactor.getLocalizedOffer(mockedUriPath2, mockedGreekLocale.toLanguageTag())
 
             // Then
             assertNull(result)
@@ -955,8 +965,10 @@ class TestDocumentOfferInteractor {
                 .thenThrow(mockedExceptionWithMessage)
 
             // When
-            val failed = interactor.getLocalizedOffer(mockedUriPath1, mockedGreekLocale.toLanguageTag())
-            val english = interactor.getLocalizedOffer(mockedUriPath1, mockedDefaultLocale.toLanguageTag())
+            val failed =
+                interactor.getLocalizedOffer(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+            val english =
+                interactor.getLocalizedOffer(mockedUriPath1, mockedDefaultLocale.toLanguageTag())
 
             // Then
             assertNull(failed)
@@ -1012,8 +1024,10 @@ class TestDocumentOfferInteractor {
             interactor.credentialOffers[mockedUriPath2] = mockOffer(issuerName = secondIssuerName)
 
             // When
-            val first = interactor.getLocalizedIssuerName(mockedUriPath1, mockedGreekLocale.toLanguageTag())
-            val second = interactor.getLocalizedIssuerName(mockedUriPath2, mockedGreekLocale.toLanguageTag())
+            val first =
+                interactor.getLocalizedIssuerName(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+            val second =
+                interactor.getLocalizedIssuerName(mockedUriPath2, mockedGreekLocale.toLanguageTag())
 
             // Then
             assertEquals(mockedGreekIssuerName, first)
@@ -1033,12 +1047,16 @@ class TestDocumentOfferInteractor {
             // Given
             val offer = mock<Offer>()
             whenever(offer.issuerMetadata).thenReturn(
-                mockCredentialIssuerMetadata(display = emptyList(), docType = mockedOfferedDocumentDocType)
+                mockCredentialIssuerMetadata(
+                    display = emptyList(),
+                    docType = mockedOfferedDocumentDocType
+                )
             )
             interactor.credentialOffers[mockedUriPath1] = offer
 
             // When
-            val name = interactor.getLocalizedIssuerName(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+            val name =
+                interactor.getLocalizedIssuerName(mockedUriPath1, mockedGreekLocale.toLanguageTag())
 
             // Then
             assertEquals(URI.create(mockHttpUrl).host, name)
@@ -1058,7 +1076,8 @@ class TestDocumentOfferInteractor {
             interactor.credentialOffers[mockedUriPath1] = mockBilingualOffer()
 
             // When
-            val name = interactor.getLocalizedIssuerName(mockedUriPath2, mockedGreekLocale.toLanguageTag())
+            val name =
+                interactor.getLocalizedIssuerName(mockedUriPath2, mockedGreekLocale.toLanguageTag())
 
             // Then
             assertNull(name)
@@ -1081,7 +1100,8 @@ class TestDocumentOfferInteractor {
             interactor.credentialOffers[mockedUriPath1] = offer
 
             // When
-            val name = interactor.getLocalizedIssuerName(mockedUriPath1, mockedGreekLocale.toLanguageTag())
+            val name =
+                interactor.getLocalizedIssuerName(mockedUriPath1, mockedGreekLocale.toLanguageTag())
 
             // Then
             assertNull(name)
@@ -1603,7 +1623,9 @@ class TestDocumentOfferInteractor {
             whenever(offer.issuerMetadata).thenThrow(mockedExceptionWithMessage)
             interactor.credentialOffers[mockedUriPath1] = offer
             whenever(walletCoreDocumentsController.issueDocumentsByOffer(offer, null))
-                .thenReturn(IssueDocumentsPartialState.DeferredSuccess(mockDeferredDocumentsMap()).toFlow())
+                .thenReturn(
+                    IssueDocumentsPartialState.DeferredSuccess(mockDeferredDocumentsMap()).toFlow()
+                )
             mockDeferredSuccessRoute(issuerName = LocalizedLabel(mockedIssuerName))
 
             // When
@@ -1812,10 +1834,11 @@ class TestDocumentOfferInteractor {
             .thenReturn(mockedRouteArguments)
     }
 
-    private fun getMockedDocumentRow(itemId: String, title: String): ListItemDataUi = ListItemDataUi(
-        itemId = itemId,
-        mainContentData = ListItemMainContentDataUi.Text(text = title),
-    )
+    private fun getMockedDocumentRow(itemId: String, title: String): ListItemDataUi =
+        ListItemDataUi(
+            itemId = itemId,
+            mainContentData = ListItemMainContentDataUi.Text(text = title),
+        )
 
     private fun bilingualDisplay(english: String, greek: String): List<Display> = listOf(
         Display(name = english, locale = mockedDefaultLocale),
@@ -1910,7 +1933,8 @@ class TestDocumentOfferInteractor {
     private val mockedGreekLocale = Locale.forLanguageTag("el-GR")
     private val mockedGreekIssuerName = "Εκδότης"
     private val mockedGreekPidName = "Ταυτότητα"
-    private val mockedPidLabel = mockedLocalizedName(english = mockedPidDocName, greek = mockedGreekPidName)
+    private val mockedPidLabel =
+        mockedLocalizedName(english = mockedPidDocName, greek = mockedGreekPidName)
 
     private val mockedOfferedDocumentsList = listOf(
         mockOfferedDocument()

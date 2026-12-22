@@ -59,7 +59,8 @@ class TestClaimItemId {
 
         // When
         val id = group.encode()
-        val rebuilt = ClaimItemId.Group(docId = "doc", queryId = "q", path = md("ns", "address")).encode()
+        val rebuilt =
+            ClaimItemId.Group(docId = "doc", queryId = "q", path = md("ns", "address")).encode()
         val others = listOf(
             headerItemId("doc", "q"),
             path.itemId("doc", "q"),

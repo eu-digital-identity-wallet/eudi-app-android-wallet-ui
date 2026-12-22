@@ -586,7 +586,12 @@ class TestDocumentDetailsInteractor {
                         issuerDetails = issuerDetails,
                         documentDetailsUi = mockedFullPidUi.copy(
                             documentClaims = listOf(
-                                createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "no_data_item", "0"),
+                                createMdocClaimListItem(
+                                    mockedPidId,
+                                    mockedMdocPidNameSpace,
+                                    "no_data_item",
+                                    "0"
+                                ),
                             ),
                         ),
                         documentIsBookmarked = false,
@@ -796,7 +801,10 @@ class TestDocumentDetailsInteractor {
                 assertEquals("Ταυτότητα", details.documentDetailsUi.documentName)
                 assertEquals("Εκδότης", details.issuerDetails.issuerName)
                 assertEquals(ListItemMainContentDataUi.Text("JAN"), claims.getValue("Όνομα"))
-                assertEquals(ListItemMainContentDataUi.Text("ANDERSSON"), claims.getValue("Family name"))
+                assertEquals(
+                    ListItemMainContentDataUi.Text("ANDERSSON"),
+                    claims.getValue("Family name")
+                )
                 verify(resourceProvider, times(1)).getLocale()
             }
         }

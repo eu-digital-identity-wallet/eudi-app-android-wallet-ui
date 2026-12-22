@@ -170,7 +170,9 @@ class DocumentDetailsViewModel(
                 if (hasDetails) {
                     handleDeepLink(event.deepLink)
                 }
-                if (!hasDetails || detailsLanguageTag != resourceProvider.getLocale().toLanguageTag()) {
+                if (!hasDetails
+                    || detailsLanguageTag != resourceProvider.getLocale().toLanguageTag()
+                ) {
                     getDocumentDetails(event)
                 }
             }

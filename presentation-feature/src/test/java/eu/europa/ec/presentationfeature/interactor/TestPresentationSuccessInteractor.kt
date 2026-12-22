@@ -276,7 +276,10 @@ class TestPresentationSuccessInteractor {
             whenever(walletCorePresentationController.verifierIsFullyVerified).thenReturn(true)
             mockSuccessHeaderStrings()
             mockTransformToUiItemsStrings(resourceProvider)
-            whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"), Locale.ENGLISH)
+            whenever(resourceProvider.getLocale()).thenReturn(
+                Locale.forLanguageTag("el-GR"),
+                Locale.ENGLISH
+            )
 
             // When
             interactor.getUiItems().runFlowTest {
@@ -630,7 +633,8 @@ class TestPresentationSuccessInteractor {
             // When
             interactor.getUiItems().runFlowTest {
                 // Then
-                val result = awaitItem() as PresentationSuccessInteractorGetUiItemsPartialState.Success
+                val result =
+                    awaitItem() as PresentationSuccessInteractorGetUiItemsPartialState.Success
                 val groups = result.documentsUi.single().nestedItems
                 assertEquals(
                     listOf(
@@ -647,7 +651,8 @@ class TestPresentationSuccessInteractor {
             whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
             interactor.getUiItems().runFlowTest {
                 // Then
-                val result = awaitItem() as PresentationSuccessInteractorGetUiItemsPartialState.Success
+                val result =
+                    awaitItem() as PresentationSuccessInteractorGetUiItemsPartialState.Success
                 val groups = result.documentsUi.single().nestedItems
                 assertEquals(
                     listOf(
@@ -656,7 +661,9 @@ class TestPresentationSuccessInteractor {
                     ),
                     groups.map { group -> group.header.mainContentData },
                 )
-                assertEquals(englishGroupIds.reversed(), groups.map { group -> group.header.itemId })
+                assertEquals(
+                    englishGroupIds.reversed(),
+                    groups.map { group -> group.header.itemId })
             }
         }
     }

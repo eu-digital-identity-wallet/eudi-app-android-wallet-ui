@@ -49,7 +49,10 @@ class TestIssuanceSuccessUiConfig {
             fallback = mockedMdlDocName,
             translations = listOf(
                 LocalizedLabel.Translation(locale = null, text = "Driving licence"),
-                LocalizedLabel.Translation(locale = Locale.forLanguageTag("el-GR"), text = "Άδεια οδήγησης"),
+                LocalizedLabel.Translation(
+                    locale = Locale.forLanguageTag("el-GR"),
+                    text = "Άδεια οδήγησης"
+                ),
                 LocalizedLabel.Translation(locale = Locale.FRENCH, text = null),
             ),
         )
