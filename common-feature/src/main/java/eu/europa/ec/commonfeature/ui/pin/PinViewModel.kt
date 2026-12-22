@@ -285,25 +285,21 @@ class PinViewModel(
                 when (it) {
                     is QuickPinInteractorPinValidPartialState.Failed -> {
                         artificialDelay()
-                        when (val lockoutState = interactor.recordPinFailure()) {
-                            is PinLockoutState.Active -> {
-                                setState { copy(isLoading = false) }
-                                startLockoutTick(lockoutState.remaining.inWholeMilliseconds)
-                            }
-
-                            is PinLockoutState.Idle -> {
-                                setState {
-                                    copy(
-                                        quickPinError = it.errorMessage,
-                                        isLoading = false
-                                    )
-                                }
-                            }
+                        setState {
+                            copy(
+                                quickPinError = it.errorMessage,
+                                isLoading = false
+                            )
                         }
                     }
 
+                    is QuickPinInteractorPinValidPartialState.LockedOut -> {
+                        artificialDelay()
+                        setState { copy(isLoading = false) }
+                        startLockoutTick(it.remaining.inWholeMilliseconds)
+                    }
+
                     is QuickPinInteractorPinValidPartialState.Success -> {
-                        interactor.resetPinThrottle()
                         stopLockoutTick()
                         setupEnterPhase()
                     }

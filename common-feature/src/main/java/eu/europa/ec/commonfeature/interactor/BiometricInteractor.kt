@@ -42,10 +42,13 @@ interface BiometricInteractor {
     )
 
     fun launchBiometricSystemScreen()
+
+    /** Counts the attempt before it checks [pin]; see [QuickPinInteractor.isCurrentPinValid]. */
     fun isPinValid(pin: SecurePin): Flow<QuickPinInteractorPinValidPartialState>
 
     suspend fun getPinLockoutState(): PinLockoutState
-    suspend fun recordPinFailure(): PinLockoutState
+
+    /** Clears the counted attempts and the lockout after a successful biometric authentication. */
     suspend fun resetPinThrottle()
 
     /**
@@ -76,9 +79,6 @@ class BiometricInteractorImpl(
 
     override suspend fun getPinLockoutState(): PinLockoutState =
         pinThrottleController.getState()
-
-    override suspend fun recordPinFailure(): PinLockoutState =
-        pinThrottleController.recordFailure()
 
     override suspend fun resetPinThrottle() {
         pinThrottleController.recordSuccess()

@@ -33,6 +33,7 @@ import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import java.io.IOException
@@ -60,22 +61,16 @@ class TestPrefsPinThrottleProvider {
         override val requireDeviceSecure: Boolean = false
     }
 
-    private val provider = PrefsPinThrottleProvider(
-        prefsController = prefs,
-        authenticationConfig = config,
-        logController = logController,
-        bootCount = { boot },
-        elapsedRealtime = { now },
-    )
+    private val provider = createProvider(prefs)
 
     @Test
     fun `Given three failed attempts, When the state is read, Then the first lockout runs`() =
         coroutineRule.runTest {
             // Given
-            repeat(2) { assertEquals(PinLockoutState.Idle, provider.recordFailure()) }
+            repeat(2) { assertEquals(PinLockoutState.Idle, provider.recordAttempt()) }
 
             // When
-            val third = provider.recordFailure()
+            val third = provider.recordAttempt()
             now += 10.seconds.inWholeMilliseconds
             val state = provider.getState()
 
@@ -154,7 +149,7 @@ class TestPrefsPinThrottleProvider {
         }
 
     /**
-     * A failure recorded while a lockout runs, such as one from another screen that read the state
+     * An attempt recorded while a lockout runs, such as one from another screen that read the state
      * before the lockout began, keeps the lockout running.
      */
     @Test
@@ -165,7 +160,7 @@ class TestPrefsPinThrottleProvider {
             now += 10.seconds.inWholeMilliseconds
 
             // When
-            provider.recordFailure()
+            provider.recordAttempt()
 
             // Then
             assertEquals(active(20.seconds, 30.seconds), provider.getState())
@@ -180,7 +175,7 @@ class TestPrefsPinThrottleProvider {
             now += 30.seconds.inWholeMilliseconds
 
             // When
-            val recorded = provider.recordFailure()
+            val recorded = provider.recordAttempt()
             boot += 1
             now = 2_000L
             val state = provider.getState()
@@ -218,18 +213,140 @@ class TestPrefsPinThrottleProvider {
         }
 
     @Test
-    fun `Given preferences that cannot be read, When a failure is recorded, Then the longest lockout applies and no attempt is counted`() =
+    fun `Given preferences that cannot be read, When an attempt is recorded, Then it is refused and the failure is logged`() =
         coroutineRule.runTest {
             // Given
             prefs.failReads = true
 
             // When
-            val recorded = provider.recordFailure()
+            val recorded = provider.recordAttempt()
             prefs.failReads = false
 
             // Then
-            assertEquals(active(5.minutes, 5.minutes), recorded)
+            assertNull(recorded)
             assertNull(prefs.values["PinFailedAttempts"])
+            verify(logController).e(eq("PrefsPinThrottleProvider"), any<IOException>())
+        }
+
+    @Test
+    fun `Given a counter or a lockout level that cannot be read, When an attempt is recorded, Then it is refused and nothing is written`() =
+        coroutineRule.runTest {
+            listOf("PinFailedAttempts", "PinLockoutLevel").forEach { key ->
+                // Given
+                val prefs = FakePrefsController()
+                prefs.failingReadKeys += key
+
+                // When
+                val recorded = createProvider(prefs).recordAttempt()
+
+                // Then
+                assertNull(key, recorded)
+                assertTrue(key, prefs.values.isEmpty())
+            }
+        }
+
+    @Test
+    fun `Given a counter that cannot be written, When attempts are recorded before and after a restart of the app, Then each is refused and logged`() =
+        coroutineRule.runTest {
+            // Given
+            prefs.failingWriteKeys += "PinFailedAttempts"
+
+            // When
+            val recorded = List(4) { provider.recordAttempt() }
+            val recordedAfterRestart = createProvider(prefs).recordAttempt()
+
+            // Then
+            assertTrue(recorded.all { it == null })
+            assertNull(recordedAfterRestart)
+            assertNull(prefs.values["PinFailedAttempts"])
+            verify(logController, times(5)).e(eq("PrefsPinThrottleProvider"), any<IOException>())
+        }
+
+    /**
+     * Each value of the last attempt allowed fails in turn. The attempt is refused and the counter
+     * keeps the attempts before it, so the next attempt that can be stored starts the lockout. It
+     * is the first one again, unless only the counter was left to write.
+     */
+    @Test
+    fun `Given a value of the lockout that cannot be written, When the last attempt allowed is recorded, Then it is refused and the attempts stay counted`() =
+        coroutineRule.runTest {
+            listOf(
+                "PinLockoutStartedAtElapsed",
+                "PinLockoutDuration",
+                "PinLockoutBootCount",
+                "PinLockoutLevel",
+                "PinFailedAttempts",
+            ).forEach { key ->
+                // Given
+                val prefs = FakePrefsController()
+                val provider = createProvider(prefs)
+                repeat(2) { provider.recordAttempt() }
+                prefs.failingWriteKeys += key
+
+                // When
+                val recorded = provider.recordAttempt()
+
+                // Then
+                assertNull(key, recorded)
+                assertEquals(key, 2, prefs.values["PinFailedAttempts"])
+
+                // When
+                prefs.failingWriteKeys.clear()
+                val recordedAgain = provider.recordAttempt()
+
+                // Then
+                val duration = if (key == "PinFailedAttempts") 90.seconds else 30.seconds
+                assertEquals(key, active(duration, duration), recordedAgain)
+                assertEquals(key, recordedAgain, provider.getState())
+            }
+        }
+
+    @Test
+    fun `Given a counter that cannot be cleared, When the last attempt allowed is recorded, Then the lockout already runs`() =
+        coroutineRule.runTest {
+            // Given
+            repeat(2) { provider.recordAttempt() }
+            prefs.failingWriteKeys += "PinFailedAttempts"
+
+            // When
+            val recorded = provider.recordAttempt()
+
+            // Then
+            assertNull(recorded)
+            assertEquals(active(30.seconds, 30.seconds), provider.getState())
+        }
+
+    @Test
+    fun `Given a counter whose write fails with a cancellation the wallet did not ask for, When an attempt is recorded, Then it is refused and the failure is logged`() =
+        coroutineRule.runTest {
+            // Given
+            prefs.failingWriteKeys += "PinFailedAttempts"
+            prefs.failWrite = { throw CancellationException("The write was cancelled") }
+
+            // When
+            val recorded = provider.recordAttempt()
+
+            // Then
+            assertNull(recorded)
+            verify(logController).e(eq("PrefsPinThrottleProvider"), any<CancellationException>())
+        }
+
+    @Test
+    fun `Given a counter written while the caller is cancelled, When an attempt is recorded, Then the cancellation is passed on and nothing is logged`() =
+        coroutineRule.runTest {
+            // Given
+            prefs.failingWriteKeys += "PinFailedAttempts"
+            prefs.failWrite = {
+                currentCoroutineContext().cancel()
+                throw CancellationException("The write was cancelled")
+            }
+
+            // When
+            val error = runCatching { provider.recordAttempt() }.exceptionOrNull()
+
+            // Then
+            assertTrue(error is CancellationException)
+            verifyNoInteractions(logController)
         }
 
     @Test
@@ -273,7 +390,7 @@ class TestPrefsPinThrottleProvider {
             prefs.failingWriteKeys += "PinLockoutStartedAtElapsed"
 
             // When
-            val recorded = provider.recordFailure()
+            val recorded = provider.recordAttempt()
 
             // Then
             assertEquals(PinLockoutState.Idle, recorded)
@@ -338,9 +455,33 @@ class TestPrefsPinThrottleProvider {
             assertNull(prefs.values["PinLockoutBootCount"])
         }
 
+    @Test
+    fun `Given a lockout that cannot be cleared, When a success is recorded, Then the lockout stays and the failure is logged`() =
+        coroutineRule.runTest {
+            // Given
+            lockOut()
+            prefs.failingWriteKeys += "PinLockoutLevel"
+
+            // When
+            provider.recordSuccess()
+
+            // Then
+            assertEquals(active(30.seconds, 30.seconds), provider.getState())
+            assertEquals(1, prefs.values["PinLockoutLevel"])
+            verify(logController).e(eq("PrefsPinThrottleProvider"), any<IOException>())
+        }
+
     private suspend fun lockOut() {
-        repeat(config.maxFailedPinAttempts) { provider.recordFailure() }
+        repeat(config.maxFailedPinAttempts) { provider.recordAttempt() }
     }
+
+    private fun createProvider(prefsController: PrefsController) = PrefsPinThrottleProvider(
+        prefsController = prefsController,
+        authenticationConfig = config,
+        logController = logController,
+        bootCount = { boot },
+        elapsedRealtime = { now },
+    )
 
     private fun active(remaining: Duration, total: Duration) =
         PinLockoutState.Active(remaining = remaining, total = total)
@@ -353,12 +494,13 @@ class TestPrefsPinThrottleProvider {
 
         val values = mutableMapOf<String, Any>()
         var failReads = false
+        val failingReadKeys = mutableSetOf<String>()
         val failingWriteKeys = mutableSetOf<String>()
         var failWrite: suspend () -> Nothing = {
             throw IOException("The preferences cannot be written")
         }
 
-        override suspend fun contains(key: String): Boolean = read { key in values }
+        override suspend fun contains(key: String): Boolean = read(key) { key in values }
 
         override suspend fun clear(key: String) {
             write(key) { values.remove(key) }
@@ -389,19 +531,21 @@ class TestPrefsPinThrottleProvider {
         }
 
         override suspend fun getString(key: String, defaultValue: String): String =
-            read { values[key] as? String ?: defaultValue }
+            read(key) { values[key] as? String ?: defaultValue }
 
         override suspend fun getLong(key: String, defaultValue: Long): Long =
-            read { values[key] as? Long ?: defaultValue }
+            read(key) { values[key] as? Long ?: defaultValue }
 
         override suspend fun getBool(key: String, defaultValue: Boolean): Boolean =
-            read { values[key] as? Boolean ?: defaultValue }
+            read(key) { values[key] as? Boolean ?: defaultValue }
 
         override suspend fun getInt(key: String, defaultValue: Int): Int =
-            read { values[key] as? Int ?: defaultValue }
+            read(key) { values[key] as? Int ?: defaultValue }
 
-        private fun <T> read(value: () -> T): T {
-            if (failReads) throw IOException("The preferences cannot be read")
+        private fun <T> read(key: String, value: () -> T): T {
+            if (failReads || key in failingReadKeys) {
+                throw IOException("The preferences cannot be read")
+            }
             return value()
         }
 

@@ -28,7 +28,9 @@ import eu.europa.ec.businesslogic.extension.safeAsync
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlin.time.Duration
 
 interface QuickPinInteractor {
     val maxFailedPinAttempts: Int
@@ -57,12 +59,15 @@ interface QuickPinInteractor {
         newPin: SecurePin
     ): Flow<QuickPinInteractorSetPinPartialState>
 
+    /**
+     * Counts the attempt, then checks [pin], and clears the count when it is right. When the
+     * attempt cannot be stored, [pin] is not checked and the result is
+     * [QuickPinInteractorPinValidPartialState.Failed], for the right PIN too.
+     */
     fun isCurrentPinValid(pin: SecurePin): Flow<QuickPinInteractorPinValidPartialState>
     suspend fun hasPin(): Boolean
 
     suspend fun getPinLockoutState(): PinLockoutState
-    suspend fun recordPinFailure(): PinLockoutState
-    suspend fun resetPinThrottle()
 }
 
 class QuickPinInteractorImpl(
@@ -79,13 +84,6 @@ class QuickPinInteractorImpl(
 
     override suspend fun getPinLockoutState(): PinLockoutState =
         pinThrottleController.getState()
-
-    override suspend fun recordPinFailure(): PinLockoutState =
-        pinThrottleController.recordFailure()
-
-    override suspend fun resetPinThrottle() {
-        pinThrottleController.recordSuccess()
-    }
 
     private val genericErrorMsg
         get() = resourceProvider.genericErrorMessage()
@@ -171,16 +169,14 @@ class QuickPinInteractorImpl(
     override fun isCurrentPinValid(pin: SecurePin): Flow<QuickPinInteractorPinValidPartialState> =
         flow {
             pin.use { pin ->
-                if (pinStorageController.isPinValid(pin)) {
-                    emit(QuickPinInteractorPinValidPartialState.Success)
-                } else {
-                    emit(
+                when (val lockoutState = pinThrottleController.recordAttempt()) {
+                    null -> emit(
                         QuickPinInteractorPinValidPartialState.Failed(
-                            resourceProvider.getString(
-                                R.string.quick_pin_invalid_error
-                            )
+                            resourceProvider.getString(R.string.quick_pin_attempt_not_saved)
                         )
                     )
+
+                    else -> emitAll(checkCountedPin(pin, lockoutState))
                 }
             }
         }.safeAsync {
@@ -189,6 +185,44 @@ class QuickPinInteractorImpl(
                 it.localizedMessage ?: genericErrorMsg
             )
         }
+
+    /**
+     * Checks [pin], whose attempt is already counted. [lockoutState] is what applies when it is
+     * wrong or the check fails.
+     */
+    private fun checkCountedPin(
+        pin: SecurePin,
+        lockoutState: PinLockoutState
+    ): Flow<QuickPinInteractorPinValidPartialState> =
+        flow {
+            if (pinStorageController.isPinValid(pin)) {
+                pinThrottleController.recordSuccess()
+                emit(QuickPinInteractorPinValidPartialState.Success)
+            } else {
+                emit(
+                    getPinNotValidState(
+                        lockoutState = lockoutState,
+                        errorMessage = resourceProvider.getString(R.string.quick_pin_invalid_error)
+                    )
+                )
+            }
+        }.safeAsync {
+            getPinNotValidState(
+                lockoutState = lockoutState,
+                errorMessage = it.localizedMessage ?: genericErrorMsg
+            )
+        }
+
+    private fun getPinNotValidState(
+        lockoutState: PinLockoutState,
+        errorMessage: String
+    ): QuickPinInteractorPinValidPartialState = when (lockoutState) {
+        is PinLockoutState.Active -> QuickPinInteractorPinValidPartialState.LockedOut(
+            remaining = lockoutState.remaining
+        )
+
+        is PinLockoutState.Idle -> QuickPinInteractorPinValidPartialState.Failed(errorMessage)
+    }
 }
 
 /**
@@ -210,4 +244,7 @@ sealed class QuickPinInteractorSetPinPartialState {
 sealed class QuickPinInteractorPinValidPartialState {
     data object Success : QuickPinInteractorPinValidPartialState()
     data class Failed(val errorMessage: String) : QuickPinInteractorPinValidPartialState()
+
+    /** The PIN was wrong, or its check failed, on the last attempt allowed; a lockout runs now. */
+    data class LockedOut(val remaining: Duration) : QuickPinInteractorPinValidPartialState()
 }

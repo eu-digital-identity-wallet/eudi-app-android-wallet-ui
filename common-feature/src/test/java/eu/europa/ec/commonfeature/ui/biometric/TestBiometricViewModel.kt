@@ -259,7 +259,7 @@ class TestBiometricViewModel {
 
             // Then
             assertEquals(Effect.Navigation.Pop, awaitItem())
-            verify(interactor).resetPinThrottle()
+            verify(interactor, never()).resetPinThrottle()
         }
 
         pin.close()
@@ -598,9 +598,6 @@ class TestBiometricViewModel {
 
     @Test
     fun `Given a wrong PIN error, When the PIN length changes, Then the error is cleared`() = coroutineRule.runTest {
-        // Given
-        whenever(interactor.recordPinFailure()).thenReturn(PinLockoutState.Idle)
-
         // When
         val pin = enterPin("123456", QuickPinInteractorPinValidPartialState.Failed("Wrong PIN"))
 
@@ -612,6 +609,20 @@ class TestBiometricViewModel {
 
         // Then
         assertNull(viewModel.viewState.value.quickPinError)
+
+        pin.close()
+    }
+
+    @Test
+    fun `Given a refused PIN, When the field clears itself, Then the error stays`() = coroutineRule.runTest {
+        // Given
+        val pin = enterPin("123456", QuickPinInteractorPinValidPartialState.Failed("Not saved"))
+
+        // When
+        viewModel.handleEvents(Event.OnQuickPinLengthChanged(0))
+
+        // Then
+        assertEquals("Not saved", viewModel.viewState.value.quickPinError)
 
         pin.close()
     }
@@ -633,9 +644,6 @@ class TestBiometricViewModel {
 
     @Test
     fun `Given attempts remaining, When a wrong PIN is entered, Then the error is shown`() = coroutineRule.runTest {
-        // Given
-        whenever(interactor.recordPinFailure()).thenReturn(PinLockoutState.Idle)
-
         // When
         val pin = enterPin("123456", QuickPinInteractorPinValidPartialState.Failed("Wrong PIN"))
 
@@ -650,11 +658,13 @@ class TestBiometricViewModel {
     @Test
     fun `Given one attempt remaining, When a wrong PIN is entered, Then the lockout starts`() = coroutineRule.runTest {
         // Given
-        whenever(interactor.recordPinFailure()).thenReturn(lockout(30.seconds))
         whenever(interactor.getPinLockoutState()).thenReturn(PinLockoutState.Idle)
 
         // When
-        val pin = enterPin("123456", QuickPinInteractorPinValidPartialState.Failed("Wrong PIN"))
+        val pin = enterPin(
+            "123456",
+            QuickPinInteractorPinValidPartialState.LockedOut(remaining = 30.seconds)
+        )
 
         // Then
         assertTrue(viewModel.viewState.value.isLockedOut)

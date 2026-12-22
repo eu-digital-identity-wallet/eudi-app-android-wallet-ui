@@ -20,6 +20,7 @@ import eu.europa.ec.authenticationlogic.provider.PinLockoutState
 import eu.europa.ec.authenticationlogic.secure.SecurePinImpl
 import eu.europa.ec.commonfeature.interactor.DeviceLockNotice
 import eu.europa.ec.commonfeature.interactor.QuickPinInteractor
+import eu.europa.ec.commonfeature.interactor.QuickPinInteractorPinValidPartialState
 import eu.europa.ec.commonfeature.model.PinFlow
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
@@ -29,6 +30,7 @@ import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import eu.europa.ec.uilogic.component.content.ScreenNavigateAction
 import eu.europa.ec.uilogic.serializer.UiSerializer
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -340,6 +342,66 @@ class TestPinViewModel {
             coroutineRule.testScope.advanceUntilIdle()
         }
 
+    @Test
+    fun `Given the current PIN, When it is right, Then a new PIN is asked for`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.isCurrentPinValid(any()))
+                .thenReturn(flowOf(QuickPinInteractorPinValidPartialState.Success))
+            val viewModel = viewModel(PinFlow.UPDATE)
+
+            // When
+            viewModel.handleEvents(Event.PinEntered(SecurePinImpl("135792")))
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            assertEquals(PinValidationState.ENTER, viewModel.viewState.value.pinState)
+            assertFalse(viewModel.viewState.value.isLockedOut)
+        }
+
+    @Test
+    fun `Given the current PIN, When it is refused, Then the error is shown and the PIN is asked for again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.isCurrentPinValid(any()))
+                .thenReturn(flowOf(QuickPinInteractorPinValidPartialState.Failed(NOT_SAVED)))
+            val viewModel = viewModel(PinFlow.UPDATE)
+
+            // When
+            viewModel.handleEvents(Event.PinEntered(SecurePinImpl("135792")))
+            coroutineRule.testScope.runCurrent()
+            viewModel.handleEvents(Event.OnQuickPinLengthChanged)
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            assertEquals(NOT_SAVED, viewModel.viewState.value.quickPinError)
+            assertEquals(PinValidationState.VALIDATE, viewModel.viewState.value.pinState)
+            assertFalse(viewModel.viewState.value.isLoading)
+            assertFalse(viewModel.viewState.value.isLockedOut)
+        }
+
+    @Test
+    fun `Given the current PIN, When its last attempt allowed is wrong, Then the lockout starts`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.isCurrentPinValid(any())).thenReturn(
+                flowOf(QuickPinInteractorPinValidPartialState.LockedOut(remaining = 30.seconds))
+            )
+            whenever(interactor.getPinLockoutState()).thenReturn(PinLockoutState.Idle)
+            val viewModel = viewModel(PinFlow.UPDATE)
+
+            // When
+            viewModel.handleEvents(Event.PinEntered(SecurePinImpl("135792")))
+            coroutineRule.testScope.advanceTimeBy(1_000.milliseconds)
+
+            // Then
+            assertTrue(viewModel.viewState.value.isLockedOut)
+            assertFalse(viewModel.viewState.value.isLoading)
+            assertEquals(PinValidationState.VALIDATE, viewModel.viewState.value.pinState)
+
+            coroutineRule.testScope.advanceUntilIdle()
+        }
+
     private fun viewModel(pinFlow: PinFlow) = PinViewModel(
         interactor = interactor,
         resourceProvider = resourceProvider,
@@ -353,6 +415,7 @@ class TestPinViewModel {
         const val NO_LOCK = "This device has no screen lock"
         const val LOCK_REQUIRED = "Set a screen lock"
         const val LOCKED_OUT = "Locked out"
+        const val NOT_SAVED = "The attempt could not be saved"
         const val MAX_ATTEMPTS = 3
     }
 }

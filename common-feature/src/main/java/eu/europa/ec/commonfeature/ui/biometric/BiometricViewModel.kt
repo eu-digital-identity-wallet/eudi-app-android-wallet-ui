@@ -60,6 +60,11 @@ sealed class Event : ViewEvent {
     data object Init : Event()
     data object OnResume : Event()
     data class OnQuickPinEntered(val quickPin: SecurePin) : Event()
+
+    /**
+     * [length] is 0 when the field clears itself after a complete PIN. An error shown by then stays
+     * until the user types again.
+     */
     data class OnQuickPinLengthChanged(val length: Int) : Event()
 }
 
@@ -223,7 +228,7 @@ class BiometricViewModel(
             }
 
             is Event.OnQuickPinLengthChanged -> {
-                if (viewState.value.isLockedOut) {
+                if (viewState.value.isLockedOut || event.length == 0) {
                     return
                 }
                 setState {
@@ -275,25 +280,20 @@ class BiometricViewModel(
                 .collect {
                     when (it) {
                         is QuickPinInteractorPinValidPartialState.Failed -> {
-                            when (val lockoutState = biometricInteractor.recordPinFailure()) {
-                                is PinLockoutState.Active -> {
-                                    setState { copy(isLoading = false) }
-                                    startLockoutTick(lockoutState.remaining.inWholeMilliseconds)
-                                }
-
-                                is PinLockoutState.Idle -> {
-                                    setState {
-                                        copy(
-                                            quickPinError = it.errorMessage,
-                                            isLoading = false
-                                        )
-                                    }
-                                }
+                            setState {
+                                copy(
+                                    quickPinError = it.errorMessage,
+                                    isLoading = false
+                                )
                             }
                         }
 
+                        is QuickPinInteractorPinValidPartialState.LockedOut -> {
+                            setState { copy(isLoading = false) }
+                            startLockoutTick(it.remaining.inWholeMilliseconds)
+                        }
+
                         is QuickPinInteractorPinValidPartialState.Success -> {
-                            biometricInteractor.resetPinThrottle()
                             stopLockoutTick()
                             authenticationSuccess()
                         }
