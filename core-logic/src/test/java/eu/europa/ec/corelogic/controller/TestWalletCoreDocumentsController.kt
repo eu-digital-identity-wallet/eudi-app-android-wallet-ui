@@ -23,6 +23,7 @@ import eu.europa.ec.corelogic.config.WalletCoreConfig
 import eu.europa.ec.corelogic.util.mockedDeferredConfig
 import eu.europa.ec.corelogic.util.mockedDocumentOperationState
 import eu.europa.ec.corelogic.worker.WalletWorkScheduler
+import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadata
 import eu.europa.ec.eudi.openid4vci.CredentialOffer
 import eu.europa.ec.eudi.wallet.EudiWallet
 import eu.europa.ec.eudi.wallet.document.DeferredDocument
@@ -55,6 +56,8 @@ import eu.europa.ec.storagelogic.model.RevocationStatus
 import eu.europa.ec.storagelogic.model.RevokedDocument
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,6 +92,7 @@ import org.mockito.kotlin.whenever
 import java.net.URL
 import java.net.URLEncoder
 import java.security.cert.CertificateExpiredException
+import java.util.Locale
 
 class TestWalletCoreDocumentsController {
 
@@ -675,6 +679,69 @@ class TestWalletCoreDocumentsController {
             // Then
             assertTrue(controller.hasReIssuanceFailed("pid"))
             assertFalse(controller.hasReIssuanceFailed("otherPid"))
+        }
+
+    /**
+     * 1. The first issuer does not answer yet and the second one cannot be reached.
+     * 2. Then the first one cannot be reached either.
+     *
+     * Expected result:
+     * The second issuer is asked while the first one is still awaited, and the reason shown is that
+     * of the first issuer in the configured order.
+     */
+    @Test
+    fun `Given an issuer that is slow, When the documents on offer are fetched, Then the other issuer is asked at the same time`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            val firstAnswer = CompletableDeferred<Result<CredentialIssuerMetadata>>()
+            whenever(firstIssuerManager.getIssuerMetadata(any()))
+                .doSuspendableAnswer { firstAnswer.await() }
+            whenever(configuredIssuerManager.getIssuerMetadata(any()))
+                .doSuspendableAnswer { Result.failure(IllegalStateException("second")) }
+
+            // When
+            val result = coroutineRule.testScope.async {
+                controller.getScopedDocuments(Locale.ENGLISH)
+            }
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            verify(configuredIssuerManager).getIssuerMetadata(CONFIGURED_ISSUER)
+
+            // When
+            firstAnswer.complete(Result.failure(IllegalStateException("first")))
+
+            // Then
+            assertEquals(
+                FetchScopedDocumentsPartialState.Failure(errorMessage = "first"),
+                result.await()
+            )
+        }
+
+    /**
+     * 1. The request to the first issuer is cancelled inside the library, as a time limit does.
+     * 2. The second issuer is not trusted.
+     *
+     * Expected result:
+     * Only the first issuer fails, so the answer of the second one is reported.
+     */
+    @Test
+    fun `Given an issuer whose request is cut off, When the documents on offer are fetched, Then the other issuer keeps its result`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            whenever(firstIssuerManager.getIssuerMetadata(any()))
+                .doSuspendableAnswer { throw CancellationException("cut off") }
+            whenever(configuredIssuerManager.getIssuerMetadata(any())).doSuspendableAnswer {
+                Result.failure(IssuerNotTrustedException(message = "untrusted"))
+            }
+
+            // When
+            val result = controller.getScopedDocuments(Locale.ENGLISH)
+
+            // Then
+            assertEquals(FetchScopedDocumentsPartialState.NoTrustedIssuers, result)
         }
 
     /**
