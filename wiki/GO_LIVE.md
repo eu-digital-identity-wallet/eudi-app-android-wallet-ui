@@ -738,11 +738,16 @@ next successful status check. Before your first update that changes the database
        DatabaseService.DATABASE_NAME
    )
        .openHelperFactory(SupportOpenHelperFactory(key))
+       .withDurableWrites()
        .addMigrations(MIGRATION_6_7)
        .build()
    ```
 
 3. Test each migration with a filled database, and test the update from your last release.
+
+**Writes.** `withDurableWrites()` has every write on disk before it returns, so a sudden loss of power does
+not undo a history entry that was written. The database has no write-ahead log and therefore one
+connection, so this applies to every write. Keep it if you change how the database is opened.
 
 **Transaction history.** The history is a legal record of what the user shared, received and signed. Keep
 it until the user resets or removes the wallet.

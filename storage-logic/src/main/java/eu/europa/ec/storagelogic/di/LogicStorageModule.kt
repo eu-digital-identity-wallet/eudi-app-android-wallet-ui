@@ -27,6 +27,7 @@ import eu.europa.ec.storagelogic.dao.IssuerTrustDao
 import eu.europa.ec.storagelogic.dao.RevokedDocumentDao
 import eu.europa.ec.storagelogic.dao.StatusRefreshFailureDao
 import eu.europa.ec.storagelogic.dao.TransactionLogDao
+import eu.europa.ec.storagelogic.extension.withDurableWrites
 import eu.europa.ec.storagelogic.service.DatabaseEraser
 import eu.europa.ec.storagelogic.service.DatabaseService
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,7 @@ fun provideAppDatabase(
         DatabaseService.DATABASE_NAME
     )
         .openHelperFactory(SupportOpenHelperFactory(key))
+        .withDurableWrites()
         .fallbackToDestructiveMigration(true)
         .build()
 }
