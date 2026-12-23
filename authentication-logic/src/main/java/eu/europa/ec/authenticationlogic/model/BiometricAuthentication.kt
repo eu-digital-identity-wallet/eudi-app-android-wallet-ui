@@ -16,7 +16,8 @@
 
 package eu.europa.ec.authenticationlogic.model
 
-import com.google.gson.annotations.SerializedName
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 /**
  * Data class used to represent the Biometric information saved in shared preferences and are needed
@@ -26,8 +27,9 @@ import com.google.gson.annotations.SerializedName
  * @param encryptedString       The random String encrypted with biometric cipher and in base64 form.
  * @param ivString              The iv used in biometric cipher in base64 form.
  */
+@Serializable
 data class BiometricAuthentication(
-    @SerializedName("random") val randomString: String,
-    @SerializedName("encrypted") val encryptedString: String,
-    @SerializedName("iv") val ivString: String,
+    @SerialName("random") val randomString: String,
+    @SerialName("encrypted") val encryptedString: String,
+    @SerialName("iv") val ivString: String,
 )

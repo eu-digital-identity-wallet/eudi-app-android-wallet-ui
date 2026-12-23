@@ -45,7 +45,6 @@ timber = "5.0.1"
 
 # Other libraries
 androidDesugarJdkLibs = "2.1.5"
-gson = "2.15.0"
 material = "1.14.0"
 sqlcipher = "4.22.0"
 zxing = "3.6.0"
@@ -144,7 +143,6 @@ timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "tim
 
 # Other libraries
 android-desugarJdkLibs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "androidDesugarJdkLibs" }
-gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
 zxing = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
