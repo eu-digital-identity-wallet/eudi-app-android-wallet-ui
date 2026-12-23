@@ -16,7 +16,9 @@
 
 package eu.europa.ec.corelogic.service
 
+import android.os.Bundle
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
+import eu.europa.ec.corelogic.controller.RemotePresentationStatus
 import eu.europa.ec.corelogic.di.WalletCoreScope
 import eu.europa.ec.corelogic.di.getOrCreateKoinScope
 import eu.europa.ec.eudi.iso18013.transfer.TransferManager
@@ -24,11 +26,14 @@ import eu.europa.ec.eudi.wallet.EudiWallet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.inject
+import org.multipaz.nfc.Nfc
+import org.multipaz.nfc.ResponseApdu
 import eu.europa.ec.eudi.iso18013.transfer.engagement.NfcEngagementService as BaseService
 
 class NfcEngagementService : BaseService() {
 
     private val prefKeys: PrefKeys by inject()
+    private val remotePresentationStatus: RemotePresentationStatus by inject()
 
     private val wallet: EudiWallet by lazy {
         val sessionId = runBlocking(Dispatchers.IO) { prefKeys.getSessionId() }
@@ -40,4 +45,14 @@ class NfcEngagementService : BaseService() {
 
     override val transferManager: TransferManager
         get() = wallet.transferManager
+
+    /**
+     * Refuses the reader during a remote presentation, as the library does during a proximity one.
+     */
+    override fun processCommandApdu(commandApdu: ByteArray, extras: Bundle?): ByteArray =
+        if (remotePresentationStatus.isInProgress) {
+            ResponseApdu(Nfc.RESPONSE_STATUS_ERROR_FILE_OR_APPLICATION_NOT_FOUND).encode()
+        } else {
+            super.processCommandApdu(commandApdu, extras)
+        }
 }

@@ -1062,6 +1062,7 @@ Test cases:
 | Online | Transaction data that the wallet cannot show | The request is declined. |
 | Apps and websites | Request through the Digital Credentials API, with the setting on and off | Answered, or declined. |
 | In person | QR code and NFC, with Bluetooth | The reader receives the data. |
+| In person | NFC contact while an online request is open, and again after it | Refused, and the online request is not affected. Afterwards NFC works. |
 | In person | Reader without authentication | A warning, or refused, as you decided. |
 | In person | Reader whose authentication fails | "Presentation blocked". Nothing is sent. |
 | In person | Leave the app or turn the screen off at the QR code | The session ends and the screen closes. |

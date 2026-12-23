@@ -32,6 +32,7 @@ import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -40,6 +41,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -48,7 +50,9 @@ import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.inOrder
@@ -73,6 +77,7 @@ import org.multipaz.trustmanagement.TrustMetadata
 import org.robolectric.RobolectricTestRunner
 import java.net.URI
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -98,6 +103,8 @@ class TestWalletCorePresentationController {
     @Mock
     private lateinit var eudiWallet: EudiWallet
 
+    private lateinit var remotePresentationStatus: RemotePresentationStatus
+
     private lateinit var controller: WalletCorePresentationController
 
     private lateinit var closeable: AutoCloseable
@@ -112,11 +119,13 @@ class TestWalletCorePresentationController {
         whenever(resourceProvider.getLocale()).thenReturn(Locale.US)
         whenever(walletCoreConfig.readerAuthenticationEnforcement)
             .thenReturn(ReaderAuthenticationEnforcement.ENFORCE_IF_PRESENT)
+        remotePresentationStatus = RemotePresentationStatus()
         controller = WalletCorePresentationControllerImpl(
             resourceProvider = resourceProvider,
             prefKeys = prefKeys,
             walletCoreConfig = walletCoreConfig,
             logController = logController,
+            remotePresentationStatus = remotePresentationStatus,
             dispatcher = Dispatchers.Default,
             walletCore = eudiWallet,
         )
@@ -519,6 +528,7 @@ class TestWalletCorePresentationController {
         // Given
         controller.setConfig(remoteConfig)
         receiveEach(processedRequest(hasReaderAuthentication = false))
+        clearInvocations(eudiWallet)
 
         // When
         controller.declineRequest()
@@ -876,9 +886,285 @@ class TestWalletCorePresentationController {
             )
         }
 
+    @Test
+    fun `Given an OpenID4VP request, When it is opened, Then a proximity session is stopped first and it is in progress`() {
+        // Given
+        controller.setConfig(remoteConfig)
+
+        // When
+        receiveEach(processedRequest())
+        awaitOpenId4VpStart()
+
+        // Then
+        assertTrue(remotePresentationStatus.isInProgress)
+        inOrder(eudiWallet) {
+            verify(eudiWallet).addTransferEventListener(any())
+            verify(eudiWallet).stopProximityPresentation()
+            verify(eudiWallet).startRemotePresentation(any(), anyOrNull())
+        }
+    }
+
+    @Test
+    fun `Given a DC API request, When it is opened, Then a proximity session is stopped first and it is in progress`() {
+        // Given
+        controller.setConfig(dcApiConfig)
+
+        // When
+        receiveEach(processedRequest())
+        awaitDcApiStart()
+
+        // Then
+        assertTrue(remotePresentationStatus.isInProgress)
+        inOrder(eudiWallet) {
+            verify(eudiWallet).addTransferEventListener(any())
+            verify(eudiWallet).stopProximityPresentation()
+            verify(eudiWallet).startDCAPIPresentation(any())
+        }
+    }
+
+    @Test
+    fun `Given a proximity presentation, When a request arrives, Then no remote presentation is in progress and nothing is stopped`() {
+        // When
+        receiveEach(processedRequest())
+
+        // Then
+        assertFalse(remotePresentationStatus.isInProgress)
+        verify(eudiWallet, never()).stopProximityPresentation()
+    }
+
+    @Test
+    fun `Given a proximity presentation, When a reader connects, Then the connection is reported and its session stays`() =
+        runBlocking {
+            // Given
+            receiveEach()
+
+            // When
+            registeredListener().onTransferEvent(TransferEvent.Connected)
+
+            // Then
+            assertEquals(
+                TransferEventPartialState.Connected,
+                withTimeout(EVENT_TIMEOUT) { controller.events.first() },
+            )
+            verify(eudiWallet, never()).stopProximityPresentation()
+        }
+
+    @Test
+    fun `Given a remote presentation, When it is stopped, Then it is no longer in progress`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            receiveEach(processedRequest())
+
+            // When
+            controller.stopPresentation()
+
+            // Then
+            awaitNoRemotePresentation()
+        }
+
+    @Test
+    fun `Given a remote request that cannot be opened, When it fails, Then it is no longer in progress`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            whenever(eudiWallet.startRemotePresentation(any(), anyOrNull()))
+                .thenThrow(IllegalStateException("Not supported scheme"))
+
+            // When
+            val state = withTimeout(EVENT_TIMEOUT) { controller.events.first() }
+
+            // Then
+            assertEquals(TransferEventPartialState.Error(error = "Not supported scheme"), state)
+            awaitNoRemotePresentation()
+        }
+
+    @Test
+    fun `Given a newer remote presentation, When the earlier one ends, Then one is still in progress`() {
+        // Given
+        val newer = mock<WalletCorePresentationController>()
+        remotePresentationStatus.start(controller)
+        remotePresentationStatus.start(newer)
+
+        // When
+        remotePresentationStatus.end(controller)
+
+        // Then
+        assertTrue(remotePresentationStatus.isInProgress)
+    }
+
+    @Test
+    fun `Given an approved OpenID4VP request, When a reader still connects, Then the request is declined and nothing is sent`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            approve(receiveEach(processedRequest()).single())
+            awaitOpenId4VpStart()
+            val listener = registeredListener()
+            clearInvocations(eudiWallet)
+
+            // When
+            listener.onTransferEvent(TransferEvent.Connected)
+
+            // Then
+            assertEquals(
+                TransferEventPartialState.Error(error = "error"),
+                withTimeout(EVENT_TIMEOUT) { controller.events.take(2).toList() }.last(),
+            )
+            assertEquals(
+                SendRequestedDocumentsPartialState.Failure(error = "error"),
+                controller.sendRequestedDocuments(),
+            )
+            inOrder(eudiWallet) {
+                verify(eudiWallet).stopProximityPresentation()
+                verify(eudiWallet).rejectRemotePresentation()
+            }
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given an approved DC API request, When a reader still connects, Then the request ends and nothing is sent`() =
+        runBlocking {
+            // Given
+            controller.setConfig(dcApiConfig)
+            approve(receiveEach(processedRequest()).single())
+            awaitDcApiStart()
+            val listener = registeredListener()
+            clearInvocations(eudiWallet)
+
+            // When
+            listener.onTransferEvent(TransferEvent.Connected)
+
+            // Then
+            assertEquals(
+                TransferEventPartialState.Error(error = "error"),
+                withTimeout(EVENT_TIMEOUT) { controller.events.take(2).toList() }.last(),
+            )
+            assertEquals(
+                SendRequestedDocumentsPartialState.Failure(error = "error"),
+                controller.sendRequestedDocuments(),
+            )
+            verify(eudiWallet).stopProximityPresentation()
+            verify(eudiWallet, never()).rejectRemotePresentation()
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given a response that is being generated, When a reader still connects, Then nothing is sent`() =
+        runBlocking {
+            // Given
+            val request = processedRequest()
+            controller.setConfig(remoteConfig)
+            approve(receiveEach(request).single())
+            awaitOpenId4VpStart()
+            val listener = registeredListener()
+            whenever(request.generateResponse(any(), any())).thenAnswer {
+                listener.onTransferEvent(TransferEvent.Connected)
+                ResponseResult.Success(response = mock<Response>())
+            }
+
+            // When
+            val state = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(SendRequestedDocumentsPartialState.Failure(error = "error"), state)
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given a remote request that has not arrived, When a reader still connects, Then only its session ends`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            receiveEach()
+            awaitOpenId4VpStart()
+            val listener = registeredListener()
+            clearInvocations(eudiWallet)
+
+            // When
+            listener.onTransferEvent(TransferEvent.Connected)
+            listener.onTransferEvent(
+                TransferEvent.RequestReceived(
+                    processedRequest = processedRequest(),
+                    request = mock<Request>(),
+                )
+            )
+
+            // Then
+            verify(eudiWallet).stopProximityPresentation()
+            verify(eudiWallet, never()).rejectRemotePresentation()
+            approve(withTimeout(EVENT_TIMEOUT) { controller.events.first() })
+            assertEquals(
+                SendRequestedDocumentsPartialState.RequestSent,
+                controller.sendRequestedDocuments(),
+            )
+        }
+
+    @Test
+    fun `Given an answered remote request, When a reader still connects, Then the result is still reported`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            approve(receiveEach(processedRequest()).single())
+            controller.sendRequestedDocuments()
+            val listener = registeredListener()
+
+            // When
+            listener.onTransferEvent(TransferEvent.Connected)
+            listener.onTransferEvent(TransferEvent.ResponseSent)
+
+            // Then
+            val states = withTimeout(EVENT_TIMEOUT) { controller.events.take(2).toList() }
+            assertTrue(states.first() is TransferEventPartialState.RequestReceived)
+            assertEquals(TransferEventPartialState.ResponseSent, states.last())
+            verify(eudiWallet, never()).rejectRemotePresentation()
+        }
+
+    @Test
+    fun `Given a reader that connected after the answer, When the user tries again, Then nothing more is sent`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            approve(receiveEach(processedRequest()).single())
+            controller.sendRequestedDocuments()
+            registeredListener().onTransferEvent(TransferEvent.Connected)
+
+            // When
+            val state = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(SendRequestedDocumentsPartialState.Failure(error = "error"), state)
+            verify(eudiWallet).sendResponse(any())
+        }
+
+    private fun awaitOpenId4VpStart() {
+        verify(eudiWallet, timeout(EVENT_TIMEOUT.inWholeMilliseconds))
+            .startRemotePresentation(any(), anyOrNull())
+    }
+
+    private fun awaitDcApiStart() {
+        verify(eudiWallet, timeout(EVENT_TIMEOUT.inWholeMilliseconds))
+            .startDCAPIPresentation(any())
+    }
+
+    private fun registeredListener(): TransferEvent.Listener {
+        val listener = argumentCaptor<TransferEvent.Listener>()
+        verify(eudiWallet).addTransferEventListener(listener.capture())
+        return listener.firstValue
+    }
+
+    private suspend fun awaitNoRemotePresentation() = withTimeout(EVENT_TIMEOUT) {
+        while (remotePresentationStatus.isInProgress) delay(10.milliseconds)
+    }
+
     private val remoteConfig = PresentationControllerConfig.OpenId4VP(
         uri = "eudi-openid4vp://verifier.example",
         initiator = "initiator",
+    )
+
+    private val dcApiConfig = PresentationControllerConfig.DcApi(
+        initiator = "initiator",
+        startIntent = mock(),
     )
 
     private val mockedRedirectUri = URI("https://verifier.example/result")

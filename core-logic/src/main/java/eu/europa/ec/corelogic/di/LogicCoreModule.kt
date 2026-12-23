@@ -26,6 +26,7 @@ import eu.europa.ec.businesslogic.extension.deleteContents
 import eu.europa.ec.businesslogic.provider.UuidProvider
 import eu.europa.ec.corelogic.config.WalletCoreConfig
 import eu.europa.ec.corelogic.config.WalletCoreConfigImpl
+import eu.europa.ec.corelogic.controller.RemotePresentationStatus
 import eu.europa.ec.corelogic.controller.WalletCoreDCAPIRegistrationController
 import eu.europa.ec.corelogic.controller.WalletCoreDCAPIRegistrationControllerImpl
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
@@ -104,6 +105,7 @@ val logicCoreModule = module {
     factoryOf(::provideWalletCoreDocumentsController)
     factoryOf(::provideWalletCoreResetController)
     singleOf(::provideWalletResetStatus)
+    singleOf(::provideRemotePresentationStatus)
     singleOf(::provideWalletWorkScheduler)
     singleOf(::provideWalletDocumentOperationController)
     singleOf(::provideDeferredIssuanceScheduler)
@@ -332,6 +334,8 @@ fun provideWalletCoreResetController(
 
 fun provideWalletResetStatus(): WalletResetStatus = WalletResetStatus()
 
+fun provideRemotePresentationStatus(): RemotePresentationStatus = RemotePresentationStatus()
+
 /**
  * A single instance: operation coordination owns process-wide state shared by the document
  * controller instances.
@@ -388,12 +392,14 @@ fun provideWalletCorePresentationController(
     prefKeys: PrefKeys,
     walletCoreConfig: WalletCoreConfig,
     logController: LogController,
+    remotePresentationStatus: RemotePresentationStatus,
 ): WalletCorePresentationController =
     WalletCorePresentationControllerImpl(
         resourceProvider = resourceProvider,
         prefKeys = prefKeys,
         walletCoreConfig = walletCoreConfig,
         logController = logController,
+        remotePresentationStatus = remotePresentationStatus,
     )
 
 /**
