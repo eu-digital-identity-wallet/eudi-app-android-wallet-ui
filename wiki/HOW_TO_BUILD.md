@@ -25,7 +25,7 @@ follow [the go-live guide](GO_LIVE.md).
 Install or prepare:
 
 * Android Studio, preferably the current stable version.
-* Android SDK Platform 37.1, because the project currently compiles with `compileSdk = 37` and
+* Android SDK Platform 37.1, because the project compiles with `compileSdk = 37` and
   `compileSdkMinor = 1`. The Android Gradle Plugin installs it on the first build if the SDK
   licenses are accepted.
 * Android SDK Build Tools compatible with Android Gradle Plugin used in `gradle/libs.versions.toml`.
@@ -34,21 +34,16 @@ Install or prepare:
 * Git.
 * A physical Android device or emulator running Android 10/API 29 or higher.
 
-You do not need to install Gradle separately. Use the checked-in Gradle wrapper:
+You do not need to install Gradle separately. Use the checked-in Gradle wrapper. The commands on this
+page are for macOS and Linux. On Windows, use `gradlew.bat` instead of `./gradlew`.
 
-```powershell
-.\gradlew.bat --version
-```
-
-On macOS/Linux:
-
-```bash
+```shell
 ./gradlew --version
 ```
 
 Clone and open the project:
 
-```bash
+```shell
 git clone https://github.com/eu-digital-identity-wallet/eudi-app-android-wallet-ui.git
 cd eudi-app-android-wallet-ui
 ```
@@ -57,7 +52,7 @@ Then open the folder in Android Studio.
 
 ## Build variants
 
-The application currently has two product flavors:
+The application has two product flavors:
 
 * `dev`: development/reference service configuration. The application ID has the `.dev` suffix.
 * `demo`: demo/reference service configuration.
@@ -84,31 +79,30 @@ modules.
 
 ## Build commands
 
-From the project root on Windows:
+From the project root:
 
-```powershell
-.\gradlew.bat :app:assembleDevDebug
-.\gradlew.bat :app:assembleDemoDebug
+```shell
+./gradlew :app:assembleDevDebug
+./gradlew :app:assembleDemoDebug
 ```
 
 Release builds:
 
-```powershell
-.\gradlew.bat :app:assembleDevRelease
-.\gradlew.bat :app:assembleDemoRelease
+```shell
+./gradlew :app:assembleDevRelease
+./gradlew :app:assembleDemoRelease
 ```
-
-On macOS/Linux, replace `.\gradlew.bat` with `./gradlew`.
 
 Run tests and checks:
 
-```powershell
-.\gradlew.bat test
-.\gradlew.bat lint
-.\gradlew.bat dependencyCheckAnalyze
+```shell
+./gradlew test
+./gradlew lint
+./gradlew dependencyCheckAnalyze
 ```
 
-`dependencyCheckAnalyze` reads `NVD_API_KEY` from `local.properties` or the environment.
+`dependencyCheckAnalyze` reads `NVD_API_KEY` from `local.properties` or the environment. Prefer the
+environment: a value in `local.properties` is also written to the app's `BuildConfig`.
 
 APK outputs are created under:
 
@@ -123,48 +117,34 @@ app/build/outputs/apk/dev/debug/app-dev-debug.apk
 app/build/outputs/apk/demo/release/app-demo-release.apk
 ```
 
-Release signing is configured in `app/build.gradle.kts`. The current reference setup expects a
-keystore file at the project root named `sign` and reads signing values from `local.properties` or
-environment variables. In the current Gradle file, `storePassword` is read from the same
-`androidKeyPassword` / `ANDROID_KEY_PASSWORD` value used for `keyPassword`; if your keystore uses a
-separate store password, update the Gradle signing config before building release artifacts. For
-production signing, see [GO_LIVE.md](GO_LIVE.md#release-signing).
+Release signing is configured in `app/build.gradle.kts`. It expects a keystore file named `sign` in the
+project root, and reads two values from `local.properties` or the environment:
+
+| `local.properties` | Environment variable | Value |
+|---|---|---|
+| `androidKeyAlias` | `ANDROID_KEY_ALIAS` | The alias of the key |
+| `androidKeyPassword` | `ANDROID_KEY_PASSWORD` | The password of both the keystore and the key |
+
+Use the environment variables for a real release key. Every value in `local.properties`, except `sdk.*`, is
+also written to the `BuildConfig` of the library modules, so anyone who has a debug build can read it. To
+keep a value in the file, first add its name to `ignoreList` in `AndroidLibraryConventionPlugin.kt`.
+
+If your keystore has a password of its own, change the signing config first. For production signing, see
+[GO_LIVE.md](GO_LIVE.md#release-signing).
 
 ## Running with remote services
 
-The app is configured through `WalletCoreConfigImpl.kt` files in the `core-logic` module:
-
-* `core-logic/src/dev/java/eu/europa/ec/corelogic/config/WalletCoreConfigImpl.kt`
-* `core-logic/src/demo/java/eu/europa/ec/corelogic/config/WalletCoreConfigImpl.kt`
-
-The current `dev` flavor uses reference development services similar to:
-
-```kotlin
-issuerUrl = "https://ec.dev.issuer.eudiw.dev"
-issuerUrl = "https://dev.issuer-backend.eudiw.dev"
-
-override val walletProviderHost: String
-    get() = "https://dev.wallet-provider.eudiw.dev"
-```
-
-The current `demo` flavor uses reference demo services similar to:
-
-```kotlin
-issuerUrl = "https://issuer.eudiw.dev"
-issuerUrl = "https://issuer-backend.eudiw.dev"
-
-override val walletProviderHost: String
-    get() = "https://wallet-provider.eudiw.dev"
-```
-
-These values are suitable for reference/demo testing only. They are not production values.
+Each flavor is configured to use the hosted reference services: `dev` the development services, and
+`demo` the demonstration services. The addresses are in the flavor's `WalletCoreConfigImpl.kt`; see
+[Issuers](CONFIGURATION.md#issuers) and
+[Wallet Provider attestation](CONFIGURATION.md#wallet-provider-attestation). They are for testing only.
 
 To run the app against the hosted services:
 
 1. Select `devDebug` or `demoDebug`.
 2. Connect a device or start an emulator.
 3. Run the `:app` configuration from Android Studio, or install the APK with `adb install`.
-4. Follow the user flows in the root `README.md`.
+4. Follow the user flows in the [README](../README.md#how-to-use-the-application).
 
 ## Running with local services
 
@@ -175,45 +155,20 @@ To test against services running on your own workstation, start the required ser
 * [Web Verifier Endpoint](https://github.com/eu-digital-identity-wallet/eudi-srv-web-verifier-endpoint-23220-4-kt)
 * a wallet-provider service, or keep the hosted `walletProviderHost`
 
-Then update the selected flavor's `WalletCoreConfigImpl.kt`. Keep the flavor's other settings
-(for example `logoOrigins` and `withSupportedCredentialReusePolicies`), which the short example below
-leaves out.
+Then change these two values in the `WalletCoreConfigImpl.kt` of the flavor you build, and keep the
+others. [Issuers](CONFIGURATION.md#issuers) describes the complete entry.
 
-For an emulator, use `10.0.2.2` to reach services running on the host machine. Include the scheme
-and port used by the local service:
+| Value | Emulator | Physical device |
+|---|---|---|
+| `issuerUrl` in `issuersConfig` | `https://10.0.2.2:8443` | `https://192.168.1.50:8443` |
+| `walletProviderHost` | `https://10.0.2.2:8444` | `https://192.168.1.50:8444` |
 
-```kotlin
-override val issuersConfig: List<VciConfig>
-    get() = listOf(
-        VciConfig(
-            issuerUrl = "https://10.0.2.2:8443",
-            config = OpenId4VciManager.Config.Builder()
-                .withClientAuthenticationType(
-                    OpenId4VciManager.ClientAuthenticationType.AttestationBased(
-                        clientId = "eudiw-abca"
-                    )
-                )
-                .withAuthFlowRedirectionURI(BuildConfig.ISSUE_AUTHORIZATION_DEEPLINK)
-                .withParUsage(OpenId4VciManager.Config.ParUsage.IF_SUPPORTED)
-                .withDPopConfig(DPopConfig.Default)
-                .build(),
-            order = 0
-        )
-    )
-
-override val walletProviderHost: String
-    get() = "https://10.0.2.2:8444"
-```
-
-For a physical device, use the host computer's LAN IP address instead, and add that address (or the
-development DNS name) as a `<domain>` in the debug network security config described below:
-
-```kotlin
-issuerUrl = "https://192.168.1.50:8443"
-```
+The ports and the device's address are examples. Use the ports of your services and the LAN IP address of
+your computer. Add that address, or your development DNS name, as a `<domain>` in the debug network
+security config described below.
 
 The issuer/verifier metadata, redirect URIs, and wallet deep links must match the app's configured
-schemes and hosts. See [CONFIGURATION.md](CONFIGURATION.md) for those values.
+schemes and hosts. See [Deep link schemes](CONFIGURATION.md#deep-link-schemes) for those values.
 
 `issuerUrl` must be exactly the `credential_issuer` value the local issuer publishes in its offers and
 metadata, so configure the issuer with the address the device uses, for example
@@ -225,7 +180,7 @@ signed with a certificate on the `wrpacProviders` list, and a PID issuer must be
 The hosted development lists do not contain your services, so point `loteLocations` at lists that do,
 and pass the certificate that signs those lists, or a CA that issues only list-signing certificates, to
 `loteSignerTrustAnchors(...)` (see
-[CONFIGURATION.md](CONFIGURATION.md#general-configuration)). With *Check Registration
+[Trusted lists](CONFIGURATION.md#trusted-lists)). With *Check Registration
 Certificates* on, the issuer also needs a registration certificate on `wrprcProviders`. A local
 verifier's access certificate, and a proximity reader's reader-authentication certificate, must
 chain to an entry on `wrpacProviders`; otherwise the wallet shows "Presentation blocked".
@@ -285,8 +240,8 @@ Recommended local-development approach:
    </network-security-config>
    ```
 
-6. Keep the release network security config strict. The existing production-facing base config should
-   keep `cleartextTrafficPermitted="false"` and should not trust debug-only anchors.
+6. Leave `network-logic/src/main/res/xml/network_security_config.xml` as it is. It applies to release
+   builds, refuses cleartext traffic, and must not trust a debug-only certificate.
 
 If you need an emergency trust-all client for a short local experiment, keep it outside committed
 source or behind an explicit debug-only source set that cannot be compiled into release. Remove it
@@ -297,5 +252,6 @@ before opening a pull request.
 The hosted reference values, local IP addresses, self-signed certificates, debug CAs, and demo trust
 anchors described here are not production configuration.
 
-Before launching a real wallet, create a dedicated production flavor, replace all endpoints and
-trust anchors, verify signing and release checks, and follow [GO_LIVE.md](GO_LIVE.md).
+Before launching a real wallet, create a production flavor, replace all endpoints and trust anchors, and
+follow [GO_LIVE.md](GO_LIVE.md). Its [automated checks](GO_LIVE.md#automated-checks) find code that
+accepts every certificate, and local addresses that were left behind.

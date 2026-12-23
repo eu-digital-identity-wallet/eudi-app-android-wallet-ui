@@ -4,8 +4,7 @@ This guide explains how an integrator rebrands and rethemes the reference applic
 colors, fonts, shapes, logos, the launcher icon, the app name, and the splash screen — and how to
 verify the result.
 
-It expands the short [Theme configuration](CONFIGURATION.md#theme-configuration) summary in the main
-configuration document.
+[CONFIGURATION.md](CONFIGURATION.md) describes the other settings of the app.
 
 ## Table of contents
 
@@ -27,9 +26,7 @@ configuration document.
 
 ## Architecture overview
 
-Branding is split across **three layers** — make sure you address all three when rebranding. The
-[Theme configuration](CONFIGURATION.md#theme-configuration) summary in the configuration document
-links here for the full detail.
+Branding is split across **three layers** — make sure you address all three when rebranding.
 
 | Layer | What it covers | Where it lives |
 | --- | --- | --- |
@@ -308,7 +305,7 @@ The package / application id is set in `app/build.gradle.kts` (`applicationId`),
 suffix applied to the `dev` flavor via `AppFlavor.kt`. Use a reverse-DNS id you own, e.g.
 `eu.example.wallet`. **Do not change it after public release** unless you intend to publish a
 separate app. See the production table in
-[CONFIGURATION.md](CONFIGURATION.md#production-configuration-reference).
+[CONFIGURATION.md](CONFIGURATION.md#production-reference).
 
 ## Brand strings
 
@@ -398,9 +395,8 @@ exposes its own `ThemeManager.Builder` (colors + typography) under
 `eu.europa.ec.eudi.rqesui.infrastructure.theme`. This is optional and is intentionally left out of
 the reference app.
 
-See the RQES subsection under
-[General configuration](CONFIGURATION.md#general-configuration) for where `RQESConfigImpl` is wired
-per flavor.
+See [Remote signing (RQES)](CONFIGURATION.md#remote-signing-rqes) for the other settings of
+`RQESConfigImpl`.
 
 ## Advanced: runtime and white-label theming
 
@@ -457,4 +453,4 @@ this path.
 * [ ] RQES signing flow reviewed — either matching your brand (if you chose to override its theme) or with the SDK default deemed acceptable.
 * [ ] RTL verified (`android:supportsRtl="true"` is set).
 * [ ] No demo/dev branding, trust anchors, or endpoints left in the production build — see
-      [GO_LIVE.md](GO_LIVE.md).
+      the [automated checks](GO_LIVE.md#automated-checks) in GO_LIVE.md.
