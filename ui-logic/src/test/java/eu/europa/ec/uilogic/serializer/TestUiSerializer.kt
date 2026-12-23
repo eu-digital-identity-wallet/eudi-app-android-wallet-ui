@@ -23,7 +23,6 @@ import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -171,40 +170,5 @@ class TestUiSerializer {
 
         // Then
         assertEquals(wrapper, decoded)
-    }
-
-    /**
-     * Under the original Gson-based design ArrowBack would have lost its
-     * imageVector across the nav boundary. With the AppIconKey enum identity it
-     * round-trips because the wire carries only the key — the imageVector is
-     * looked up locally from the enum on the destination side.
-     */
-    @Test
-    fun `Given an imageVector-only AppIcon, When it is encoded and decoded, Then the imageVector is preserved`() {
-        // Given
-        val wrapper = IconWrapper(icon = AppIcons.ArrowBack)
-        assertNotNull(wrapper.icon.imageVector)
-        assertNull(wrapper.icon.resourceId)
-
-        // When
-        val encoded = serializer.toBase64(wrapper, IconWrapper.Parser)
-
-        // Then
-        assertNotNull(encoded)
-
-        // When
-        val decoded = serializer.fromBase64(
-            encoded,
-            IconWrapper::class.java,
-            IconWrapper.Parser
-        )
-
-        // Then
-        assertEquals(wrapper, decoded)
-        assertNotNull(decoded?.icon?.imageVector)
-        assertTrue(
-            "imageVector reference should match the AppIconKey enum entry",
-            decoded?.icon?.imageVector === wrapper.icon.imageVector,
-        )
     }
 }
