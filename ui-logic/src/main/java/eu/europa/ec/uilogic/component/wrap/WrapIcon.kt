@@ -70,23 +70,12 @@ fun WrapIcon(
     )
     val iconContentDescription = stringResource(id = iconData.contentDescriptionId)
 
-    iconData.resourceId?.let { resId ->
-        Icon(
-            modifier = modifier,
-            painter = painterResource(id = resId),
-            tint = iconTint,
-            contentDescription = iconContentDescription
-        )
-    } ?: run {
-        iconData.imageVector?.let { imageVector ->
-            Icon(
-                modifier = modifier,
-                imageVector = imageVector,
-                tint = iconTint,
-                contentDescription = iconContentDescription
-            )
-        }
-    }
+    Icon(
+        modifier = modifier,
+        painter = painterResource(id = iconData.resourceId),
+        tint = iconTint,
+        contentDescription = iconContentDescription
+    )
 }
 
 /**

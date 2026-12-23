@@ -25,8 +25,11 @@ import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import eu.europa.ec.uilogic.serializer.UiSerializer
 import kotlinx.coroutines.test.advanceUntilIdle
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
@@ -48,16 +51,11 @@ class TestQrScanViewModel {
     }
 
     @Test
-    fun `Given the camera cannot be opened, When CameraFailed is handled, Then the failure is logged`() =
+    fun `Given the camera cannot be opened, When CameraFailed is handled, Then the failure is logged and shown`() =
         coroutineRule.runTest {
             // Given
             val error = IllegalStateException("camera")
-            val viewModel = QrScanViewModel(
-                interactor = interactor,
-                uiSerializer = uiSerializer,
-                resourceProvider = resourceProvider,
-                qrScannedConfig = "config",
-            )
+            val viewModel = buildViewModel()
 
             // When
             viewModel.setEvent(Event.CameraFailed(error))
@@ -65,5 +63,48 @@ class TestQrScanViewModel {
 
             // Then
             verify(interactor).logCameraFailure(error)
+            assertTrue(viewModel.viewState.value.hasCameraFailed)
         }
+
+    /** The camera reports the same error at each attempt while another app uses it. */
+    @Test
+    fun `Given a camera that failed, When CameraFailed is handled again, Then the failure is logged once`() =
+        coroutineRule.runTest {
+            // Given
+            val viewModel = buildViewModel()
+            viewModel.setEvent(Event.CameraFailed(IllegalStateException("camera")))
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // When
+            viewModel.setEvent(Event.CameraFailed(IllegalStateException("camera")))
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            verify(interactor).logCameraFailure(any())
+            assertTrue(viewModel.viewState.value.hasCameraFailed)
+        }
+
+    @Test
+    fun `Given a camera that failed, When CameraOpened is handled, Then the failure is no longer shown`() =
+        coroutineRule.runTest {
+            // Given
+            val viewModel = buildViewModel()
+            viewModel.setEvent(Event.CameraFailed(IllegalStateException("camera")))
+            coroutineRule.testScope.advanceUntilIdle()
+            assertTrue(viewModel.viewState.value.hasCameraFailed)
+
+            // When
+            viewModel.setEvent(Event.CameraOpened)
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            assertFalse(viewModel.viewState.value.hasCameraFailed)
+        }
+
+    private fun buildViewModel() = QrScanViewModel(
+        interactor = interactor,
+        uiSerializer = uiSerializer,
+        resourceProvider = resourceProvider,
+        qrScannedConfig = "config",
+    )
 }

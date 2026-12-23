@@ -76,6 +76,7 @@ import eu.europa.ec.eudi.wallet.issue.openid4vci.IssueEvent
 import eu.europa.ec.eudi.wallet.issue.openid4vci.Offer
 import eu.europa.ec.eudi.wallet.issue.openid4vci.OfferResult
 import eu.europa.ec.eudi.wallet.issue.openid4vci.OpenId4VciManager
+import eu.europa.ec.eudi.wallet.issue.openid4vci.reissue.ReissuanceFormatMismatchException
 import eu.europa.ec.eudi.wallet.registration.RegistrationCertificateResult
 import eu.europa.ec.eudi.wallet.statium.DefaultStatusReferenceExtractor
 import eu.europa.ec.resourceslogic.R
@@ -150,7 +151,14 @@ sealed class IssueDocumentsPartialState {
         val nonIssuedDocuments: Map<DocumentId, LocalizedLabel>,
     ) : IssueDocumentsPartialState()
 
-    data class Failure(val errorMessage: String) : IssueDocumentsPartialState()
+    /**
+     * [isRetryable] is false when a new attempt cannot succeed, because the issuer now offers
+     * another type of document.
+     */
+    data class Failure(
+        val errorMessage: String,
+        val isRetryable: Boolean = true,
+    ) : IssueDocumentsPartialState()
 
     data class IssuerNotTrusted(
         val reason: UntrustedIssuerReasonDomain,
@@ -686,6 +694,7 @@ class WalletCoreDocumentsControllerImpl(
             }
         }
     }.safeAsync {
+        logFailure(it)
         IssueDocumentsPartialState.Failure(errorMessage = documentErrorMessage)
     }.trackedIssuance()
 
@@ -733,6 +742,7 @@ class WalletCoreDocumentsControllerImpl(
     }.onEach { state ->
         cleanUpAfterReIssuance(originalId = documentId, state = state)
     }.safeAsync {
+        logFailure(it)
         IssueDocumentsPartialState.Failure(
             errorMessage = documentErrorMessage
         )
@@ -767,6 +777,7 @@ class WalletCoreDocumentsControllerImpl(
             )
             awaitClose()
         }.safeAsync {
+            logFailure(it)
             IssueDocumentsPartialState.Failure(
                 errorMessage = documentErrorMessage
             )
@@ -1211,6 +1222,23 @@ class WalletCoreDocumentsControllerImpl(
     }
 
     /**
+     * The failure to show for an issuance that ended with this error. A re-issuance is refused for
+     * good once the issuer offers another type of document under the same configuration, so that
+     * failure says so and offers no retry.
+     */
+    private fun Throwable.toIssuanceFailure(): IssueDocumentsPartialState.Failure =
+        if (this is ReissuanceFormatMismatchException) {
+            IssueDocumentsPartialState.Failure(
+                errorMessage = resourceProvider.getString(
+                    R.string.document_details_reissue_type_changed_text
+                ),
+                isRetryable = false,
+            )
+        } else {
+            IssueDocumentsPartialState.Failure(errorMessage = documentErrorMessage)
+        }
+
+    /**
      * Refuses the re-issuance of a document the issuer has revoked or suspended. The details screen
      * checks this before the issuer's sign-in starts; checking here as well covers the background
      * re-issuance, which filters its documents once and then re-issues them one by one.
@@ -1309,6 +1337,7 @@ class WalletCoreDocumentsControllerImpl(
             awaitClose()
 
         }.safeAsync {
+            logFailure(it)
             IssueDocumentsPartialState.Failure(
                 errorMessage = documentErrorMessage
             )
@@ -1465,9 +1494,7 @@ class WalletCoreDocumentsControllerImpl(
                                     reason = untrustedReason
                                 )
                             } else {
-                                IssueDocumentsPartialState.Failure(
-                                    errorMessage = documentErrorMessage
-                                )
+                                event.cause.toIssuanceFailure()
                             }
                         )
                     }
@@ -1689,9 +1716,12 @@ class WalletCoreDocumentsControllerImpl(
                     )
 
                     // no registration certificate published; refuse like any unverified outcome
-                    cause is IllegalStateException -> IssueDocumentsPartialState.IssuerNotTrusted(
-                        reason = UntrustedIssuerReasonDomain.REGISTRATION_CERTIFICATE
-                    )
+                    cause is IllegalStateException -> {
+                        logFailure(cause)
+                        IssueDocumentsPartialState.IssuerNotTrusted(
+                            reason = UntrustedIssuerReasonDomain.REGISTRATION_CERTIFICATE
+                        )
+                    }
 
                     else -> IssueDocumentsPartialState.Failure(
                         errorMessage = documentErrorMessage

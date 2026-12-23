@@ -21,6 +21,7 @@ import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.VciConfig
 import eu.europa.ec.corelogic.config.WalletCoreConfig
 import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.corelogic.util.mockedDeferredConfig
 import eu.europa.ec.corelogic.util.mockedDocumentOperationState
 import eu.europa.ec.corelogic.worker.WalletWorkScheduler
@@ -41,6 +42,7 @@ import eu.europa.ec.eudi.wallet.issue.openid4vci.IssueEvent
 import eu.europa.ec.eudi.wallet.issue.openid4vci.Offer
 import eu.europa.ec.eudi.wallet.issue.openid4vci.OfferResult
 import eu.europa.ec.eudi.wallet.issue.openid4vci.OpenId4VciManager
+import eu.europa.ec.eudi.wallet.issue.openid4vci.reissue.ReissuanceFormatMismatchException
 import eu.europa.ec.eudi.wallet.trust.IssuerNotTrustedException
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
@@ -93,6 +95,7 @@ import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
+import java.io.IOException
 import java.net.URL
 import java.net.URLEncoder
 import java.security.cert.CertificateExpiredException
@@ -581,6 +584,104 @@ class TestWalletCoreDocumentsController {
             // Then
             assertEquals(IssueDocumentsPartialState.Failure(errorMessage = "blocked"), result)
             verifyNoInteractions(firstIssuerManager, configuredIssuerManager)
+        }
+
+    @Test
+    fun `Given the issuer changed the type of the document, When it is re-issued, Then the failure says so and cannot be retried`() =
+        coroutineRule.runTest {
+            // Given
+            val error = ReissuanceFormatMismatchException(
+                documentFormat = MsoMdocFormat(pidType),
+                configurationFormat = MsoMdocFormat(MDL_TYPE),
+            )
+            mockFailedReIssuance(error)
+            whenever(resourceProvider.getString(R.string.document_details_reissue_type_changed_text))
+                .thenReturn("type changed")
+
+            // When
+            val result = controller.reIssueDocument(
+                documentId = "pid",
+                issuerId = CONFIGURED_ISSUER,
+                allowAuthorizationFallback = true,
+            ).first()
+
+            // Then
+            assertEquals(
+                IssueDocumentsPartialState.Failure(
+                    errorMessage = "type changed",
+                    isRetryable = false,
+                ),
+                result
+            )
+        }
+
+    @Test
+    fun `Given another error of the issuer, When a document is re-issued, Then the failure can be retried`() =
+        coroutineRule.runTest {
+            // Given
+            mockFailedReIssuance(IOException("The issuer is not available"))
+
+            // When
+            val result = controller.reIssueDocument(
+                documentId = "pid",
+                issuerId = CONFIGURED_ISSUER,
+                allowAuthorizationFallback = true,
+            ).first()
+
+            // Then
+            assertEquals(IssueDocumentsPartialState.Failure(errorMessage = DOCUMENT_ERROR), result)
+        }
+
+    @Test
+    fun `Given the revocation records cannot be read, When a document is re-issued, Then the cause is logged and it is not started`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            whenever(revokedDocumentDao.retrieve("pid"))
+                .thenThrow(IllegalStateException("The database is not available"))
+
+            // When
+            val result = controller.reIssueDocument(
+                documentId = "pid",
+                issuerId = CONFIGURED_ISSUER,
+                allowAuthorizationFallback = false,
+            ).first()
+
+            // Then
+            assertEquals(IssueDocumentsPartialState.Failure(errorMessage = DOCUMENT_ERROR), result)
+            verify(logController)
+                .e(eq("WalletCoreDocumentsControllerImpl"), any<IllegalStateException>())
+            verify(configuredIssuerManager, never())
+                .reissueDocument(any(), any(), anyOrNull(), any())
+        }
+
+    @Test
+    fun `Given the registration of the issuer cannot be checked, When a document is re-issued, Then the cause is logged and it is not started`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            val error = IllegalStateException("No issuance metadata stored")
+            whenever(walletCoreConfig.isRegistrationCheckEnabled).thenReturn(true)
+            whenever(configuredIssuerManager.resolveIssuerRegistration(documentId = "pid"))
+                .thenReturn(Result.failure(error))
+
+            // When
+            val result = controller.reIssueDocument(
+                documentId = "pid",
+                issuerId = CONFIGURED_ISSUER,
+                allowAuthorizationFallback = false,
+            ).first()
+
+            // Then
+            assertEquals(
+                IssueDocumentsPartialState.IssuerNotTrusted(
+                    reason = UntrustedIssuerReasonDomain.REGISTRATION_CERTIFICATE
+                ),
+                result
+            )
+            verify(logController).e(any(), eq(error))
+            verify(configuredIssuerManager, never())
+                .reissueDocument(any(), any(), anyOrNull(), any())
         }
 
     //region issueDocuments
@@ -1098,6 +1199,14 @@ class TestWalletCoreDocumentsController {
         on { id } doReturn documentId
         on { name } doReturn documentName
         on { format } doReturn documentFormat
+    }
+
+    private fun mockFailedReIssuance(cause: Throwable) {
+        givenTwoIssuers()
+        doAnswer { invocation ->
+            val onIssueEvent = invocation.getArgument<OpenId4VciManager.OnIssueEvent>(3)
+            onIssueEvent(IssueEvent.Failure(cause))
+        }.whenever(configuredIssuerManager).reissueDocument(eq("pid"), any(), anyOrNull(), any())
     }
 
     private fun mockPartialIssuance(vararg failures: IssueEvent.DocumentFailed) {

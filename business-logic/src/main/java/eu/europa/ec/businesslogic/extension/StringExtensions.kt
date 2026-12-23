@@ -18,7 +18,6 @@ package eu.europa.ec.businesslogic.extension
 
 import android.net.Uri
 import android.util.Base64
-import com.google.gson.Gson
 import java.net.URLEncoder
 import kotlin.math.min
 
@@ -90,48 +89,6 @@ fun String.toUri(): Uri = try {
     Uri.parse(this)
 } catch (_: Exception) {
     Uri.EMPTY
-}
-
-/**
- * Parses a JSON string into an object of the specified type [T].
- *
- * This function attempts to deserialize a JSON string using the Gson library.  If the parsing is successful,
- * it returns the resulting object of type [T].  If any exception occurs during parsing (e.g., invalid JSON format,
- * type mismatch), it gracefully handles the exception and returns `null`.
- *
- * **Important:**  This function relies on Gson for deserialization. Ensure that your project has the Gson library
- * added as a dependency.  Additionally, the type [T] must be a valid data class or class that Gson can deserialize
- * based on its default configuration.  Consider adding Gson annotations (e.g., `@SerializedName`) to your data
- * classes if you need custom JSON field mapping.
- *
- * @param T The type to deserialize the JSON string into.  This is reified, meaning the type information is
- *          preserved at runtime, allowing Gson to determine the target class.
- * @return An object of type [T] if parsing is successful, or `null` if an exception occurs during parsing.
- *
- * **Example Usage:**
- * ```kotlin
- * data class User(val id: Int, val name: String)
- *
- * val jsonString = """{"id":123,"name":"John Doe"}"""
- * val user: User? = jsonString.parseFromJson<User>()
- *
- * if (user != null) {
- *     println("Parsed user: $user") // Output: Parsed user: User(id=123, name=John Doe)
- * } else {
- *     println("Failed to parse user from JSON")
- * }
- *
- * val invalidJson = "not a valid json"
- * val result: User? = invalidJson.parseFromJson<User>()
- * println(result) // Output: null
- * ```
- */
-inline fun <reified T> String.parseFromJson(): T? {
-    return try {
-        Gson().fromJson(this, T::class.java)
-    } catch (_: Exception) {
-        null
-    }
 }
 
 /**

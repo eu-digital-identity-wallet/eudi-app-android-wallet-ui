@@ -382,7 +382,7 @@ Replace every entry of `issuersConfig` with your production issuers (see
 * Copy `issuerUrl` exactly from the issuer's `credential_issuer` value.
 * Use your production `clientId`, registered with each issuer. Do not ship `eudiw-abca`.
 * Register the redirect address with each issuer. It must match the app exactly.
-* Set `withParUsage` to `REQUIRED` if the issuer requires Pushed Authorization Requests.
+* Keep `withParUsage` on `REQUIRED`, so that the wallet always uses Pushed Authorization Requests.
 * Keep DPoP on, which binds access tokens to a key of the wallet, unless an issuer does not support
   it and the risk is accepted.
 * Put the PID issuer first if the wallet needs a PID before it can be used.
@@ -1049,6 +1049,8 @@ Test cases:
 | Issuance | Issuer not registered, or not for this document | "Issuance blocked". A document already held stays. |
 | Issuance | Issuer delivers only some documents | The success screen lists the ones that were not added. |
 | Renewal | Automatic renewal, and **Reissue document** | The copies are replaced. A failure is shown in the details. |
+| Renewal | Automatic renewal without a connection | It waits for a connection. No failure is shown. |
+| Renewal | Issuer changed the type of the document | The user is told to add the document again. |
 | Renewal | Revoked or suspended document | Not renewed. |
 | Status | Revoked, suspended, expired | Marked. A revoked or suspended document cannot be shared. |
 | Status | New installation | No status list is fetched before the first login. |

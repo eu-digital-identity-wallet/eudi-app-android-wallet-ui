@@ -36,7 +36,6 @@ dependencies {
     implementation(project(LibraryModule.ResourcesLogic.path))
     implementation(project(LibraryModule.BusinessLogic.path))
 
-    implementation(libs.gson)
     api(libs.androidx.biometric)
 
     testImplementation(project(LibraryModule.TestLogic.path))

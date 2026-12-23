@@ -452,6 +452,7 @@
 
     <!-- region Qr Scan -->
     <string name="qr_scan_permission_not_granted">Camera permission not provided\nOpen App Settings</string>
+    <string name="qr_scan_camera_unavailable">The camera is not available.\nClose any other app that uses it, then open this screen again.</string>
     <string name="qr_scan_informative_text_presentation_flow">Having trouble scanning the QR Code?\nPlease try an alternative way</string>
     <string name="qr_scan_informative_text_issuance_flow">Having trouble scanning the QR Code?\nPlease try an alternative way</string>
     <string name="qr_scan_informative_text_signature_flow">Having trouble scanning the QR Code?\nPlease try an alternative way</string>
@@ -488,6 +489,7 @@
     <string name="document_details_issuer_card_expired_text">Expired</string>
     <string name="document_details_issuer_card_expired_message_text">This document has expired. You may reissue it.</string>
     <string name="document_details_reissue_blocked_text">The issuer has revoked or suspended this document, so it cannot be reissued.</string>
+    <string name="document_details_reissue_type_changed_text">The issuer has changed the type of this document, so it cannot be reissued. Adding the document again will issue the new type.</string>
     <string name="document_details_secondary_button_text">Remove from wallet</string>
 
     <string name="document_details_bottom_sheet_bookmark_info_title">Saved to favourites</string>

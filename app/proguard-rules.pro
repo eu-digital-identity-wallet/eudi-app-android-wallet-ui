@@ -130,6 +130,3 @@
     static **$* *;
 }
 -keep,includedescriptorclasses class **$$serializer { *; }
--keepclassmembers class * {
-    @com.google.gson.annotations.SerializedName <fields>;
-}

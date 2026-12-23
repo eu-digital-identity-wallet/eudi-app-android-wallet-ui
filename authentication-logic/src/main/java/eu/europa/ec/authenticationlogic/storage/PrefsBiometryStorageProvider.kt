@@ -16,10 +16,10 @@
 
 package eu.europa.ec.authenticationlogic.storage
 
-import com.google.gson.Gson
 import eu.europa.ec.authenticationlogic.model.BiometricAuthentication
 import eu.europa.ec.authenticationlogic.provider.BiometryStorageProvider
 import eu.europa.ec.businesslogic.controller.storage.PrefsController
+import kotlinx.serialization.json.Json
 
 class PrefsBiometryStorageProvider(
     private val prefsController: PrefsController
@@ -30,9 +30,8 @@ class PrefsBiometryStorageProvider(
      */
     override suspend fun getBiometricAuthentication(): BiometricAuthentication? {
         return try {
-            Gson().fromJson(
-                prefsController.getString("BiometricAuthentication", ""),
-                BiometricAuthentication::class.java
+            Json.decodeFromString<BiometricAuthentication?>(
+                prefsController.getString("BiometricAuthentication", "")
             )
         } catch (_: Exception) {
             null
@@ -46,7 +45,7 @@ class PrefsBiometryStorageProvider(
      */
     override suspend fun setBiometricAuthentication(value: BiometricAuthentication?) {
         if (value == null) prefsController.clear("BiometricAuthentication")
-        prefsController.setString("BiometricAuthentication", Gson().toJson(value))
+        prefsController.setString("BiometricAuthentication", Json.encodeToString(value))
     }
 
     /**

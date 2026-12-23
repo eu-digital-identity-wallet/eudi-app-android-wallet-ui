@@ -73,7 +73,7 @@ override val issuersConfig: List<VciConfig>
                     )
                 )
                 .withAuthFlowRedirectionURI(BuildConfig.ISSUE_AUTHORIZATION_DEEPLINK)
-                .withParUsage(OpenId4VciManager.Config.ParUsage.IF_SUPPORTED)
+                .withParUsage(OpenId4VciManager.Config.ParUsage.REQUIRED)
                 .withDPopConfig(DPopConfig.Default)
                 .withSupportedCredentialReusePolicies(
                     CredentialReusePolicies.Supported(
@@ -96,7 +96,7 @@ override val issuersConfig: List<VciConfig>
 | `issuerUrl` | See above | The issuer's `credential_issuer` value, compared exactly. Copy it from the issuer's metadata, with or without the trailing slash as it appears there. |
 | `clientId` | `eudiw-abca` | The client identifier the wallet presents to the issuer, together with its wallet attestation. |
 | `withAuthFlowRedirectionURI` | `eu.europa.ec.euidi://authorization` | The redirect after the user signs in at the issuer. Register it with the issuer. It comes from the [deep link schemes](#deep-link-schemes). |
-| `withParUsage` | `IF_SUPPORTED` | Pushed Authorization Requests. Use `REQUIRED` when the issuer requires them. |
+| `withParUsage` | `REQUIRED` | Pushed Authorization Requests. With `REQUIRED`, issuance fails if the issuer does not offer them. Use `IF_SUPPORTED` only for such an issuer. |
 | `withDPopConfig` | `DPopConfig.Default` | Binds access tokens to a key of the wallet. `DPopConfig.Custom` sets where that key is kept and how it is unlocked. |
 | `withSupportedCredentialReusePolicies` | All three types | The reuse policies the wallet accepts from the issuer. See [Document keys and issuance](#document-keys-and-issuance). |
 | `order` | `0`, `1` | The position of the issuer in the "Add document from list" screen. |
@@ -531,7 +531,7 @@ These are the `demo` values. The `dev` flavor asks for 60 copies of the PID.
 | `CredentialPolicy.LimitedTime` | One copy, shared until it expires. |
 | `numberOfCredentials` | How many copies to ask for. |
 | `reissueTriggerUnused` | Renew when this many unused copies are left, or fewer. |
-| `reissueTriggerLifetimeLeft` | Renew when this much validity is left, or less. |
+| `reissueTriggerLifetimeLeft` | Renew when this much validity is left, or less. It must be shorter than the validity that the issuer gives, or the document is due again after every renewal. |
 | `backgroundInterval` | How often the wallet looks for documents to renew. Android runs periodic work at most every 15 minutes. |
 
 Renewal in the background never opens a browser. If the issuer asks the user to sign in again, the
@@ -539,6 +539,10 @@ renewal fails, and the document's details say so. It also fails when the documen
 authentication and the issuer asks for a signature from them, because the user cannot be asked in the
 background. The user can then choose "Reissue document". A
 revoked or suspended document is not renewed.
+
+Renewal in the background waits until the device has a connection. If the issuer has changed the type
+of the document since it was issued, the document cannot be renewed. "Reissue document" then tells the
+user to add the document again.
 
 If an issuer delivers only some of the documents of a request, the success screen lists the ones that
 were not added.

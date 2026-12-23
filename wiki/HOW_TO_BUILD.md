@@ -167,6 +167,17 @@ The ports and the device's address are examples. Use the ports of your services 
 your computer. Add that address, or your development DNS name, as a `<domain>` in the debug network
 security config described below.
 
+From Android 17, an app needs a permission to reach an address of the local network. Debug builds
+declare it (`ACCESS_LOCAL_NETWORK`, in `assembly-logic/src/debug/AndroidManifest.xml`) and release
+builds do not. The wallet does not ask for it, so allow it once after you install the app: open the
+app's permissions in the Android settings and allow "Nearby devices", or run:
+
+```shell
+adb shell pm grant eu.europa.ec.euidi.dev android.permission.ACCESS_LOCAL_NETWORK
+```
+
+For a `demo` build, use `eu.europa.ec.euidi`.
+
 The issuer/verifier metadata, redirect URIs, and wallet deep links must match the app's configured
 schemes and hosts. See [Deep link schemes](CONFIGURATION.md#deep-link-schemes) for those values.
 

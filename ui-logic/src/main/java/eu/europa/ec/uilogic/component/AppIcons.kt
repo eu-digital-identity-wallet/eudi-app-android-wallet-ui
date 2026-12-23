@@ -18,16 +18,7 @@ package eu.europa.ec.uilogic.component
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.Stable
-import androidx.compose.ui.graphics.vector.ImageVector
 import eu.europa.ec.resourceslogic.R
 import kotlinx.serialization.Serializable
 
@@ -36,8 +27,8 @@ import kotlinx.serialization.Serializable
  *
  * Holding *only* an [AppIconKey] means the type system, not a runtime check, enforces
  * that every icon passed through the UI layer is registered in the central enum.
- * Callers cannot construct an `IconDataUi` from a raw `R.drawable.example` or a Material
- * `Icons.Filled.X`; they must add an entry to [AppIconKey] first.
+ * Callers cannot construct an `IconDataUi` from a raw `R.drawable.example`; they must add
+ * an entry to [AppIconKey] first.
  *
  * Serialization writes just the key (e.g. `{"iconKey":"WalletSecured"}`); the
  * destination reconstructs the full data via the enum entry.
@@ -47,40 +38,34 @@ import kotlinx.serialization.Serializable
 data class IconDataUi(val iconKey: AppIconKey) {
 
     @get:DrawableRes
-    val resourceId: Int? get() = iconKey.resourceId
+    val resourceId: Int get() = iconKey.resourceId
 
     @get:StringRes
     val contentDescriptionId: Int get() = iconKey.contentDescriptionId
-
-    val imageVector: ImageVector? get() = iconKey.imageVector
 }
 
 /**
  * Stable identity AND data for every icon in the app.
  *
- * Each entry carries either a drawable `resourceId`, an `imageVector`, or both — and
- * a `contentDescriptionId`. The enum is the single source of truth for icon assets:
- * callers reference icons by their key, never by raw resource id or `ImageVector`.
+ * Each entry carries a drawable `resourceId` and a `contentDescriptionId`. The enum is the
+ * single source of truth for icon assets: callers reference icons by their key, never by raw
+ * resource id.
  *
  * Serialization writes the enum's *name* (e.g. `"WalletSecured"`) on the wire and
- * resolves back to the same entry on the other side. `ImageVector` and `resourceId`
- * therefore survive a navigation round-trip without ever being serialized themselves.
+ * resolves back to the same entry on the other side. `resourceId` therefore survives a
+ * navigation round-trip without ever being serialized itself.
  *
  * **Adding a new icon:** add one entry here. That's it — the [IconDataUi] wrapper
  * picks it up automatically, [AppIcons] just needs a one-line alias.
- *
- * @throws IllegalArgumentException at class init if any entry has both `resourceId`
- *   and `imageVector` null.
  */
 @Serializable
 enum class AppIconKey(
-    @field:DrawableRes val resourceId: Int? = null,
+    @field:DrawableRes val resourceId: Int,
     @field:StringRes val contentDescriptionId: Int,
-    val imageVector: ImageVector? = null,
 ) {
     ArrowBack(
+        resourceId = R.drawable.ic_arrow_back,
         contentDescriptionId = R.string.content_description_arrow_back_icon,
-        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
     ),
     Call(
         resourceId = R.drawable.ic_phone,
@@ -95,8 +80,8 @@ enum class AppIconKey(
         contentDescriptionId = R.string.content_description_link_icon,
     ),
     Close(
+        resourceId = R.drawable.ic_close,
         contentDescriptionId = R.string.content_description_close_icon,
-        imageVector = Icons.Filled.Close,
     ),
     VerticalMore(
         resourceId = R.drawable.ic_more,
@@ -111,8 +96,8 @@ enum class AppIconKey(
         contentDescriptionId = R.string.content_description_error_icon,
     ),
     ErrorFilled(
+        resourceId = R.drawable.ic_error_filled,
         contentDescriptionId = R.string.content_description_error_filled_icon,
-        imageVector = Icons.Default.Info,
     ),
     Delete(
         resourceId = R.drawable.ic_delete,
@@ -155,12 +140,12 @@ enum class AppIconKey(
         contentDescriptionId = R.string.content_description_logo_icon_and_text,
     ),
     KeyboardArrowDown(
+        resourceId = R.drawable.ic_keyboard_arrow_down,
         contentDescriptionId = R.string.content_description_arrow_down_icon,
-        imageVector = Icons.Default.KeyboardArrowDown,
     ),
     KeyboardArrowUp(
+        resourceId = R.drawable.ic_keyboard_arrow_up,
         contentDescriptionId = R.string.content_description_arrow_up_icon,
-        imageVector = Icons.Default.KeyboardArrowUp,
     ),
     Visibility(
         resourceId = R.drawable.ic_visibility_on,
@@ -203,8 +188,8 @@ enum class AppIconKey(
         contentDescriptionId = R.string.content_description_open_new_icon,
     ),
     KeyboardArrowRight(
+        resourceId = R.drawable.ic_keyboard_arrow_right,
         contentDescriptionId = R.string.content_description_arrow_right_icon,
-        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
     ),
     HandleBar(
         resourceId = R.drawable.ic_handle_bar,
@@ -319,8 +304,8 @@ enum class AppIconKey(
         contentDescriptionId = R.string.content_description_open_in_browser_icon,
     ),
     DateRange(
+        resourceId = R.drawable.ic_date_range,
         contentDescriptionId = R.string.content_description_date_range_icon,
-        imageVector = Icons.Default.DateRange,
     ),
     Settings(
         resourceId = R.drawable.ic_settings,
@@ -330,13 +315,6 @@ enum class AppIconKey(
         resourceId = R.drawable.ic_batch_issuance_counter,
         contentDescriptionId = R.string.content_description_batch_issuance_counter_icon,
     )
-    ;
-
-    init {
-        require(resourceId != null || imageVector != null) {
-            "AppIconKey.$name must have a non-null resourceId or imageVector."
-        }
-    }
 }
 
 /**

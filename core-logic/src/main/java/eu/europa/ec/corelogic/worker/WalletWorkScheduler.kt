@@ -17,9 +17,11 @@
 package eu.europa.ec.corelogic.worker
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ListenableWorker
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
@@ -38,7 +40,8 @@ interface WalletWorkScheduler {
 
     /**
      * Resumes periodic checks and allows document operations again unless reset is running.
-     * Existing scheduled work is kept; Dashboard and a failed reset may call this repeatedly.
+     * Work that is already scheduled keeps the time of its next run; Dashboard and a failed reset
+     * may call this repeatedly.
      */
     fun schedule()
 
@@ -94,6 +97,12 @@ class WalletWorkSchedulerImpl(
     private var isStartupCheckScheduled = false
     private var isStopped = false
 
+    /**
+     * Automatic renewal waits for a connection: without one every due document would be recorded as
+     * one that could not be renewed. The revocation check has no such constraint, because the
+     * wallet shows that a check failed while it was offline. The renewal work is updated rather
+     * than kept, so that work queued by an earlier version of the app gets the constraint too.
+     */
     @Synchronized
     override fun schedule() {
         if (resetStatus.isResetting.value) return
@@ -102,12 +111,16 @@ class WalletWorkSchedulerImpl(
         enqueuePeriodicWorker(
             RevocationWorkManager.REVOCATION_WORK_NAME,
             walletCoreConfig.revocationInterval,
-            RevocationWorkManager::class.java
+            RevocationWorkManager::class.java,
+            ExistingPeriodicWorkPolicy.KEEP,
+            Constraints.NONE
         )
         enqueuePeriodicWorker(
             ReIssuanceWorkManager.RE_ISSUANCE_WORK_NAME,
             walletCoreConfig.documentIssuanceConfig.reissuanceRule.backgroundInterval,
-            ReIssuanceWorkManager::class.java
+            ReIssuanceWorkManager::class.java,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         )
     }
 
@@ -153,16 +166,18 @@ class WalletWorkSchedulerImpl(
     private fun enqueuePeriodicWorker(
         uniqueName: String,
         duration: Duration,
-        workerClass: Class<out ListenableWorker>
+        workerClass: Class<out ListenableWorker>,
+        existingWorkPolicy: ExistingPeriodicWorkPolicy,
+        constraints: Constraints
     ) {
         val periodicWorkRequest = PeriodicWorkRequest.Builder(
             workerClass,
             duration.toJavaDuration()
-        ).build()
+        ).setConstraints(constraints).build()
 
         workManager.enqueueUniquePeriodicWork(
             uniqueName,
-            ExistingPeriodicWorkPolicy.KEEP,
+            existingWorkPolicy,
             periodicWorkRequest
         )
     }

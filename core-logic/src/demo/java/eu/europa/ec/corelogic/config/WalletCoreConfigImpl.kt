@@ -184,7 +184,7 @@ internal class WalletCoreConfigImpl(
                         )
                     )
                     .withAuthFlowRedirectionURI(BuildConfig.ISSUE_AUTHORIZATION_DEEPLINK)
-                    .withParUsage(OpenId4VciManager.Config.ParUsage.IF_SUPPORTED)
+                    .withParUsage(OpenId4VciManager.Config.ParUsage.REQUIRED)
                     .withDPopConfig(DPopConfig.Default)
                     .withSupportedCredentialReusePolicies(
                         CredentialReusePolicies.Supported(
@@ -208,7 +208,7 @@ internal class WalletCoreConfigImpl(
                         )
                     )
                     .withAuthFlowRedirectionURI(BuildConfig.ISSUE_AUTHORIZATION_DEEPLINK)
-                    .withParUsage(OpenId4VciManager.Config.ParUsage.IF_SUPPORTED)
+                    .withParUsage(OpenId4VciManager.Config.ParUsage.REQUIRED)
                     .withDPopConfig(DPopConfig.Default)
                     .withSupportedCredentialReusePolicies(
                         CredentialReusePolicies.Supported(

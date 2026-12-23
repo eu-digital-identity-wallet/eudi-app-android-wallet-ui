@@ -36,25 +36,13 @@ fun WrapImage(
 ) {
     val iconContentDescription = stringResource(id = iconData.contentDescriptionId)
 
-    iconData.resourceId?.let { resId ->
-        Image(
-            modifier = modifier,
-            painter = painterResource(id = resId),
-            contentDescription = iconContentDescription,
-            colorFilter = colorFilter,
-            contentScale = contentScale ?: ContentScale.FillBounds,
-        )
-    } ?: run {
-        iconData.imageVector?.let { imageVector ->
-            Image(
-                modifier = modifier,
-                imageVector = imageVector,
-                contentDescription = iconContentDescription,
-                colorFilter = colorFilter,
-                contentScale = contentScale ?: ContentScale.FillBounds,
-            )
-        }
-    }
+    Image(
+        modifier = modifier,
+        painter = painterResource(id = iconData.resourceId),
+        contentDescription = iconContentDescription,
+        colorFilter = colorFilter,
+        contentScale = contentScale ?: ContentScale.FillBounds,
+    )
 }
 
 @Composable

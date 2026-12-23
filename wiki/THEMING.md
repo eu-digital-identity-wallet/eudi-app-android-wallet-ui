@@ -256,7 +256,7 @@ own vectors (keep the file names so the `AppIcons` mapping and all call sites ke
 > or to `colorPrimary`, author a single-color vector and tint it (e.g. `android:tint="?attr/colorPrimary"` or `fillColor="@android:color/white"` combined
 > with a Compose tint at the call site).
 
-The `drawable/` folder also contains ~50 functional UI icons (`ic_*.xml`). These are generally not
+The `drawable/` folder also contains the functional UI icons (`ic_*.xml`). These are generally not
 brand-specific, but review them if your design system requires custom iconography.
 
 ## Launcher icon

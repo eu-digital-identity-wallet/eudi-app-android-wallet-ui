@@ -18,6 +18,11 @@ package eu.europa.ec.corelogic.worker
 
 import android.content.Context
 import androidx.work.Configuration
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -47,7 +52,9 @@ import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.util.UUID
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
 
 @RunWith(RobolectricTestRunner::class)
 class TestWalletWorkScheduler {
@@ -280,6 +287,42 @@ class TestWalletWorkScheduler {
             assertEquals(1, startupCheckCount())
         }
     }
+
+    @Test
+    fun `Given no queued work, When background work is scheduled, Then only the renewal waits for a connection`() {
+        // When
+        buildScheduler(workerLocks = emptyList()).schedule()
+
+        // Then
+        val revocation = workInfos(RevocationWorkManager.REVOCATION_WORK_NAME).single()
+        val reIssuance = workInfos(ReIssuanceWorkManager.RE_ISSUANCE_WORK_NAME).single()
+        assertEquals(NetworkType.NOT_REQUIRED, revocation.constraints.requiredNetworkType)
+        assertEquals(NetworkType.CONNECTED, reIssuance.constraints.requiredNetworkType)
+    }
+
+    /** An earlier version of the app queued the renewal without a constraint. */
+    @Test
+    fun `Given renewal work that runs without a connection, When background work is scheduled, Then that work waits for one`() {
+        // Given
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            ReIssuanceWorkManager.RE_ISSUANCE_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequest.Builder(
+                ReIssuanceWorkManager::class.java,
+                15.minutes.toJavaDuration()
+            ).setInitialDelay(10.minutes.toJavaDuration()).build()
+        )
+        val queued = workInfos(ReIssuanceWorkManager.RE_ISSUANCE_WORK_NAME).single()
+        assertEquals(Constraints.NONE, queued.constraints)
+
+        // When
+        buildScheduler(workerLocks = emptyList()).schedule()
+
+        // Then
+        val updated = workInfos(ReIssuanceWorkManager.RE_ISSUANCE_WORK_NAME).single()
+        assertEquals(queued.id, updated.id)
+        assertEquals(NetworkType.CONNECTED, updated.constraints.requiredNetworkType)
+    }
     //endregion
 
     @Test
@@ -330,10 +373,13 @@ class TestWalletWorkScheduler {
     private fun startupCheckIds(): List<UUID> =
         workIds(RevocationWorkManager.REVOCATION_ON_START_WORK_NAME)
 
-    private fun workIds(uniqueWorkName: String): List<UUID> = WorkManager.getInstance(context)
-        .getWorkInfosForUniqueWork(uniqueWorkName)
-        .get()
-        .map { info -> info.id }
+    private fun workIds(uniqueWorkName: String): List<UUID> =
+        workInfos(uniqueWorkName).map { info -> info.id }
+
+    private fun workInfos(uniqueWorkName: String): List<WorkInfo> =
+        WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(uniqueWorkName)
+            .get()
 
     private fun buildScheduler(workerLocks: List<Mutex>) = WalletWorkSchedulerImpl(
         context = context,
