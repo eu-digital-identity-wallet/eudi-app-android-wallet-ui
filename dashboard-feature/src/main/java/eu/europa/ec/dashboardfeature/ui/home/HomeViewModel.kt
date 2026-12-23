@@ -92,7 +92,6 @@ sealed class Event : ViewEvent {
     }
 
     data object OnShowPermissionsRational : Event()
-    data class OnPermissionStateChanged(val availability: BleAvailability) : Event()
 }
 
 sealed class Effect : ViewSideEffect {
@@ -196,10 +195,6 @@ class HomeViewModel(
             is Event.BottomSheet.SignDocument.OpenScanQR -> {
                 hideBottomSheet()
                 navigateToQrSignatureScan()
-            }
-
-            is Event.OnPermissionStateChanged -> {
-                setState { copy(bleAvailability = event.availability) }
             }
 
             is Event.OnShowPermissionsRational -> {

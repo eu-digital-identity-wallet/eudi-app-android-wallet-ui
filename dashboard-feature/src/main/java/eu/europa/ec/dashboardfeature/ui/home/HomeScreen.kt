@@ -36,7 +36,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -441,9 +444,15 @@ private fun HomeScreenSheetContent(
     }
 }
 
+/**
+ * Asks for the permissions that sharing in person needs, and stays on the screen until the answer
+ * arrives. Sharing starts when every permission is granted. Otherwise a message leads to the app's
+ * settings, also when Android refuses without asking because the user refused for good. A screen
+ * that is built again while the question is open waits for its answer and does not ask again.
+ */
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
-private fun RequiredPermissionsAsk(
+internal fun RequiredPermissionsAsk(
     state: State,
     onEventSend: (Event) -> Unit
 ) {
@@ -460,17 +469,25 @@ private fun RequiredPermissionsAsk(
         permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
-    val permissionsState = rememberMultiplePermissionsState(permissions = permissions)
-
-    when {
-        permissionsState.allPermissionsGranted -> onEventSend(Event.StartProximityFlow)
-        !permissionsState.allPermissionsGranted && permissionsState.shouldShowRationale -> {
-            onEventSend(Event.OnShowPermissionsRational)
+    val permissionsState = rememberMultiplePermissionsState(
+        permissions = permissions,
+        onPermissionsResult = { result ->
+            if (result.isNotEmpty() && result.values.all { isGranted -> isGranted }) {
+                onEventSend(Event.StartProximityFlow)
+            } else {
+                onEventSend(Event.OnShowPermissionsRational)
+            }
         }
+    )
 
-        else -> {
-            onEventSend(Event.OnPermissionStateChanged(BleAvailability.UNKNOWN))
-            LaunchedEffect(Unit) {
+    var hasRequestedPermissions by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        when {
+            permissionsState.allPermissionsGranted -> onEventSend(Event.StartProximityFlow)
+            permissionsState.shouldShowRationale -> onEventSend(Event.OnShowPermissionsRational)
+            !hasRequestedPermissions -> {
+                hasRequestedPermissions = true
                 permissionsState.launchMultiplePermissionRequest()
             }
         }
