@@ -150,7 +150,9 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             }
             extensions.configure<SecretsPluginExtension> {
                 defaultPropertiesFileName = "secrets.defaults.properties"
-                ignoreList.add("sdk.*")
+                ignoreList.addAll(
+                    listOf("sdk.*", "androidKeyAlias", "androidKeyPassword", "NVD_API_KEY")
+                )
             }
             dependencies {
                 add("implementation", libs.findLibrary("kotlinx-coroutines-android").get())

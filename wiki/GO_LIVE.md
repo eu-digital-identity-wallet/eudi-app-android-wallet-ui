@@ -213,8 +213,8 @@ Check: no reference branding is left, text is readable in light and dark mode (W
 
 `app/build.gradle.kts` signs release builds with a file named `sign` in the root folder, and one
 password for both the keystore and the key. `sign` and `local.properties` are in `.gitignore`. Do not
-keep production passwords in `local.properties`: the build copies its values into `BuildConfig`, so they can be
-read in debug builds. Read them from your pipeline:
+keep production passwords in `local.properties`: the file is plain text, and a value under a name the build
+does not know is written to `BuildConfig`, where a debug build shows it. Read them from your pipeline:
 
 ```kotlin
 signingConfigs {
