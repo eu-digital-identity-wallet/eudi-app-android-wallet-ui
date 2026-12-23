@@ -1049,6 +1049,7 @@ Test cases:
 | Issuance | Issuer not registered, or not for this document | "Issuance blocked". A document already held stays. |
 | Issuance | Issuer delivers only some documents | The success screen lists the ones that were not added. |
 | Renewal | Automatic renewal, and **Reissue document** | The copies are replaced. A failure is shown in the details. |
+| Renewal | Automatic renewal without a connection | It waits for a connection. No failure is shown. |
 | Renewal | Revoked or suspended document | Not renewed. |
 | Status | Revoked, suspended, expired | Marked. A revoked or suspended document cannot be shared. |
 | Status | New installation | No status list is fetched before the first login. |

@@ -531,7 +531,7 @@ These are the `demo` values. The `dev` flavor asks for 60 copies of the PID.
 | `CredentialPolicy.LimitedTime` | One copy, shared until it expires. |
 | `numberOfCredentials` | How many copies to ask for. |
 | `reissueTriggerUnused` | Renew when this many unused copies are left, or fewer. |
-| `reissueTriggerLifetimeLeft` | Renew when this much validity is left, or less. |
+| `reissueTriggerLifetimeLeft` | Renew when this much validity is left, or less. It must be shorter than the validity that the issuer gives, or the document is due again after every renewal. |
 | `backgroundInterval` | How often the wallet looks for documents to renew. Android runs periodic work at most every 15 minutes. |
 
 Renewal in the background never opens a browser. If the issuer asks the user to sign in again, the
@@ -539,6 +539,8 @@ renewal fails, and the document's details say so. It also fails when the documen
 authentication and the issuer asks for a signature from them, because the user cannot be asked in the
 background. The user can then choose "Reissue document". A
 revoked or suspended document is not renewed.
+
+Renewal waits until the device has a connection.
 
 If an issuer delivers only some of the documents of a request, the success screen lists the ones that
 were not added.
