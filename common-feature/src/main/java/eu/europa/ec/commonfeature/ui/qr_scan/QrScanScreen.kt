@@ -201,7 +201,7 @@ private fun AnimatedInformativeText(state: State, paddingValues: PaddingValues) 
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
-private fun OpenCamera(
+internal fun OpenCamera(
     hasCameraPermission: Boolean,
     hasCameraFailed: Boolean,
     shouldShowPermissionRational: Boolean,
@@ -210,7 +210,14 @@ private fun OpenCamera(
 ) {
     val scannerAreaSize = screenWidthInDp(true) - SIZE_100.dp
 
-    val permissionState = rememberPermissionState(permission = android.Manifest.permission.CAMERA)
+    val permissionState = rememberPermissionState(
+        permission = android.Manifest.permission.CAMERA,
+        onPermissionResult = { isGranted ->
+            if (!isGranted) {
+                onEventSend(Event.ShowPermissionRational)
+            }
+        }
+    )
     LaunchedEffect(permissionState.status) {
         when {
             permissionState.status.isGranted -> onEventSend(Event.CameraAccessGranted)
