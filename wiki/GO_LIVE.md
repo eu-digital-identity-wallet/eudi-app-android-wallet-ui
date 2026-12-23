@@ -276,7 +276,9 @@ The reference build downloads development lists and relaxes the checks on them. 
 The revocation check needs something from your certificate authorities. The wallet fetches
 revocation lists (CRL) and online answers (OCSP) only over `https`. Every certificate below a list
 entry must give `https` addresses for them, or its chain always fails. Many authorities give only
-`http` addresses, so check this early.
+`http` addresses, so check this early. By default, the wallet asks for the revocation lists again at
+almost every check and keeps none after it is closed. Wallet Core's `configureCrlSource` can keep them
+on the device.
 
 The certificate profile checks have one requirement. The PID signing certificate and the access
 certificate of an organisation must have an `organizationIdentifier` in the subject.
