@@ -73,6 +73,7 @@ class TestPresentationMatchDomain {
 
     private lateinit var closeable: AutoCloseable
 
+    private val mockedRequestId = 2
     private val mockedDocumentId = "identity-document"
     private val mockedCredentialId = "identity-credential"
     private val mockedQueryId = "query_0"
@@ -104,7 +105,8 @@ class TestPresentationMatchDomain {
     // 1. A match contains a requested claim and several approval occurrences.
     //
     // Case 1 Expected Result:
-    // Identity, query, claims and transaction order survive without changing the SDK match.
+    // Request, identity, query, claims and transaction order survive without changing the SDK
+    // match.
     @Test
     fun `Given a match with repeated transactions, When from is called, Then identity claims and source occurrences are retained`() {
         // Given
@@ -119,9 +121,10 @@ class TestPresentationMatchDomain {
         )
 
         // When
-        val result = PresentationMatchDomain.from(match = match)
+        val result = PresentationMatchDomain.from(match = match, requestId = mockedRequestId)
 
         // Then
+        assertEquals(mockedRequestId, result.requestId)
         assertEquals(mockedDocumentId, result.documentId)
         assertEquals(mockedCredentialId, result.credentialId)
         assertEquals(mockedQueryId, result.queryId)
@@ -169,8 +172,8 @@ class TestPresentationMatchDomain {
         )
 
         // When
-        val first = PresentationMatchDomain.from(match = firstMatch)
-        val second = PresentationMatchDomain.from(match = secondMatch)
+        val first = PresentationMatchDomain.from(match = firstMatch, requestId = mockedRequestId)
+        val second = PresentationMatchDomain.from(match = secondMatch, requestId = mockedRequestId)
 
         // Then
         assertEquals(mockedQueryId, first.queryId)
@@ -206,7 +209,7 @@ class TestPresentationMatchDomain {
         )
 
         // When
-        val result = PresentationMatchDomain.from(match = match)
+        val result = PresentationMatchDomain.from(match = match, requestId = mockedRequestId)
 
         // Then
         assertNull(result.queryId)
@@ -239,7 +242,7 @@ class TestPresentationMatchDomain {
         )
 
         // When
-        val result = PresentationMatchDomain.from(match = match)
+        val result = PresentationMatchDomain.from(match = match, requestId = mockedRequestId)
 
         // Then
         assertEquals(3, result.transactionData.size)

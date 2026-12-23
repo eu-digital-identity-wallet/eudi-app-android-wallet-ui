@@ -167,6 +167,10 @@ abstract class RequestViewModel(
         }
     }
 
+    /**
+     * Shows a request that has arrived. The question whether to share the user's picture closes,
+     * because it was about the request shown before.
+     */
     protected fun showRequest(
         requestData: RequestDataUi,
         header: RelyingPartyHeaderUi,
@@ -177,6 +181,9 @@ abstract class RequestViewModel(
             copy(
                 isLoading = false,
                 error = null,
+                isBottomSheetOpen = isBottomSheetOpen
+                        && sheetContent !is RequestBottomSheetContent.UserImageConfirmation,
+                shareAfterSheetCloses = false,
                 relyingPartyHeader = header,
                 registrationWarning = warning,
                 requestDataUi = requestData,

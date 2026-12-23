@@ -60,6 +60,7 @@ import eu.europa.ec.testfeature.util.mockedMdocPresentationMatch
 import eu.europa.ec.testfeature.util.mockedNonSelectableClaims
 import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPidId
+import eu.europa.ec.testfeature.util.mockedRequestId
 import eu.europa.ec.testfeature.util.mockedSdJwtPidId
 import eu.europa.ec.testfeature.util.mockedSdJwtPidVct
 import eu.europa.ec.testfeature.util.mockedSdJwtVcClaim
@@ -574,6 +575,7 @@ class TestRequestTransformer {
         coroutineRule.runTest {
             // Given
             val malformedMatch = PresentationMatchDomain(
+                requestId = mockedRequestId,
                 documentId = mockedPidId,
                 credentialId = "$mockedPidId-cred",
                 queryId = null,
@@ -1885,7 +1887,8 @@ class TestRequestTransformer {
     // The user keeps every (default-checked) claim of a single rendered PID.
     //
     // Case 1 Expected Result:
-    // One selection carrying the document identity and all three requested-and-stored claims.
+    // One selection carrying the request, the document identity and all three requested-and-stored
+    // claims.
     @Test
     fun `Given all claims checked, When createSelectionsDomain, Then every requested claim is selected`() {
         coroutineRule.runTest {
@@ -1904,6 +1907,7 @@ class TestRequestTransformer {
             // Then
             assertEquals(1, selections.size)
             val selection = selections.single()
+            assertEquals(mockedRequestId, selection.requestId)
             assertEquals(mockedPidId, selection.documentId)
             assertEquals("$mockedPidId-cred", selection.credentialId)
             assertEquals(null, selection.queryId)
@@ -2519,6 +2523,7 @@ class TestRequestTransformer {
 
             // Then
             val selection = selections.single()
+            assertEquals(mockedRequestId, selection.requestId)
             assertEquals(mockedPidId, selection.documentId)
             assertEquals("$mockedPidId-cred", selection.credentialId)
             assertEquals(
@@ -2614,6 +2619,7 @@ class TestRequestTransformer {
     }
 
     private fun IssuedDocument.requesting(vararg paths: ClaimPathDomain) = PresentationMatchDomain(
+        requestId = mockedRequestId,
         documentId = id,
         credentialId = "$id-cred",
         queryId = null,
@@ -2718,6 +2724,7 @@ class TestRequestTransformer {
     /** A match against the claims-mocked two-nationalities SD-JWT PID (queryId = null). */
     private fun twoNationalitiesPidMatch(vararg requestedClaims: ClaimPathDomain): PresentationMatchDomain =
         PresentationMatchDomain(
+            requestId = mockedRequestId,
             documentId = mockedTwoNationalitiesSdJwtPidId,
             credentialId = "$mockedTwoNationalitiesSdJwtPidId-cred",
             queryId = null,
@@ -2792,6 +2799,7 @@ class TestRequestTransformer {
     /** An SD-JWT VC match for the SD-JWT PID requesting the given claim paths (queryId = null). */
     private fun sdJwtPidMatch(vararg requestedClaims: ClaimPathDomain): PresentationMatchDomain =
         PresentationMatchDomain(
+            requestId = mockedRequestId,
             documentId = mockedSdJwtPidId,
             credentialId = "$mockedSdJwtPidId-cred",
             queryId = null,

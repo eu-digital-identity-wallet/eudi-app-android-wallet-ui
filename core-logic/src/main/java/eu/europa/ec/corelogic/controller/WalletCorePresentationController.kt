@@ -250,7 +250,8 @@ interface WalletCorePresentationController {
     /**
      * Build the Wallet Core [CredentialSelection] from [disclosedDocuments] and
      * dispatch it to the Wallet Core SDK. Proximity transport errors during dispatch are
-     * reported separately from preparation errors, because the session cannot be reused.
+     * reported separately from preparation errors, because the session cannot be reused. Nothing
+     * is sent when [disclosedDocuments] is empty or was chosen for an earlier request.
      */
     suspend fun sendRequestedDocuments(): SendRequestedDocumentsPartialState
 
@@ -306,6 +307,14 @@ class WalletCorePresentationControllerImpl(
 
     // The Wallet Core SDK request, held from the onRequestReceived callback until send.
     private var processedRequest: RequestProcessor.ProcessedRequest.Success? = null
+
+    /**
+     * The number of [processedRequest] in this session. After its reader leaves, another one can
+     * connect over NFC and replace the request while the user is still confirming the share. Every
+     * match and selection carries the number of its own request, so a choice the user made for one
+     * request is never sent as the answer to another.
+     */
+    private var requestId: Int = 0
 
     // Raw Wallet Core SDK matches kept only here (keyed by documentId/credentialId/queryId) so the
     // UI-facing types stay free of Wallet Core types; re-paired to the domain selections at send.
@@ -511,13 +520,16 @@ class WalletCorePresentationControllerImpl(
     }
 
     override suspend fun sendRequestedDocuments(): SendRequestedDocumentsPartialState {
-        if (isRequestRefused) {
-            return SendRequestedDocumentsPartialState.Failure(error = genericErrorMessage)
-        }
         val selectionsDomain = disclosedDocuments
             ?: return SendRequestedDocumentsPartialState.Failure(error = genericErrorMessage)
         val processed = processedRequest
             ?: return SendRequestedDocumentsPartialState.Failure(error = genericErrorMessage)
+        if (isRequestRefused || selectionsDomain.none { it.requestId == requestId }) {
+            return SendRequestedDocumentsPartialState.Failure(
+                error = genericErrorMessage,
+                isProximitySendFailure = requireConfig() is PresentationControllerConfig.Ble,
+            )
+        }
 
         var isProximityDispatch = false
         return runCatching {
@@ -747,6 +759,7 @@ class WalletCorePresentationControllerImpl(
                 return@runCatching TransferEventPartialState.VerifierNotTrusted
             }
 
+            requestId++
             processedRequest = success
 
             // untrusted OpenID4VP never reaches this success path (rejected at resolution; see
@@ -756,7 +769,7 @@ class WalletCorePresentationControllerImpl(
             verifierName = relyingParty.name
             verifierIsFullyVerified = relyingParty.isFullyVerified
 
-            val combinationsDomain = success.buildCombinationsDomain()
+            val combinationsDomain = success.buildCombinationsDomain(requestId = requestId)
 
             matchByKey = success.buildMatchByKey()
             isRequestRefused = false
@@ -854,11 +867,13 @@ private fun Throwable.isUntrustedVerifierRejection(): Boolean {
     return toString().contains(other = "Untrusted x5c", ignoreCase = true)
 }
 
-private fun RequestProcessor.ProcessedRequest.Success.buildCombinationsDomain(): List<PresentationCombinationDomain> {
+private fun RequestProcessor.ProcessedRequest.Success.buildCombinationsDomain(
+    requestId: Int,
+): List<PresentationCombinationDomain> {
     return presentmentSelections.map { selection ->
         PresentationCombinationDomain(
             matches = selection.matches.map { match ->
-                PresentationMatchDomain.from(match)
+                PresentationMatchDomain.from(match = match, requestId = requestId)
             },
         )
     }

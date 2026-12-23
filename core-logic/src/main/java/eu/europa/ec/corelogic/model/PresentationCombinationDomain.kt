@@ -38,12 +38,14 @@ data class PresentationCombinationDomain(
  * asked for and the wallet can fulfil. Built via [from], so it holds no Wallet Core types; the raw
  * match stays in the controller.
  *
+ * @property requestId the request of the session this match belongs to.
  * @property documentId Wallet Core's `Document.identifier`.
  * @property credentialId Wallet Core's `Credential.identifier`.
  * @property requestedClaims the claim paths the verifier asked for and the wallet matched, as the
  * app's own [ClaimPathDomain].
  */
 data class PresentationMatchDomain(
+    val requestId: Int,
     val documentId: String,
     val credentialId: String,
     val queryId: String?,
@@ -51,9 +53,13 @@ data class PresentationMatchDomain(
     val transactionData: List<PresentationTransactionDataDomain>,
 ) {
     companion object {
-        fun from(match: CredentialPresentmentSetOptionMemberMatch): PresentationMatchDomain {
+        fun from(
+            match: CredentialPresentmentSetOptionMemberMatch,
+            requestId: Int,
+        ): PresentationMatchDomain {
             val (documentId, credentialId, queryId) = match.identityKey
             return PresentationMatchDomain(
+                requestId = requestId,
                 documentId = documentId,
                 credentialId = credentialId,
                 queryId = queryId,

@@ -101,8 +101,7 @@ Run tests and checks:
 ./gradlew dependencyCheckAnalyze
 ```
 
-`dependencyCheckAnalyze` reads `NVD_API_KEY` from `local.properties` or the environment. Prefer the
-environment: a value in `local.properties` is also written to the app's `BuildConfig`.
+`dependencyCheckAnalyze` reads `NVD_API_KEY` from `local.properties` or the environment.
 
 APK outputs are created under:
 
@@ -125,9 +124,10 @@ project root, and reads two values from `local.properties` or the environment:
 | `androidKeyAlias` | `ANDROID_KEY_ALIAS` | The alias of the key |
 | `androidKeyPassword` | `ANDROID_KEY_PASSWORD` | The password of both the keystore and the key |
 
-Use the environment variables for a real release key. Every value in `local.properties`, except `sdk.*`, is
-also written to the `BuildConfig` of the library modules, so anyone who has a debug build can read it. To
-keep a value in the file, first add its name to `ignoreList` in `AndroidLibraryConventionPlugin.kt`.
+Use the environment variables for a real release key. These two values, `NVD_API_KEY` and `sdk.*` stay out
+of the app. Every other value you add to `local.properties` is written to the `BuildConfig` of the library
+modules, so anyone who has a debug build can read it. To keep such a value out of the app too, add its name
+to `ignoreList` in `AndroidLibraryConventionPlugin.kt`.
 
 If your keystore has a password of its own, change the signing config first. For production signing, see
 [GO_LIVE.md](GO_LIVE.md#release-signing).

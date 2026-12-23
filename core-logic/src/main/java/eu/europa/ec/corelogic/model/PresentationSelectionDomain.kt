@@ -20,9 +20,11 @@ package eu.europa.ec.corelogic.model
  * The user's per-match disclosure decision — the subset of [PresentationMatchDomain.requestedClaims]
  * to disclose, in pure domain fields (no Wallet Core types). At send-time the controller re-pairs
  * it to the raw match by `(documentId, credentialId, queryId)`, narrows that match's claims to
- * [selectedClaims], and supplies the per-credential key-unlock data.
+ * [selectedClaims], and supplies the per-credential key-unlock data. [requestId] names the request
+ * the user decided on; the decision is not sent as the answer to any other request.
  */
 data class PresentationSelectionDomain(
+    val requestId: Int,
     val documentId: String,
     val credentialId: String,
     val queryId: String?,

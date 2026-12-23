@@ -411,6 +411,7 @@ object RequestTransformer {
 
     private fun PresentationMatchDomain.toFullSelectionDomain(): PresentationSelectionDomain {
         return PresentationSelectionDomain(
+            requestId = requestId,
             documentId = documentId,
             credentialId = credentialId,
             queryId = queryId,
@@ -455,6 +456,7 @@ object RequestTransformer {
         if (selectedClaims.isEmpty()) return null
 
         return PresentationSelectionDomain(
+            requestId = matchDomain.requestId,
             documentId = matchDomain.documentId,
             credentialId = matchDomain.credentialId,
             queryId = matchDomain.queryId,
