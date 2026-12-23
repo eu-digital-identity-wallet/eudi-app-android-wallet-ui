@@ -903,8 +903,10 @@ Choose one of the paths below, or combine them. In every case the backend must e
 attacker can remove a check that exists only in the app.
 
 Keep R8 on for release builds (`isMinifyEnabled` and `isShrinkResources`), and do not set
-`android.enableR8.fullMode=false`. Remove keep rules you do not need. Store the mapping file of every
-release securely, outside the repository.
+`android.enableR8.fullMode=false`. Remove keep rules you do not need, but keep the one for
+`CreateDocumentSettings$CredentialPolicy` in `app/proguard-rules.pro`. Wallet Core stores the names of
+these classes in each document. If an update has other names, the user no longer sees any document. Store
+the mapping file of every release securely, outside the repository.
 
 ### Hardening Path A: Google Play Integrity API
 
