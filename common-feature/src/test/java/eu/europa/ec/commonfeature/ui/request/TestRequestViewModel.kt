@@ -47,6 +47,7 @@ import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.mockito.kotlin.mock
@@ -95,6 +96,16 @@ class TestRequestViewModel {
             }
         }
 
+        /** Shows [document] as a request that arrived from the reader. */
+        fun receive(document: RequestDocumentItemUi) {
+            showRequest(
+                requestData = RequestDataUi.Single(combination = document.toCombination()),
+                header = mock(),
+                warning = null,
+                requestAllowsClaimSelection = true,
+            )
+        }
+
         fun showOptions(vararg documents: RequestDocumentItemUi) {
             setState {
                 copy(
@@ -114,7 +125,12 @@ class TestRequestViewModel {
         )
     }
 
-    private val viewModel = FakeRequestViewModel()
+    private lateinit var viewModel: FakeRequestViewModel
+
+    @Before
+    fun before() {
+        viewModel = FakeRequestViewModel()
+    }
 
     @Test
     fun `Given a document without the portrait, When Share is pressed, Then the PIN screen opens straight away`() =
@@ -201,11 +217,63 @@ class TestRequestViewModel {
 
                 // When
                 viewModel.handleEvents(Event.BottomSheet.FinishedClosing)
+                coroutineRule.testScope.runCurrent()
 
                 // Then
                 expectNoEvents()
             }
         }
+
+    @Test
+    fun `Given the portrait confirmation is open, When another request arrives, Then the confirmation closes`() {
+        // Given
+        viewModel.show(document(keys = listOf("portrait")))
+        viewModel.handleEvents(Event.StickyButtonPressed)
+        viewModel.handleEvents(Event.BottomSheet.UpdateBottomSheetState(isOpen = true))
+
+        // When
+        viewModel.receive(document(keys = listOf("family_name", "portrait")))
+
+        // Then
+        assertFalse(viewModel.viewState.value.isBottomSheetOpen)
+    }
+
+    @Test
+    fun `Given the portrait confirmation is closing, When another request arrives, Then nothing is shared`() =
+        coroutineRule.runTest {
+            // Given
+            viewModel.show(document(keys = listOf("portrait")))
+
+            viewModel.effect.runFlowTest {
+                viewModel.handleEvents(Event.StickyButtonPressed)
+                assertEquals(Effect.ShowBottomSheet, awaitItem())
+                viewModel.handleEvents(Event.BottomSheet.UserImageConfirmation.Share)
+                assertEquals(Effect.CloseBottomSheet, awaitItem())
+
+                // When
+                viewModel.receive(document(keys = listOf("family_name", "portrait")))
+                viewModel.handleEvents(Event.BottomSheet.FinishedClosing)
+                coroutineRule.testScope.runCurrent()
+
+                // Then
+                expectNoEvents()
+            }
+        }
+
+    @Test
+    fun `Given another sheet is open, When another request arrives, Then the sheet stays`() {
+        // Given
+        viewModel.show(document(keys = listOf("family_name")))
+        viewModel.handleEvents(Event.UserIdentificationClicked(itemId = "family_name"))
+        viewModel.handleEvents(Event.BottomSheet.UpdateBottomSheetState(isOpen = true))
+
+        // When
+        viewModel.receive(document(keys = listOf("family_name")))
+
+        // Then
+        assertEquals(RequestBottomSheetContent.Warning, viewModel.viewState.value.sheetContent)
+        assertTrue(viewModel.viewState.value.isBottomSheetOpen)
+    }
 
     @Test
     fun `Given an unticked portrait, When Share is pressed, Then no confirmation is needed`() =

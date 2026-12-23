@@ -77,6 +77,7 @@ const val mockedPidDocName = "EU PID"
 const val mockedMdlDocName = "mDL"
 const val mockedAgeVerificationDocName = "Age Verification"
 const val mockedPhotoIdDocName = "Photo ID"
+const val mockedRequestId = 4
 const val mockedDocumentAvailableCredentials = 3
 const val mockedDocumentTotalCredentials = 15
 const val mockedVerifierIsTrusted = true
@@ -454,6 +455,7 @@ fun mockedMdocPresentationMatch(
     }
 
     return PresentationMatchDomain(
+        requestId = mockedRequestId,
         documentId = documentId,
         credentialId = credentialId,
         queryId = null,
@@ -485,6 +487,7 @@ fun mockedMdocPresentationSelection(
     }.toSet()
 
     return PresentationSelectionDomain(
+        requestId = mockedRequestId,
         documentId = documentId,
         credentialId = credentialId,
         queryId = queryId,
@@ -503,6 +506,7 @@ fun mockedSdJwtPresentationSelection(
     queryId: String? = null,
 ): PresentationSelectionDomain {
     return PresentationSelectionDomain(
+        requestId = mockedRequestId,
         documentId = documentId,
         credentialId = credentialId,
         queryId = queryId,

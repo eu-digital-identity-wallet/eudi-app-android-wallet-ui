@@ -21,6 +21,7 @@ import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.ReaderAuthenticationEnforcement
 import eu.europa.ec.corelogic.config.WalletCoreConfig
+import eu.europa.ec.corelogic.model.PresentationSelectionDomain
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
 import eu.europa.ec.eudi.iso18013.transfer.response.Request
 import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
@@ -56,9 +57,16 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import org.multipaz.claim.MdocClaim
+import org.multipaz.credential.Credential
 import org.multipaz.crypto.SignatureVerificationException
 import org.multipaz.crypto.X509CertChain
+import org.multipaz.document.Document
+import org.multipaz.presentment.CredentialMatchSourceIso18013
+import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.CredentialSelection
 import org.multipaz.request.Iso18013RequesterIdentity
+import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.request.Requester
 import org.multipaz.request.RequesterIdentity
 import org.multipaz.trustmanagement.TrustMetadata
@@ -174,7 +182,7 @@ class TestWalletCorePresentationController {
             processedRequest(hasReaderAuthentication = true, isReaderTrusted = true),
             processedRequest(hasReaderAuthentication = true),
         )
-        controller.updateRequestedDocuments(emptyList())
+        approve(states[0])
 
         // When
         val sent = runBlocking { controller.sendRequestedDocuments() }
@@ -218,7 +226,7 @@ class TestWalletCorePresentationController {
             processedRequest(hasReaderAuthentication = true, isReaderTrusted = true),
             failure,
         )
-        controller.updateRequestedDocuments(emptyList())
+        approve(states[0])
         val sent = runBlocking { controller.sendRequestedDocuments() }
 
         // Then
@@ -238,7 +246,7 @@ class TestWalletCorePresentationController {
             processedRequest(hasReaderAuthentication = true, isReaderTrusted = true),
             RequestProcessor.ProcessedRequest.Failure(error = IllegalStateException(error)),
         )
-        controller.updateRequestedDocuments(emptyList())
+        approve(states[0])
 
         // When
         val sent = runBlocking { controller.sendRequestedDocuments() }
@@ -259,7 +267,7 @@ class TestWalletCorePresentationController {
             processedRequest(hasReaderAuthentication = true),
             processedRequest(hasReaderAuthentication = true, isReaderTrusted = true),
         )
-        controller.updateRequestedDocuments(emptyList())
+        approve(states[1])
 
         // When
         val sent = runBlocking { controller.sendRequestedDocuments() }
@@ -272,11 +280,145 @@ class TestWalletCorePresentationController {
     }
 
     @Test
+    fun `Given another request replaced the approved one, When the documents are sent, Then nothing is sent`() =
+        runBlocking {
+            // Given
+            approve(receiveEach(processedRequest()).single())
+            receiveNext(processedRequest())
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(mockedNotSentFailure, sent)
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given a screen that still shows the replaced request, When its choice is sent, Then nothing is sent`() =
+        runBlocking {
+            // Given
+            val (replaced, _) = receiveEach(
+                processedRequest(),
+                processedRequest(),
+            )
+            approve(replaced)
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(mockedNotSentFailure, sent)
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given a refused request replaced the approved one, When the documents are sent, Then nothing is sent`() =
+        runBlocking {
+            // Given
+            approve(receiveEach(processedRequest()).single())
+            receiveNext(processedRequest(hasReaderAuthentication = true))
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(mockedNotSentFailure, sent)
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given an unreadable request replaced the approved one, When the documents are sent, Then nothing is sent`() =
+        runBlocking {
+            // Given
+            approve(receiveEach(processedRequest()).single())
+            val conflictingMatches = listOf(mockedMatch(), mockedMatch(claimName = "given_name"))
+            receiveNext(processedRequest(matches = conflictingMatches))
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(mockedNotSentFailure, sent)
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given nothing was selected, When the documents are sent, Then nothing is sent`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest())
+            controller.updateRequestedDocuments(emptyList())
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(mockedNotSentFailure, sent)
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given a proximity request replaced a remote one, When the documents are sent, Then nothing is sent`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            approve(receiveEach(processedRequest()).single())
+            receiveNext(processedRequest())
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(SendRequestedDocumentsPartialState.Failure(error = "error"), sent)
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given the user approved the request that replaced another, When the documents are sent, Then they are sent`() =
+        runBlocking {
+            // Given
+            val (replaced, current) = receiveEach(
+                processedRequest(),
+                processedRequest(),
+            )
+            approve(replaced)
+            approve(current)
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(SendRequestedDocumentsPartialState.RequestSent, sent)
+            verify(eudiWallet).sendResponse(any())
+        }
+
+    @Test
+    fun `Given a remote send that failed, When the same documents are sent again, Then they are sent`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            val request = processedRequest()
+            val response = ResponseResult.Success(response = mock<Response>())
+            whenever(request.generateResponse(any(), any()))
+                .thenReturn(ResponseResult.Failure(IllegalStateException("failed")), response)
+            approve(receiveEach(request).single())
+            val failed = controller.sendRequestedDocuments()
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(SendRequestedDocumentsPartialState.Failure(error = "failed"), failed)
+            assertEquals(SendRequestedDocumentsPartialState.RequestSent, sent)
+            verify(eudiWallet).sendResponse(any())
+        }
+
+    @Test
     fun `Given BLE dispatch started, When transport fails, Then mark the send failed`() =
         runBlocking {
             // Given
-            receiveEach(processedRequest(hasReaderAuthentication = false))
-            controller.updateRequestedDocuments(emptyList())
+            approve(receiveEach(processedRequest(hasReaderAuthentication = false)).single())
             val listener = argumentCaptor<TransferEvent.Listener>()
             verify(eudiWallet).addTransferEventListener(listener.capture())
             val error = "Bluetooth transport closed"
@@ -296,8 +438,7 @@ class TestWalletCorePresentationController {
     fun `Given a BLE response is pending, When dispatch throws, Then mark the send failed`() =
         runBlocking {
             // Given
-            receiveEach(processedRequest(hasReaderAuthentication = false))
-            controller.updateRequestedDocuments(emptyList())
+            approve(receiveEach(processedRequest(hasReaderAuthentication = false)).single())
             val error = "Bluetooth transport closed"
             doThrow(IllegalStateException(error)).whenever(eudiWallet).sendResponse(any())
 
@@ -318,8 +459,7 @@ class TestWalletCorePresentationController {
             val request = processedRequest(hasReaderAuthentication = false)
             val error = "Could not prepare response"
             whenever(request.generateResponse(any(), any())).thenThrow(IllegalStateException(error))
-            receiveEach(request)
-            controller.updateRequestedDocuments(emptyList())
+            approve(receiveEach(request).single())
 
             // When
             val result = controller.sendRequestedDocuments()
@@ -333,8 +473,7 @@ class TestWalletCorePresentationController {
     fun `Given an earlier BLE send, When another request fails, Then keep the ordinary error`() =
         runBlocking {
             // Given
-            receiveEach(processedRequest(hasReaderAuthentication = false))
-            controller.updateRequestedDocuments(emptyList())
+            approve(receiveEach(processedRequest(hasReaderAuthentication = false)).single())
             controller.sendRequestedDocuments()
             val listener = argumentCaptor<TransferEvent.Listener>()
             verify(eudiWallet).addTransferEventListener(listener.capture())
@@ -409,8 +548,7 @@ class TestWalletCorePresentationController {
     fun `Given a remote request that was shared, When declineRequest is called, Then no refusal is sent`() {
         // Given
         controller.setConfig(remoteConfig)
-        receiveEach(processedRequest(hasReaderAuthentication = false))
-        controller.updateRequestedDocuments(emptyList())
+        approve(receiveEach(processedRequest(hasReaderAuthentication = false)).single())
         runBlocking { controller.sendRequestedDocuments() }
 
         // When
@@ -428,8 +566,7 @@ class TestWalletCorePresentationController {
             controller.setConfig(remoteConfig)
             val request = processedRequest(hasReaderAuthentication = false)
             whenever(request.generateResponse(any(), any())).thenThrow(IllegalStateException())
-            receiveEach(request)
-            controller.updateRequestedDocuments(emptyList())
+            approve(receiveEach(request).single())
             controller.sendRequestedDocuments()
 
             // When
@@ -471,7 +608,7 @@ class TestWalletCorePresentationController {
         runBlocking {
             // Given
             controller.setConfig(remoteConfig)
-            receiveEach(processedRequest(hasReaderAuthentication = false))
+            val received = receiveEach(processedRequest(hasReaderAuthentication = false)).single()
             val listener = argumentCaptor<TransferEvent.Listener>()
             verify(eudiWallet).addTransferEventListener(listener.capture())
 
@@ -485,7 +622,7 @@ class TestWalletCorePresentationController {
             assertNull(controller.redirectUri)
 
             // When
-            controller.updateRequestedDocuments(emptyList())
+            approve(received)
             controller.sendRequestedDocuments()
             listener.firstValue.onTransferEvent(TransferEvent.ResponseSent)
 
@@ -521,8 +658,7 @@ class TestWalletCorePresentationController {
         runBlocking {
             // Given
             controller.setConfig(remoteConfig)
-            receiveEach(processedRequest(hasReaderAuthentication = false))
-            controller.updateRequestedDocuments(emptyList())
+            approve(receiveEach(processedRequest(hasReaderAuthentication = false)).single())
             controller.sendRequestedDocuments()
             val listener = argumentCaptor<TransferEvent.Listener>()
             verify(eudiWallet).addTransferEventListener(listener.capture())
@@ -543,8 +679,7 @@ class TestWalletCorePresentationController {
         runBlocking {
             // Given
             controller.setConfig(remoteConfig)
-            receiveEach(processedRequest(hasReaderAuthentication = false))
-            controller.updateRequestedDocuments(emptyList())
+            approve(receiveEach(processedRequest(hasReaderAuthentication = false)).single())
             controller.sendRequestedDocuments()
             val listener = argumentCaptor<TransferEvent.Listener>()
             verify(eudiWallet).addTransferEventListener(listener.capture())
@@ -702,8 +837,7 @@ class TestWalletCorePresentationController {
         runBlocking {
             // Given
             controller.setConfig(remoteConfig)
-            receiveEach(processedRequest(hasReaderAuthentication = false))
-            controller.updateRequestedDocuments(emptyList())
+            approve(receiveEach(processedRequest(hasReaderAuthentication = false)).single())
             controller.sendRequestedDocuments()
             val listener = argumentCaptor<TransferEvent.Listener>()
             verify(eudiWallet).addTransferEventListener(listener.capture())
@@ -749,6 +883,11 @@ class TestWalletCorePresentationController {
 
     private val mockedRedirectUri = URI("https://verifier.example/result")
 
+    private val mockedNotSentFailure = SendRequestedDocumentsPartialState.Failure(
+        error = "error",
+        isProximitySendFailure = true,
+    )
+
     private val mockedPeerDisconnectedError = "Peer disconnected without proper session termination"
 
     /**
@@ -783,14 +922,72 @@ class TestWalletCorePresentationController {
         received
     }
 
+    /** Hands [request] to the listener [receiveEach] registered, as a later one of the session. */
+    private fun receiveNext(request: RequestProcessor.ProcessedRequest) {
+        val listener = argumentCaptor<TransferEvent.Listener>()
+        verify(eudiWallet).addTransferEventListener(listener.capture())
+        listener.firstValue.onTransferEvent(
+            TransferEvent.RequestReceived(
+                processedRequest = request,
+                request = mock<Request>(),
+            )
+        )
+    }
+
+    /** Approves everything [received] asks for, as the request screen does when it shows it. */
+    private fun approve(received: TransferEventPartialState) {
+        val matches = (received as TransferEventPartialState.RequestReceived)
+            .combinationsDomain
+            .single()
+            .matches
+
+        controller.updateRequestedDocuments(
+            matches.map { match ->
+                PresentationSelectionDomain(
+                    requestId = match.requestId,
+                    documentId = match.documentId,
+                    credentialId = match.credentialId,
+                    queryId = match.queryId,
+                    selectedClaims = match.requestedClaims.toSet(),
+                )
+            }
+        )
+    }
+
+    /** The same document each time, so that only the request tells two approvals apart. */
+    private fun mockedMatch(
+        claimName: String = "family_name",
+    ): CredentialPresentmentSetOptionMemberMatch {
+        val mockedDocument = mock<Document> { on { identifier } doReturn "document" }
+        val mockedCredential = mock<Credential> {
+            on { document } doReturn mockedDocument
+            on { identifier } doReturn "credential"
+        }
+        val requestedClaim = MdocRequestedClaim(
+            docType = "eu.europa.ec.eudi.pid.1",
+            namespaceName = "eu.europa.ec.eudi.pid.1",
+            dataElementName = claimName,
+            intentToRetain = false,
+        )
+
+        return CredentialPresentmentSetOptionMemberMatch(
+            credential = mockedCredential,
+            claims = mapOf(requestedClaim to mock<MdocClaim>()),
+            source = CredentialMatchSourceIso18013(docRequest = mock()),
+            transactionData = emptyList(),
+            transactionUserInput = emptyMap(),
+        )
+    }
+
     /**
-     * An mdoc reader's request that offers nothing to share: it names a requester identity only
-     * when it carried reader authentication, and has trust metadata only when that is trusted.
-     * Its response, should it be sent, is an empty success.
+     * An mdoc reader's request for [matches]: it names a requester identity only when it carried
+     * reader authentication, and has trust metadata only when that is trusted. Its response, should
+     * it be sent, is an empty success.
      */
     private fun processedRequest(
-        hasReaderAuthentication: Boolean,
+        hasReaderAuthentication: Boolean = false,
         isReaderTrusted: Boolean = false,
+        matches: List<CredentialPresentmentSetOptionMemberMatch> = listOf(mockedMatch()),
     ): RequestProcessor.ProcessedRequest.Success {
         val identities: List<RequesterIdentity> =
             if (hasReaderAuthentication) {
@@ -803,7 +1000,7 @@ class TestWalletCorePresentationController {
         val request: RequestProcessor.ProcessedRequest.Success = mock {
             on { requester } doReturn Requester(requesterIdentities = identities)
             on { trustMetadata } doReturn metadata
-            on { presentmentSelections } doReturn emptyList()
+            on { presentmentSelections } doReturn listOf(CredentialSelection(matches = matches))
             on { generateResponse(any(), any()) } doReturn
                     ResponseResult.Success(response = mock<Response>())
         }

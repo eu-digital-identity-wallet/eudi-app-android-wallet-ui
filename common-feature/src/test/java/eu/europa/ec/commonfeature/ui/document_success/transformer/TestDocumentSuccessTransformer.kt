@@ -39,6 +39,7 @@ import eu.europa.ec.testfeature.util.mockedMdocPidNameSpace
 import eu.europa.ec.testfeature.util.mockedMdocPresentationSelection
 import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPidId
+import eu.europa.ec.testfeature.util.mockedRequestId
 import eu.europa.ec.testfeature.util.mockedSdJwtPidId
 import eu.europa.ec.testfeature.util.mockedSdJwtPresentationSelection
 import eu.europa.ec.testfeature.util.mockedUserImageClaimKeys
@@ -188,6 +189,7 @@ class TestDocumentSuccessTransformer {
         coroutineRule.runTest {
             // Given
             val selection = PresentationSelectionDomain(
+                requestId = mockedRequestId,
                 documentId = mockedSdJwtPidId,
                 credentialId = "$mockedSdJwtPidId-cred",
                 queryId = null,
