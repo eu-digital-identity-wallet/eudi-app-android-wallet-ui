@@ -129,6 +129,28 @@ class TestProximityLoadingViewModel {
     }
 
     @Test
+    fun `Given the reader has left, When the response is ready, Then nothing is sent`() {
+        coroutineRule.runTest {
+            // Given
+            whenever(controller.observeSentDocumentsRequest()).thenReturn(
+                flowOf(
+                    WalletCorePartialState.Failure("The reader has left", true),
+                    WalletCorePartialState.RequestIsReadyToBeSent,
+                )
+            )
+            val viewModel = viewModel()
+
+            // When
+            viewModel.setEvent(Event.DoWork(context))
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            verify(controller, never()).sendRequestedDocuments()
+            assertEquals("The reader has left", viewModel.viewState.value.error?.errorSubTitle)
+        }
+    }
+
+    @Test
     fun `Given a preparation error, When closed, Then keep Retry and return to consent`() {
         coroutineRule.runTest {
             // Given

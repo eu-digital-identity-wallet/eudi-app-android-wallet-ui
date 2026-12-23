@@ -16,6 +16,7 @@
 
 package eu.europa.ec.corelogic.controller
 
+import android.content.Intent
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.ReaderAuthenticationEnforcement
@@ -31,6 +32,8 @@ import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -575,12 +578,178 @@ class TestWalletCorePresentationController {
             )
         }
 
+    @Test
+    fun `Given a proximity request that was not answered, When the connection is lost, Then the send failed`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+
+            // When
+            listener.firstValue.onTransferEvent(
+                TransferEvent.Error(Error(mockedPeerDisconnectedError))
+            )
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Failure(
+                    error = mockedPeerDisconnectedError,
+                    isProximitySendFailure = true,
+                ),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    @Test
+    fun `Given a proximity request that was not answered, When the reader ends the session, Then the send failed`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.Disconnected)
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Failure(
+                    error = "error",
+                    isProximitySendFailure = true,
+                ),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    @Test
+    fun `Given a proximity response that was sent, When the connection is lost, Then it stays a success`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+            listener.firstValue.onTransferEvent(TransferEvent.ResponseSent)
+
+            // When
+            listener.firstValue.onTransferEvent(
+                TransferEvent.Error(Error(mockedPeerDisconnectedError))
+            )
+
+            // Then
+            assertEquals(
+                listOf(ResponseReceivedPartialState.Success, ResponseReceivedPartialState.Success),
+                withTimeout(EVENT_TIMEOUT) {
+                    controller.mappedCallbackStateFlow().take(2).toList()
+                },
+            )
+        }
+
+    @Test
+    fun `Given a proximity response that was sent, When the reader ends the session, Then it stays a success`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+            listener.firstValue.onTransferEvent(TransferEvent.ResponseSent)
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.Disconnected)
+
+            // Then
+            assertEquals(
+                listOf(ResponseReceivedPartialState.Success, ResponseReceivedPartialState.Success),
+                withTimeout(EVENT_TIMEOUT) {
+                    controller.mappedCallbackStateFlow().take(2).toList()
+                },
+            )
+        }
+
+    @Test
+    fun `Given an earlier response, When the reader leaves before the next one is sent, Then the send failed`() =
+        runBlocking {
+            // Given
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+            listener.firstValue.onTransferEvent(TransferEvent.ResponseSent)
+            listener.firstValue.onTransferEvent(
+                TransferEvent.RequestReceived(
+                    processedRequest = processedRequest(hasReaderAuthentication = false),
+                    request = mock<Request>(),
+                )
+            )
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.Disconnected)
+            withTimeout(EVENT_TIMEOUT) {
+                controller.events.first { it is TransferEventPartialState.Disconnected }
+            }
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Failure(
+                    error = "error",
+                    isProximitySendFailure = true,
+                ),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    @Test
+    fun `Given a remote request that was shared, When its transfer is cancelled, Then only its result is reported`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            controller.updateRequestedDocuments(emptyList())
+            controller.sendRequestedDocuments()
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.Disconnected)
+            listener.firstValue.onTransferEvent(TransferEvent.Rejected(redirectUri = null))
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.Rejected(redirectUri = null),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
+    @Test
+    fun `Given a DC API request, When another session ends before its result, Then only its result is reported`() =
+        runBlocking {
+            // Given
+            controller.setConfig(
+                PresentationControllerConfig.DcApi("initiator", startIntent = mock())
+            )
+            receiveEach(processedRequest(hasReaderAuthentication = false))
+            val listener = argumentCaptor<TransferEvent.Listener>()
+            verify(eudiWallet).addTransferEventListener(listener.capture())
+            val intent = mock<Intent>()
+
+            // When
+            listener.firstValue.onTransferEvent(TransferEvent.Disconnected)
+            listener.firstValue.onTransferEvent(TransferEvent.IntentToSend(intent))
+
+            // Then
+            assertEquals(
+                ResponseReceivedPartialState.IntentToSend(intent),
+                withTimeout(EVENT_TIMEOUT) { controller.mappedCallbackStateFlow().first() },
+            )
+        }
+
     private val remoteConfig = PresentationControllerConfig.OpenId4VP(
         uri = "eudi-openid4vp://verifier.example",
         initiator = "initiator",
     )
 
     private val mockedRedirectUri = URI("https://verifier.example/result")
+
+    private val mockedPeerDisconnectedError = "Peer disconnected without proper session termination"
 
     /**
      * Starts the presentation events and hands each of [requests], in order, to the listener the
