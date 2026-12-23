@@ -16,10 +16,12 @@
 
 package eu.europa.ec.dashboardfeature.ui.documents.detail
 
+import android.content.Context
 import androidx.lifecycle.ViewModelStore
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractor
 import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractorDeleteDocumentPartialState
+import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractorIssuancePartialState
 import eu.europa.ec.dashboardfeature.interactor.DocumentDetailsInteractorPartialState
 import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentDetailsUi
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
@@ -33,6 +35,7 @@ import kotlinx.coroutines.test.runCurrent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -58,6 +61,9 @@ class TestDocumentDetailsViewModel {
 
     @Mock
     private lateinit var uiSerializer: UiSerializer
+
+    @Mock
+    private lateinit var context: Context
 
     private val store = ViewModelStore()
 
@@ -197,6 +203,36 @@ class TestDocumentDetailsViewModel {
             // Then
             assertEquals(true, viewModel.viewState.value.issuerDetails?.isExpanded)
         }
+
+    @Test
+    fun `Given a re-issuance that failed, When the error is shown, Then Try again is offered only if it can help`() =
+        coroutineRule.runTest {
+            // Given
+            resume(success())
+
+            // When
+            reIssue(DocumentDetailsInteractorIssuancePartialState.Failure("Not available"))
+            val retryableError = viewModel.viewState.value.error
+            reIssue(
+                DocumentDetailsInteractorIssuancePartialState.Failure(
+                    errorMessage = "Type changed",
+                    isRetryable = false,
+                )
+            )
+            val finalError = viewModel.viewState.value.error
+
+            // Then
+            assertEquals("Not available", retryableError?.errorSubTitle)
+            assertNotNull(retryableError?.onRetry)
+            assertEquals("Type changed", finalError?.errorSubTitle)
+            assertNull(finalError?.onRetry)
+        }
+
+    private fun reIssue(response: DocumentDetailsInteractorIssuancePartialState) {
+        whenever(interactor.reIssueDocument(DOCUMENT_ID, "issuer")).thenReturn(flowOf(response))
+        viewModel.handleEvents(Event.IssuerDetails.OnActionButtonClicked(context))
+        coroutineRule.testScope.runCurrent()
+    }
 
     private fun resume(response: DocumentDetailsInteractorPartialState) {
         whenever(interactor.getDocumentDetails(DOCUMENT_ID)).thenReturn(flowOf(response))

@@ -55,7 +55,11 @@ import kotlinx.coroutines.flow.map
 sealed class DocumentDetailsInteractorIssuancePartialState {
     data object Success : DocumentDetailsInteractorIssuancePartialState()
 
-    data class Failure(val errorMessage: String) : DocumentDetailsInteractorIssuancePartialState()
+    /** [isRetryable] is false when a new attempt would only be refused again. */
+    data class Failure(
+        val errorMessage: String,
+        val isRetryable: Boolean = true,
+    ) : DocumentDetailsInteractorIssuancePartialState()
 
     /**
      * The issuer has revoked or suspended the document, so it was not re-issued. The details on
@@ -374,7 +378,7 @@ class DocumentDetailsInteractorImpl(
             val successIds: MutableList<String> = mutableListOf()
             var isDeferred = false
             var issuerNotTrustedReason: UntrustedIssuerReasonDomain? = null
-            var error: String? = null
+            var failure: DocumentDetailsInteractorIssuancePartialState.Failure? = null
             var authenticationData: Pair<BiometricCrypto, DeviceAuthenticationResult>? = null
 
             when (state) {
@@ -383,7 +387,10 @@ class DocumentDetailsInteractorImpl(
                 }
 
                 is IssueDocumentsPartialState.Failure -> {
-                    error = state.errorMessage
+                    failure = DocumentDetailsInteractorIssuancePartialState.Failure(
+                        errorMessage = state.errorMessage,
+                        isRetryable = state.isRetryable,
+                    )
                 }
 
                 is IssueDocumentsPartialState.IssuerNotTrusted -> {
@@ -413,8 +420,8 @@ class DocumentDetailsInteractorImpl(
                 )
             } else if (successIds.isNotEmpty() || isDeferred) {
                 DocumentDetailsInteractorIssuancePartialState.Success
-            } else if (error != null) {
-                DocumentDetailsInteractorIssuancePartialState.Failure(error)
+            } else if (failure != null) {
+                failure
             } else if (authenticationData != null) {
                 DocumentDetailsInteractorIssuancePartialState.UserAuthRequired(
                     authenticationData.first,

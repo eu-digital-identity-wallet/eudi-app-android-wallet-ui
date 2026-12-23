@@ -1284,6 +1284,40 @@ class TestDocumentDetailsInteractor {
     }
 
     @Test
+    fun `Given controller emits a Failure that cannot be retried, When reIssueDocument is called, Then the emitted Failure cannot be retried either`() {
+        coroutineRule.runTest {
+            // Given
+            whenever(
+                walletCoreDocumentsController.reIssueDocument(
+                    documentId = mockedPidId,
+                    issuerId = mockedReIssueIssuerId,
+                    allowAuthorizationFallback = true,
+                )
+            ).thenReturn(
+                IssueDocumentsPartialState.Failure(
+                    errorMessage = mockedPlainFailureMessage,
+                    isRetryable = false,
+                ).toFlow()
+            )
+
+            // When
+            interactor.reIssueDocument(
+                documentId = mockedPidId,
+                issuerId = mockedReIssueIssuerId,
+            ).runFlowTest {
+                // Then
+                assertEquals(
+                    DocumentDetailsInteractorIssuancePartialState.Failure(
+                        errorMessage = mockedPlainFailureMessage,
+                        isRetryable = false,
+                    ),
+                    awaitItem()
+                )
+            }
+        }
+    }
+
+    @Test
     fun `Given controller emits IssuerNotTrusted for the access certificate, When reIssueDocument is called, Then IssuerNotTrusted with that reason is emitted`() {
         coroutineRule.runTest {
             // Given

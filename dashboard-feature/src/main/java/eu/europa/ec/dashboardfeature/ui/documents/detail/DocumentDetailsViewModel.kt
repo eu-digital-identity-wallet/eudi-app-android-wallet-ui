@@ -558,7 +558,11 @@ class DocumentDetailsViewModel(
                             copy(
                                 isLoading = false,
                                 error = ContentErrorConfig(
-                                    onRetry = { setEvent(event) },
+                                    onRetry = if (it.isRetryable) {
+                                        { setEvent(event) }
+                                    } else {
+                                        null
+                                    },
                                     errorSubTitle = it.errorMessage,
                                     onCancel = { setEvent(Event.DismissError) }
                                 )

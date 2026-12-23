@@ -540,7 +540,9 @@ authentication and the issuer asks for a signature from them, because the user c
 background. The user can then choose "Reissue document". A
 revoked or suspended document is not renewed.
 
-Renewal waits until the device has a connection.
+Renewal in the background waits until the device has a connection. If the issuer has changed the type
+of the document since it was issued, the document cannot be renewed. "Reissue document" then tells the
+user to add the document again.
 
 If an issuer delivers only some of the documents of a request, the success screen lists the ones that
 were not added.
