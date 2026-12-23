@@ -24,14 +24,8 @@ class DatabaseEraser(
     private val databaseService: DatabaseService,
 ) {
 
-    /**
-     * Deletes every row, then empties the write-ahead log. Room rebuilds the database file after the
-     * deletion, but the log would still hold earlier pages, which the kept key could decrypt.
-     */
+    /** Deletes every row. Room then rebuilds the file, so the deleted rows do not stay in it. */
     fun clearAllTables() {
         databaseService.clearAllTables()
-        databaseService.openHelper.writableDatabase
-            .query("PRAGMA wal_checkpoint(TRUNCATE)")
-            .use { it.moveToFirst() }
     }
 }

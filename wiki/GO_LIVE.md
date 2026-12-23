@@ -276,7 +276,9 @@ The reference build downloads development lists and relaxes the checks on them. 
 The revocation check needs something from your certificate authorities. The wallet fetches
 revocation lists (CRL) and online answers (OCSP) only over `https`. Every certificate below a list
 entry must give `https` addresses for them, or its chain always fails. Many authorities give only
-`http` addresses, so check this early.
+`http` addresses, so check this early. By default, the wallet asks for the revocation lists again at
+almost every check and keeps none after it is closed. Wallet Core's `configureCrlSource` can keep them
+on the device.
 
 The certificate profile checks have one requirement. The PID signing certificate and the access
 certificate of an organisation must have an `organizationIdentifier` in the subject.
@@ -736,11 +738,16 @@ next successful status check. Before your first update that changes the database
        DatabaseService.DATABASE_NAME
    )
        .openHelperFactory(SupportOpenHelperFactory(key))
+       .withDurableWrites()
        .addMigrations(MIGRATION_6_7)
        .build()
    ```
 
 3. Test each migration with a filled database, and test the update from your last release.
+
+**Writes.** `withDurableWrites()` has every write on disk before it returns, so a sudden loss of power does
+not undo a history entry that was written. The database has no write-ahead log and therefore one
+connection, so this applies to every write. Keep it if you change how the database is opened.
 
 **Transaction history.** The history is a legal record of what the user shared, received and signed. Keep
 it until the user resets or removes the wallet.
@@ -896,8 +903,10 @@ Choose one of the paths below, or combine them. In every case the backend must e
 attacker can remove a check that exists only in the app.
 
 Keep R8 on for release builds (`isMinifyEnabled` and `isShrinkResources`), and do not set
-`android.enableR8.fullMode=false`. Remove keep rules you do not need. Store the mapping file of every
-release securely, outside the repository.
+`android.enableR8.fullMode=false`. Remove keep rules you do not need, but keep the one for
+`CreateDocumentSettings$CredentialPolicy` in `app/proguard-rules.pro`. Wallet Core stores the names of
+these classes in each document. If an update has other names, the user no longer sees any document. Store
+the mapping file of every release securely, outside the repository.
 
 ### Hardening Path A: Google Play Integrity API
 

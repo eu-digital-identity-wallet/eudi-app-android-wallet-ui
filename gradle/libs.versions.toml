@@ -35,7 +35,7 @@ ktor = "3.6.3"
 koin = "4.2.2"
 
 # EUDI wallet SDKs
-eudiWalletCore = "1.0.0"
+eudiWalletCore = "1.1.0"
 rqesUiSDK = "1.0.0"
 eudiLibKmpEtsi1196x2 = "0.5.1-alpha.1"
 
