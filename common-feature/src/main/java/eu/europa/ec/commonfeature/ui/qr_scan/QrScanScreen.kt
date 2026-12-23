@@ -18,9 +18,11 @@ package eu.europa.ec.commonfeature.ui.qr_scan
 
 import android.content.Context
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
@@ -80,6 +82,7 @@ import eu.europa.ec.uilogic.extension.openAppSettings
 import eu.europa.ec.uilogic.extension.paddingFrom
 import eu.europa.ec.uilogic.extension.throttledClickable
 import eu.europa.ec.uilogic.navigation.CommonScreens
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.onEach
@@ -162,6 +165,7 @@ private fun Content(
         ) {
             OpenCamera(
                 hasCameraPermission = state.hasCameraPermission,
+                hasCameraFailed = state.hasCameraFailed,
                 shouldShowPermissionRational = state.shouldShowPermissionRational,
                 onEventSend = onEventSend,
                 onQrScanned = { qrCode ->
@@ -199,40 +203,19 @@ private fun AnimatedInformativeText(state: State, paddingValues: PaddingValues) 
 @Composable
 private fun OpenCamera(
     hasCameraPermission: Boolean,
+    hasCameraFailed: Boolean,
     shouldShowPermissionRational: Boolean,
     onEventSend: (Event) -> Unit,
     onQrScanned: (String) -> Unit,
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    val cameraProviderFuture = remember {
-        ProcessCameraProvider.getInstance(context)
-    }
-    val analysisExecutor = remember {
-        Executors.newSingleThreadExecutor()
-    }
-    val mainExecutor = remember(context) {
-        ContextCompat.getMainExecutor(context)
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            analysisExecutor.shutdown()
-        }
-    }
-
     val scannerAreaSize = screenWidthInDp(true) - SIZE_100.dp
 
     val permissionState = rememberPermissionState(permission = android.Manifest.permission.CAMERA)
-    when {
-        permissionState.status.isGranted -> onEventSend(Event.CameraAccessGranted)
-        permissionState.status.shouldShowRationale -> onEventSend(Event.ShowPermissionRational)
-
-        else -> {
-            LaunchedEffect(Unit) {
-                permissionState.launchPermissionRequest()
-            }
+    LaunchedEffect(permissionState.status) {
+        when {
+            permissionState.status.isGranted -> onEventSend(Event.CameraAccessGranted)
+            permissionState.status.shouldShowRationale -> onEventSend(Event.ShowPermissionRational)
+            else -> permissionState.launchPermissionRequest()
         }
     }
 
@@ -248,45 +231,19 @@ private fun OpenCamera(
         if (hasCameraPermission) {
 
             // The Camera.
-            AndroidView(
-                modifier = Modifier
-                    .fillMaxSize(),
-                factory = { context ->
-
-                    val previewView = PreviewView(context)
-                    val preview = Preview.Builder().build()
-
-                    val selector = CameraSelector.Builder()
-                        .requireLensFacing(CameraSelector.LENS_FACING_BACK)
-                        .build()
-
-                    preview.surfaceProvider = previewView.surfaceProvider
-
-                    val imageAnalysis = ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build()
-
-                    imageAnalysis.setAnalyzer(
-                        analysisExecutor,
-                        QrCodeAnalyzer { result ->
-                            mainExecutor.execute {
-                                onQrScanned(result)
-                            }
-                        }
-                    )
-                    try {
-                        cameraProviderFuture.get().bindToLifecycle(
-                            lifecycleOwner,
-                            selector,
-                            preview,
-                            imageAnalysis
-                        )
-                    } catch (e: Exception) {
-                        onEventSend(Event.CameraFailed(e))
-                    }
-                    previewView
-                }
+            CameraView(
+                onEventSend = onEventSend,
+                onQrScanned = onQrScanned
             )
+
+            if (hasCameraFailed) {
+                ErrorInfo(
+                    modifier = Modifier.padding(horizontal = SPACING_LARGE.dp),
+                    informativeText = stringResource(id = R.string.qr_scan_camera_unavailable),
+                    contentColor = Color.White,
+                    isIconEnabled = true,
+                )
+            }
         } else if (shouldShowPermissionRational) {
             ErrorInfo(
                 modifier = Modifier.throttledClickable { onEventSend(Event.GoToAppSettings) },
@@ -310,6 +267,89 @@ private fun OpenCamera(
             )
         }
     }
+}
+
+/**
+ * Shows the camera and passes on the QR codes it reads. The camera starts without blocking the
+ * screen. It can fail while it starts or later, for example when a policy of the device turns it
+ * off, so its state is followed too. A camera that another app was using opens by itself once it is
+ * free, which ends the failure.
+ */
+@Composable
+private fun CameraView(
+    onEventSend: (Event) -> Unit,
+    onQrScanned: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val previewView = remember(context) {
+        PreviewView(context)
+    }
+    val analysisExecutor = remember {
+        Executors.newSingleThreadExecutor()
+    }
+    val mainExecutor = remember(context) {
+        ContextCompat.getMainExecutor(context)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            analysisExecutor.shutdown()
+        }
+    }
+
+    LaunchedEffect(previewView, lifecycleOwner) {
+        val preview = Preview.Builder().build()
+        preview.surfaceProvider = previewView.surfaceProvider
+
+        val selector = CameraSelector.Builder()
+            .requireLensFacing(CameraSelector.LENS_FACING_BACK)
+            .build()
+
+        val imageAnalysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+
+        imageAnalysis.setAnalyzer(
+            analysisExecutor,
+            QrCodeAnalyzer { result ->
+                mainExecutor.execute {
+                    onQrScanned(result)
+                }
+            }
+        )
+
+        try {
+            val camera = ProcessCameraProvider.awaitInstance(context).bindToLifecycle(
+                lifecycleOwner,
+                selector,
+                preview,
+                imageAnalysis
+            )
+            camera.cameraInfo.cameraState.observe(lifecycleOwner) { cameraState ->
+                val error = cameraState.error
+                if (error != null) {
+                    onEventSend(
+                        Event.CameraFailed(
+                            error.cause ?: IllegalStateException("Camera error ${error.code}")
+                        )
+                    )
+                } else if (cameraState.type == CameraState.Type.OPEN) {
+                    onEventSend(Event.CameraOpened)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onEventSend(Event.CameraFailed(e))
+        }
+    }
+
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { previewView }
+    )
 }
 
 @Composable

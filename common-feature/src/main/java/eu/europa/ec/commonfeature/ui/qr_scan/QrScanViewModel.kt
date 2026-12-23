@@ -48,6 +48,7 @@ private const val MAX_ALLOWED_FAILED_SCANS = 5
 
 data class State(
     val hasCameraPermission: Boolean = false,
+    val hasCameraFailed: Boolean = false,
     val shouldShowPermissionRational: Boolean = false,
     val finishedScanning: Boolean = false,
     val qrScannedConfig: QrScanUiConfig,
@@ -61,6 +62,7 @@ sealed class Event : ViewEvent {
     data object GoBack : Event()
     data class OnQrScanned(val context: Context, val resultQr: String) : Event()
     data object CameraAccessGranted : Event()
+    data object CameraOpened : Event()
     data class CameraFailed(val error: Throwable) : Event()
     data object ShowPermissionRational : Event()
     data object GoToAppSettings : Event()
@@ -114,7 +116,20 @@ class QrScanViewModel(
                 }
             }
 
-            is Event.CameraFailed -> interactor.logCameraFailure(event.error)
+            is Event.CameraOpened -> {
+                setState {
+                    copy(hasCameraFailed = false)
+                }
+            }
+
+            is Event.CameraFailed -> {
+                if (!viewState.value.hasCameraFailed) {
+                    interactor.logCameraFailure(event.error)
+                }
+                setState {
+                    copy(hasCameraFailed = true)
+                }
+            }
 
             is Event.ShowPermissionRational -> {
                 setState {
