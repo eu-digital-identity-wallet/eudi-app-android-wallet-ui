@@ -328,6 +328,10 @@ class WalletCorePresentationControllerImpl(
     @Volatile
     private var hasDispatchedProximityResponse: Boolean = false
 
+    /** Whether Wallet Core reported that the response to the last request was sent. */
+    @Volatile
+    private var isResponseSent: Boolean = false
+
     /** Whether the user's answer to the OpenID4VP request, to share or to decline, was sent. */
     @Volatile
     private var hasAnsweredRemoteRequest: Boolean = false
@@ -388,10 +392,12 @@ class WalletCorePresentationControllerImpl(
             },
             onRequestReceived = { result ->
                 hasDispatchedProximityResponse = false
+                isResponseSent = false
                 trySendBlocking(handleRequestReceived(result))
             },
             onResponseSent = {
                 if (isAnswerExpected()) {
+                    isResponseSent = true
                     trySendBlocking(
                         TransferEventPartialState.ResponseSent
                     )
@@ -572,10 +578,9 @@ class WalletCorePresentationControllerImpl(
         return events.mapNotNull { response ->
             when (response) {
 
-                // Fix: Wallet core should return Success state here
                 is TransferEventPartialState.Error -> {
                     if (response.error == "Peer disconnected without proper session termination") {
-                        ResponseReceivedPartialState.Success
+                        getEndedSessionState(error = response.error)
                     } else {
                         ResponseReceivedPartialState.Failure(
                             error = response.error,
@@ -593,10 +598,7 @@ class WalletCorePresentationControllerImpl(
                 }
 
                 is TransferEventPartialState.Disconnected -> {
-                    when {
-                        events.replayCache.firstOrNull() is TransferEventPartialState.Redirect -> null
-                        else -> ResponseReceivedPartialState.Success
-                    }
+                    getEndedSessionState(error = genericErrorMessage)
                 }
 
                 is TransferEventPartialState.ResponseSent -> ResponseReceivedPartialState.Success
@@ -700,6 +702,24 @@ class WalletCorePresentationControllerImpl(
      */
     private fun isAnswerExpected(): Boolean =
         requireConfig() !is PresentationControllerConfig.OpenId4VP || hasAnsweredRemoteRequest
+
+    /**
+     * How the end of the session is reported. Once the response was sent it is a success, even
+     * when Wallet Core reports the reader's disconnection as an error. A reader that leaves
+     * earlier has received nothing and its session cannot be used again, so it is a failed
+     * proximity send. Null for an OpenID4VP or DC API request whose response was not reported as
+     * sent: its own result is reported instead.
+     */
+    private fun getEndedSessionState(error: String): ResponseReceivedPartialState? = when {
+        isResponseSent -> ResponseReceivedPartialState.Success
+
+        requireConfig() is PresentationControllerConfig.Ble -> ResponseReceivedPartialState.Failure(
+            error = error,
+            isProximitySendFailure = true,
+        )
+
+        else -> null
+    }
 
     /**
      * Projects a received Wallet Core request into one of three [TransferEventPartialState]s:
