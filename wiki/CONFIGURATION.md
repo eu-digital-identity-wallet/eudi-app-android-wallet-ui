@@ -879,7 +879,8 @@ its own window, report touches in it as `WrapModalBottomSheet` does, or the wall
 user is using it.
 
 The proximity QR screen closes, and its session stops, as soon as the user leaves the app or turns
-the screen off.
+the screen off. An online request also ends an in-person session, and the wallet refuses NFC readers
+until the user has left the screens of that request.
 
 ## Screen protection
 

@@ -66,6 +66,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -74,6 +76,7 @@ import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
 import org.multipaz.presentment.CredentialSelection
 import org.multipaz.securearea.KeyUnlockData
 import java.net.URI
+import java.util.concurrent.atomic.AtomicReference
 
 sealed class PresentationControllerConfig(val initiatorRoute: String) {
     data class OpenId4VP(val uri: String, val initiator: String) :
@@ -266,11 +269,35 @@ interface WalletCorePresentationController {
     fun observeSentDocumentsRequest(): Flow<WalletCorePartialState>
 }
 
+/**
+ * Whether a remote presentation, over OpenID4VP or the Digital Credentials API, is in progress.
+ * The NFC engagement service reads it to refuse readers meanwhile: Wallet Core reports every
+ * presentation to the same listeners and records it in one current history entry, so a reader that
+ * connects would take the place of the request the user is answering.
+ */
+class RemotePresentationStatus {
+
+    private val current = AtomicReference<WalletCorePresentationController?>(null)
+
+    val isInProgress: Boolean
+        get() = current.get() != null
+
+    internal fun start(presentation: WalletCorePresentationController) {
+        current.set(presentation)
+    }
+
+    /** Does nothing when another remote presentation has started since. */
+    internal fun end(presentation: WalletCorePresentationController) {
+        current.compareAndSet(presentation, null)
+    }
+}
+
 class WalletCorePresentationControllerImpl(
     private val resourceProvider: ResourceProvider,
     private val prefKeys: PrefKeys,
     private val walletCoreConfig: WalletCoreConfig,
     private val logController: LogController,
+    private val remotePresentationStatus: RemotePresentationStatus,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     walletCore: EudiWallet? = null,
 ) : WalletCorePresentationController {
@@ -328,9 +355,9 @@ class WalletCorePresentationControllerImpl(
     override var verifierName: String? = null
 
     /**
-     * Whether the last request received was refused or failed processing;
-     * [sendRequestedDocuments] then fails, whatever request is still held from earlier in the
-     * session.
+     * Whether the last request received was refused or failed processing, or was ended by a reader
+     * that connected during a remote presentation; [sendRequestedDocuments] then fails, whatever
+     * request is still held from earlier in the session.
      */
     private var isRequestRefused: Boolean = false
 
@@ -371,9 +398,15 @@ class WalletCorePresentationControllerImpl(
                 )
             },
             onConnected = {
-                trySendBlocking(
-                    TransferEventPartialState.Connected
-                )
+                if (requireConfig() is PresentationControllerConfig.Ble) {
+                    trySendBlocking(
+                        TransferEventPartialState.Connected
+                    )
+                } else if (endLateReaderSession()) {
+                    trySendBlocking(
+                        TransferEventPartialState.Error(error = genericErrorMessage)
+                    )
+                }
             },
             onConnecting = {
                 trySendBlocking(
@@ -445,6 +478,12 @@ class WalletCorePresentationControllerImpl(
                 eudiWallet.stopProximityPresentation()
             }
         }
+    }.onStart {
+        if (requireConfig() !is PresentationControllerConfig.Ble) {
+            remotePresentationStatus.start(this@WalletCorePresentationControllerImpl)
+        }
+    }.onCompletion {
+        remotePresentationStatus.end(this@WalletCorePresentationControllerImpl)
     }.safeAsync {
         TransferEventPartialState.Error(
             error = it.localizedMessage ?: resourceProvider.genericErrorMessage()
@@ -570,6 +609,7 @@ class WalletCorePresentationControllerImpl(
             ).toKotlinResult().getOrThrow()
             val wallet = eudiWallet
             isProximityDispatch = requireConfig() is PresentationControllerConfig.Ble
+            check(!isRequestRefused) { genericErrorMessage }
             if (isProximityDispatch) {
                 hasDispatchedProximityResponse = true
             }
@@ -792,6 +832,26 @@ class WalletCorePresentationControllerImpl(
         }
     }
 
+    /**
+     * Ends the session of a reader that connects during a remote presentation. Only a reader that
+     * tapped before the presentation started can still do so. Its connection has already taken the
+     * place of the user's request in Wallet Core's history, and shared data has to be recorded, so
+     * nothing more is sent for a request that has arrived. One that is not answered yet is
+     * declined.
+     *
+     * @return Whether the request ended without an answer from the user.
+     */
+    private fun endLateReaderSession(): Boolean {
+        eudiWallet.stopProximityPresentation()
+        if (processedRequest == null) return false
+        isRequestRefused = true
+        if (hasAnsweredRemoteRequest) return false
+        if (requireConfig() is PresentationControllerConfig.OpenId4VP) {
+            eudiWallet.rejectRemotePresentation()
+        }
+        return true
+    }
+
     private fun markRequestRefused() {
         isRequestRefused = true
         verifierName = null
@@ -826,10 +886,18 @@ class WalletCorePresentationControllerImpl(
         )
     }
 
+    /**
+     * Registers [listener] and opens the request of a remote presentation, which first ends the
+     * session of a proximity reader.
+     */
     private fun addListener(listener: TransferEvent.Listener) {
         val safeConfig = requireConfig()
 
         eudiWallet.addTransferEventListener(listener)
+
+        if (safeConfig !is PresentationControllerConfig.Ble) {
+            eudiWallet.stopProximityPresentation()
+        }
 
         when (safeConfig) {
             is PresentationControllerConfig.OpenId4VP -> {
