@@ -139,8 +139,8 @@ sealed class ListItemSupportingContentDataUi {
  * This sealed class provides a structured way to define the different types of
  * content that can be displayed at the leading edge of a list item. It supports
  * icons, user images (loaded from base64 strings), images loaded asynchronously
- * from URLs, and radio buttons (for single-choice rows such as selectable cards'
- * headers).
+ * from URLs, radio buttons (for single-choice rows such as selectable cards'
+ * headers), and checkboxes (for the headers of checkbox cards).
  *
  * Each subclass of `ListItemLeadingContentData` represents a distinct type of
  * leading content, allowing for flexible and varied visual elements in lists.
@@ -173,6 +173,11 @@ sealed class ListItemLeadingContentDataUi {
     data class RadioButton(
         override val size: Int? = null,
         val radioButtonData: RadioButtonDataUi,
+    ) : ListItemLeadingContentDataUi()
+
+    data class Checkbox(
+        override val size: Int? = null,
+        val checkboxData: CheckboxDataUi,
     ) : ListItemLeadingContentDataUi()
 }
 
@@ -381,6 +386,11 @@ fun ListItem(
                     is ListItemLeadingContentDataUi.RadioButton -> WrapRadioButton(
                         modifier = leadingContentModifier,
                         radioButtonData = safeLeadingContentData.radioButtonData,
+                    )
+
+                    is ListItemLeadingContentDataUi.Checkbox -> WrapCheckbox(
+                        modifier = leadingContentModifier,
+                        checkboxData = safeLeadingContentData.checkboxData,
                     )
                 }
             }

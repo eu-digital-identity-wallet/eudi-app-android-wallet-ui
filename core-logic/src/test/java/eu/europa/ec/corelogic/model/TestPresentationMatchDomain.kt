@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -213,6 +214,7 @@ class TestPresentationMatchDomain {
 
         // Then
         assertNull(result.queryId)
+        assertFalse(result.allowsMultiple)
         assertEquals(emptyList<PresentationTransactionDataDomain>(), result.transactionData)
         assertEquals(
             listOf(
@@ -252,6 +254,26 @@ class TestPresentationMatchDomain {
             mockedFirstSignatureCount,
             (result.transactionData[0] as PresentationTransactionDataDomain.QesApproval).numSignatures,
         )
+    }
+
+    /** A match says whether the verifier accepts several documents for its query. */
+    @Test
+    fun `Given queries that accept one or several documents, When from is called, Then each match says so`() {
+        // Given
+        val match = mockedMatch(
+            source = PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery),
+            transactions = emptyList(),
+            claims = mapOf(mockedRequestedClaim to claim),
+        )
+        whenever(credentialQuery.multiple).thenReturn(false, true)
+
+        // When
+        val results = List(2) {
+            PresentationMatchDomain.from(match = match, requestId = mockedRequestId)
+        }
+
+        // Then
+        assertEquals(listOf(false, true), results.map { it.allowsMultiple })
     }
 
     //endregion

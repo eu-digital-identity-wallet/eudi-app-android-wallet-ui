@@ -112,7 +112,8 @@ The wallet accepts offers only from the [issuers in its configuration](wiki/CONF
 2. Expand the Person Identification Data (PID) card. Choose "Specific attributes" and a format, and tap "Next".
 3. Choose "Select Attributes", pick the attributes and tap "Next".
 4. Tap "Open with your Wallet", then "Open". Log in if the wallet asks for it.
-5. Check who asks and which data they want. If there is a choice of documents, make it.
+5. Check who asks and which data they want. If there is a choice of documents, make it. When
+   the verifier accepts several, tick the ones to share.
 6. Tap "Share" and enter your PIN, or use your biometric.
 7. Tap "Close". The browser opens again with the result.
 

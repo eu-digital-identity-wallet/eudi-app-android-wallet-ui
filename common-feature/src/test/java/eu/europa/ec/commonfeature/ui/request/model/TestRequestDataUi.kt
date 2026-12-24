@@ -121,6 +121,29 @@ class TestRequestDataUi {
         assertFalse(noDataRequestsUserImage)
     }
 
+    /**
+     * Two documents to choose from, both with the portrait. The notice is shown for the request;
+     * the confirmation is needed only once the user has ticked one of them.
+     */
+    @Test
+    fun `Given portraits in documents to choose from, When none or one is ticked, Then only a ticked one is shared`() {
+        // Given
+        val documents = listOf("first", "second").map { docId ->
+            document(keys = listOf("portrait"), docId = docId, isChosen = false)
+        }
+        val untouched = RequestDataUi.Single(
+            combination(documents.first()).copy(documents = documents)
+        )
+
+        // When
+        val ticked = untouched.withSelectedDocuments(documents.toggleChoice(itemId = "second"))
+
+        // Then
+        assertTrue(untouched.requestsUserImage)
+        assertFalse(untouched.sharesUserImage)
+        assertTrue(ticked.sharesUserImage)
+    }
+
     @Test
     fun `Given a declined request, When it is read or edited, Then nothing can be shared and it stays as it is`() {
         // Given
@@ -755,6 +778,7 @@ class TestRequestDataUi {
         keys: List<String>,
         selectable: Boolean = true,
         docId: String = mockedPidId,
+        isChosen: Boolean? = null,
         userImageClaimKeys: Set<String> = mockedUserImageClaimKeys,
     ): RequestDocumentItemUi {
         val payload = DocumentPayloadDomain(
@@ -778,6 +802,7 @@ class TestRequestDataUi {
         return RequestDocumentItemUi(
             domainPayload = payload,
             userImageItemIds = payload.userImageItemIds(userImageClaimKeys),
+            isChosen = isChosen,
             headerUi = ExpandableListItemUi.NestedListItem(
                 header = ListItemDataUi(
                     itemId = docId,
@@ -818,6 +843,7 @@ class TestRequestDataUi {
 
     private val mockedDocument = RequestDocumentItemUi(
         userImageItemIds = emptySet(),
+        isChosen = null,
         domainPayload = DocumentPayloadDomain(
             docName = LocalizedLabel(mockedPidDocName),
             docId = mockedPidId,

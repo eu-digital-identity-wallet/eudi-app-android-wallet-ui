@@ -21,29 +21,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import eu.europa.ec.commonfeature.ui.request.model.DocumentFormatDomain
 import eu.europa.ec.commonfeature.ui.request.model.DocumentPayloadDomain
 import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestTransactionDataUi
+import eu.europa.ec.commonfeature.util.TestTag
 import eu.europa.ec.corelogic.model.LocalizedLabel
 import eu.europa.ec.uilogic.component.ListItemDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
 import eu.europa.ec.uilogic.component.wrap.CheckboxDataUi
 import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -135,16 +143,89 @@ class TestRequestScreen {
         composeRule.onNodeWithText(transactionDocument(1)).assertHasNoClickAction()
     }
 
+    /**
+     * Two options, the first selected, each with a document the user has ticked, one not ticked
+     * and one that is always shared. In the selected option the first two can be changed, and the
+     * last reads as ticked and disabled.
+     */
+    @Test
+    fun `Given documents to choose from, When an option is selected, Then its checkboxes read their state`() {
+        // When
+        setCards(selectedIndex = 0, choices = listOf(true, false, null))
+
+        // Then
+        documentChoice(combinationIndex = 0, index = 0).assertIsOn().assertIsEnabled()
+        documentChoice(combinationIndex = 0, index = 1).assertIsOff().assertIsEnabled()
+        documentChoice(combinationIndex = 0, index = 2).assertIsOn().assertIsNotEnabled()
+    }
+
+    /** The checkboxes of an option that is not selected keep their state and cannot be changed. */
+    @Test
+    fun `Given documents to choose from, When another option is selected, Then their checkboxes are disabled`() {
+        // When
+        setCards(selectedIndex = 0, choices = listOf(true, false))
+
+        // Then
+        documentChoice(combinationIndex = 1, index = 0).assertIsOn().assertIsNotEnabled()
+        documentChoice(combinationIndex = 1, index = 1).assertIsOff().assertIsNotEnabled()
+    }
+
+    /** A tap on the second checkbox row asks to change the choice of that document only. */
+    @Test
+    fun `Given a document to choose, When its checkbox is tapped, Then its choice changes`() {
+        // Given
+        val toggled = mutableListOf<String>()
+        setCards(
+            selectedIndex = 1,
+            choices = listOf(false, false),
+            onDocumentChoiceToggled = { itemId -> toggled.add(itemId) },
+        )
+
+        // When
+        documentChoice(combinationIndex = 1, index = 1).performClick()
+
+        // Then
+        composeRule.runOnIdle { assertEquals(listOf("doc-3"), toggled) }
+    }
+
+    /** Without a choice to make, the documents have no checkboxes. */
+    @Test
+    fun `Given documents that are all shared, When they are shown, Then there is no checkbox`() {
+        // When
+        setCards(selectedIndex = 0, choices = listOf(null, null))
+
+        // Then
+        documentChoice(combinationIndex = 0, index = 0).assertDoesNotExist()
+        documentChoice(combinationIndex = 0, index = 1).assertDoesNotExist()
+    }
+
+    private fun documentChoice(combinationIndex: Int, index: Int): SemanticsNodeInteraction {
+        val testTag = TestTag.RequestScreen.credentialChoice(
+            combinationIndex = combinationIndex,
+            index = index,
+        )
+        val packageName = RuntimeEnvironment.getApplication().packageName
+        return composeRule.onNodeWithTag("$packageName:id/$testTag")
+    }
+
     private fun setCards(
         selectedIndex: Int,
         claimsAreSelectable: Boolean = false,
         isExpanded: Boolean = false,
         hasTransactionData: Boolean = false,
+        choices: List<Boolean?> = listOf(null),
+        onDocumentChoiceToggled: (String) -> Unit = {},
     ) {
         val requestDataUi = RequestDataUi.Multiple(
             combinations = List(2) { index ->
                 RequestCombinationUi(
-                    documents = listOf(documentItem(index, isExpanded, claimsAreSelectable)),
+                    documents = choices.mapIndexed { position, isChosen ->
+                        documentItem(
+                            index = index + position * 2,
+                            isExpanded = isExpanded,
+                            claimsAreSelectable = claimsAreSelectable,
+                        ).copy(isChosen = isChosen)
+                    },
                     matches = emptyList(),
                     transactionData = if (hasTransactionData) transactionData(index) else null,
                 )
@@ -158,6 +239,7 @@ class TestRequestScreen {
                     requestDataUi = requestDataUi,
                     claimsAreSelectable = claimsAreSelectable,
                     onCombinationSelected = {},
+                    onDocumentChoiceToggled = onDocumentChoiceToggled,
                     onClaimClick = {},
                     onCredentialExpansionChange = {},
                     onTransactionExpansionChange = { _, _ -> },
@@ -173,6 +255,7 @@ class TestRequestScreen {
         claimsAreSelectable: Boolean,
     ): RequestDocumentItemUi =
         RequestDocumentItemUi(
+            isChosen = null,
             domainPayload = DocumentPayloadDomain(
                 docName = LocalizedLabel(documentName(index)),
                 docId = "doc-$index",

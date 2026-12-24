@@ -41,6 +41,8 @@ data class PresentationCombinationDomain(
  * @property requestId the request of the session this match belongs to.
  * @property documentId Wallet Core's `Document.identifier`.
  * @property credentialId Wallet Core's `Credential.identifier`.
+ * @property queryId the DCQL query this match answers; null for a request without queries.
+ * @property allowsMultiple whether the verifier accepts more than one document for that query.
  * @property requestedClaims the claim paths the verifier asked for and the wallet matched, as the
  * app's own [ClaimPathDomain].
  */
@@ -49,6 +51,7 @@ data class PresentationMatchDomain(
     val documentId: String,
     val credentialId: String,
     val queryId: String?,
+    val allowsMultiple: Boolean,
     val requestedClaims: List<ClaimPathDomain>,
     val transactionData: List<PresentationTransactionDataDomain>,
 ) {
@@ -63,6 +66,7 @@ data class PresentationMatchDomain(
                 documentId = documentId,
                 credentialId = credentialId,
                 queryId = queryId,
+                allowsMultiple = match.allowsMultiple,
                 requestedClaims = match.claims.keys.map { requestedClaim ->
                     requestedClaim.toClaimPath()
                 },
@@ -73,6 +77,13 @@ data class PresentationMatchDomain(
         }
     }
 }
+
+/** Only a DCQL query can accept more than one document. */
+private val PresentmentCredentialMatch.allowsMultiple: Boolean
+    get() = when (val matchSource = source) {
+        is PresentmentCredentialMatchSourceOpenID4VP -> matchSource.credentialQuery.multiple
+        is PresentmentCredentialMatchSourceIso18013 -> false
+    }
 
 /**
  * Identity of a Wallet Core match as `(documentId, credentialId, queryId)` — the key the controller

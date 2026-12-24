@@ -271,6 +271,7 @@
     <string name="request_transaction_aesqc">Advanced electronic signature with a qualified certificate</string>
     <string name="request_transaction_aesealqc">Advanced electronic seal with a qualified certificate</string>
     <string name="request_combination_option_title">Option %1$d of %2$d</string>
+    <string name="request_credential_choice_title">Share this document</string>
     <string name="request_no_data">The requested document is not available in your EUDI Wallet.
         Please contact the authorised issuer for further information.</string>
     <string name="request_sticky_button_text">Share</string>

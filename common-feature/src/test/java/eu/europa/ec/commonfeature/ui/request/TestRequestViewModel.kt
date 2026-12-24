@@ -107,19 +107,29 @@ class TestRequestViewModel {
         }
 
         fun showOptions(vararg documents: RequestDocumentItemUi) {
+            showOptions(documents.map { listOf(it) }, claimsAreSelectable = true)
+        }
+
+        fun showOptions(
+            options: List<List<RequestDocumentItemUi>>,
+            claimsAreSelectable: Boolean,
+        ) {
             setState {
                 copy(
                     isLoading = false,
                     requestDataUi = RequestDataUi.Multiple(
-                        combinations = documents.map { it.toCombination() },
+                        combinations = options.map { it.toCombination() },
                         selectedIndex = 0,
                     ),
+                    claimsAreSelectable = claimsAreSelectable,
                 )
             }
         }
 
-        private fun RequestDocumentItemUi.toCombination() = RequestCombinationUi(
-            documents = listOf(this),
+        private fun RequestDocumentItemUi.toCombination() = listOf(this).toCombination()
+
+        private fun List<RequestDocumentItemUi>.toCombination() = RequestCombinationUi(
+            documents = this,
             matches = emptyList(),
             transactionData = null,
         )
@@ -431,10 +441,119 @@ class TestRequestViewModel {
         )
     }
 
+    /**
+     * Two documents of one query that accepts several. Share is off while none is ticked, on with
+     * one or both ticked, and off again when the last tick is taken back.
+     */
+    @Test
+    fun `Given documents to choose from, When they are ticked and unticked, Then Share needs at least one`() {
+        // Given
+        viewModel.showOptions(options = listOf(mockedChoices), claimsAreSelectable = false)
+        val allowsShare = mutableListOf(viewModel.viewState.value.allowShare)
+
+        // When
+        listOf("first", "second", "first", "second").forEach { docId ->
+            viewModel.handleEvents(Event.DocumentChoiceToggled(itemId = docId))
+            allowsShare.add(viewModel.viewState.value.allowShare)
+        }
+
+        // Then
+        assertEquals(listOf(false, true, true, true, false), allowsShare)
+    }
+
+    /** A document that is always shared answers its own query, not the one to choose for. */
+    @Test
+    fun `Given a document that is always shared, When none is ticked for the other query, Then Share is off`() {
+        // Given
+        val required = document(
+            keys = listOf("family_name"),
+            selectable = false,
+            docId = "required",
+            queryId = "query_1",
+        )
+        val options = listOf(mockedChoices + required)
+        viewModel.showOptions(options = options, claimsAreSelectable = false)
+        val allowsShareWithoutTick = viewModel.viewState.value.allowShare
+
+        // When
+        viewModel.handleEvents(Event.DocumentChoiceToggled(itemId = "second"))
+
+        // Then
+        assertFalse(allowsShareWithoutTick)
+        assertTrue(viewModel.viewState.value.allowShare)
+    }
+
+    /** A document that is always shared stays so when its choice is asked to change. */
+    @Test
+    fun `Given a document that is always shared, When its choice is toggled, Then it stays shared`() {
+        // Given
+        val document = document(keys = listOf("family_name"), selectable = false)
+        viewModel.show(document, claimsAreSelectable = false)
+
+        // When
+        viewModel.handleEvents(Event.DocumentChoiceToggled(itemId = mockedPidId))
+
+        // Then
+        assertEquals(listOf(document), viewModel.documentsToShare)
+        assertTrue(viewModel.viewState.value.allowShare)
+    }
+
+    /** The ticks of an option are kept while another option is selected. */
+    @Test
+    fun `Given a ticked document, When the user selects another option and returns, Then it is still ticked`() {
+        // Given
+        val other = document(keys = listOf("family_name"), selectable = false, docId = "other")
+        val options = listOf(mockedChoices, listOf(other))
+        viewModel.showOptions(options = options, claimsAreSelectable = false)
+
+        // When
+        viewModel.handleEvents(Event.DocumentChoiceToggled(itemId = "second"))
+        viewModel.handleEvents(Event.CombinationSelected(index = 1))
+        viewModel.handleEvents(Event.CombinationSelected(index = 0))
+
+        // Then
+        assertEquals(listOf(false, true), viewModel.documentsToShare.map { it.isChosen })
+    }
+
+    /**
+     * Two documents to choose from, only the first with the portrait. Sharing the second asks for
+     * no confirmation, because the portrait is not sent.
+     */
+    @Test
+    fun `Given a portrait in a document that is not ticked, When Share is pressed, Then no confirmation is needed`() =
+        coroutineRule.runTest {
+            // Given
+            val options = listOf(
+                document(keys = listOf("portrait"), docId = "first", isChosen = false),
+                document(keys = listOf("family_name"), docId = "second", isChosen = true),
+            )
+            viewModel.showOptions(options = listOf(options), claimsAreSelectable = true)
+
+            viewModel.effect.runFlowTest {
+                // When
+                viewModel.handleEvents(Event.StickyButtonPressed)
+
+                // Then
+                assertEquals(Effect.Navigation.SwitchScreen(NEXT_SCREEN), awaitItem())
+            }
+        }
+
+    private val mockedChoices = listOf("first", "second").map { docId ->
+        document(
+            keys = listOf("family_name"),
+            selectable = false,
+            docId = docId,
+            queryId = "query_0",
+            isChosen = false,
+        )
+    }
+
     private fun document(
         keys: List<String>,
         selectable: Boolean = true,
         docId: String = mockedPidId,
+        queryId: String? = null,
+        isChosen: Boolean? = null,
     ): RequestDocumentItemUi {
         val payload = DocumentPayloadDomain(
             docName = LocalizedLabel(mockedPidDocName),
@@ -452,11 +571,12 @@ class TestRequestViewModel {
                     isRequired = false,
                 )
             },
-            queryId = null,
+            queryId = queryId,
         )
         return RequestDocumentItemUi(
             domainPayload = payload,
             userImageItemIds = payload.userImageItemIds(mockedUserImageClaimKeys),
+            isChosen = isChosen,
             headerUi = ExpandableListItemUi.NestedListItem(
                 header = ListItemDataUi(
                     itemId = docId,

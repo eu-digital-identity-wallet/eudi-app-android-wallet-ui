@@ -36,16 +36,53 @@ data class RequestCombinationUi(
     val transactionData: RequestTransactionDataUi?,
 )
 
+/** True when the user chooses whether to share at least one of the documents. */
+val RequestCombinationUi.offersChoice: Boolean
+    get() = documents.any { document -> document.isChoosable }
+
+/** True when Share sends a document for every query of the combination. */
+val RequestCombinationUi.answersEveryQuery: Boolean
+    get() {
+        val queryIds = documents.map { it.domainPayload.queryId }.toSet()
+        val answeredQueryIds = documents
+            .filter { it.isShared }
+            .map { it.domainPayload.queryId }
+            .toSet()
+        return answeredQueryIds == queryIds
+    }
+
 /**
- * One document card on the request screen. [userImageItemIds] are the ids of its rows that hold a
- * picture of the holder, such as the portrait
- * (see [eu.europa.ec.commonfeature.extension.userImageItemIds]).
+ * One document card on the request screen.
+ *
+ * @property userImageItemIds the ids of its rows that hold a picture of the holder, such as the
+ * portrait (see [eu.europa.ec.commonfeature.extension.userImageItemIds]).
+ * @property isChosen whether the user has chosen this document among those that a query accepting
+ * several can be answered with; null for a document that is always shared with its combination.
  */
 data class RequestDocumentItemUi(
     val domainPayload: DocumentPayloadDomain,
     val headerUi: ExpandableListItemUi.NestedListItem,
     val userImageItemIds: Set<String>,
+    val isChosen: Boolean?,
 )
+
+/** True when the user chooses whether to share this document. */
+val RequestDocumentItemUi.isChoosable: Boolean
+    get() = isChosen != null
+
+/** True when Share sends this document: always, unless the user can choose it and has not. */
+val RequestDocumentItemUi.isShared: Boolean
+    get() = isChosen != false
+
+/** Reverses the choice of the document whose header is [itemId], if the user can choose it. */
+fun List<RequestDocumentItemUi>.toggleChoice(itemId: String): List<RequestDocumentItemUi> =
+    map { document ->
+        if (document.headerUi.header.itemId == itemId) {
+            document.copy(isChosen = document.isChosen?.not())
+        } else {
+            document
+        }
+    }
 
 /** True if the request asks this document for a picture of the holder, such as the portrait. */
 val RequestDocumentItemUi.requestsUserImage: Boolean
@@ -57,7 +94,7 @@ val RequestDocumentItemUi.requestsUserImage: Boolean
  */
 val RequestDocumentItemUi.sharesUserImage: Boolean
     get() {
-        if (userImageItemIds.isEmpty()) return false
+        if (!isShared || userImageItemIds.isEmpty()) return false
         return headerUi.nestedItems.any { item -> item.disclosesAnyOf(userImageItemIds) }
     }
 

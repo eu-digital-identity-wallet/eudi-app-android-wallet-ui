@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.shareIn
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -1006,6 +1007,90 @@ class TestPresentationRequestInteractor {
                     ),
                     awaitItem(),
                 )
+            }
+        }
+
+    /**
+     * Two documents of a query that accepts several, and only the revoked one carries transaction
+     * data. Nothing on the screen would show it, so the request is declined.
+     */
+    @Test
+    fun `Given transaction data only on the revoked document of a query, When getRequestDocuments is called, Then the request is declined`() =
+        coroutineRule.runTest {
+            // Given
+            val pid = getMockedPidWithBasicFields()
+            val mdl = getMockedMdlWithBasicFields()
+            mockTransformToUiItemsStrings(resourceProvider = resourceProvider)
+            mockDeclineString()
+            mockGetAllIssuedDocumentsCall(response = listOf(pid, mdl))
+            mockIsDocumentRevoked(revokedIds = setOf(pid.id))
+            val matches = listOf(
+                mockedValidPidWithBasicFieldsRequestMatch.copy(
+                    transactionData = listOf(mockedTransactionDataApproval),
+                ),
+                mockedValidMdlWithBasicFieldsRequestMatch,
+            ).map { it.copy(queryId = mockedTransactionQueryId, allowsMultiple = true) }
+            mockWalletCorePresentationControllerEventEmission(
+                event = TransferEventPartialState.RequestReceived(
+                    combinationsDomain = listOf(PresentationCombinationDomain(matches = matches)),
+                    relyingParty = mockedRelyingPartyDomain,
+                ),
+            )
+
+            // When
+            interactor.getRequestDocuments().runFlowTest {
+                // Then
+                assertEquals(
+                    PresentationRequestInteractorPartialState.Declined(
+                        relyingParty = mockedRelyingPartyDomain,
+                        reason = mockedDeclineMessage,
+                    ),
+                    awaitItem(),
+                )
+            }
+        }
+
+    /**
+     * Two documents of a query that accepts several carry the same transaction data, and one of
+     * them is revoked. The other shows and authorizes it, so the request is offered without the
+     * revoked document.
+     */
+    @Test
+    fun `Given transaction data on a revoked and a valid document of one query, When getRequestDocuments is called, Then the valid one is offered`() =
+        coroutineRule.runTest {
+            // Given
+            val pid = getMockedPidWithBasicFields()
+            val mdl = getMockedMdlWithBasicFields()
+            mockTransformToUiItemsStrings(resourceProvider = resourceProvider)
+            mockTransactionDataStrings(resourceProvider = resourceProvider)
+            mockDeclineString()
+            whenever(uuidProvider.provideUuid()).thenReturn(mockedUuid)
+            mockGetAllIssuedDocumentsCall(response = listOf(pid, mdl))
+            mockIsDocumentRevoked(revokedIds = setOf(pid.id))
+            val matches = listOf(
+                mockedValidPidWithBasicFieldsRequestMatch,
+                mockedValidMdlWithBasicFieldsRequestMatch,
+            ).map { match ->
+                match.copy(
+                    queryId = mockedTransactionQueryId,
+                    allowsMultiple = true,
+                    transactionData = listOf(mockedTransactionDataApproval),
+                )
+            }
+            mockWalletCorePresentationControllerEventEmission(
+                event = TransferEventPartialState.RequestReceived(
+                    combinationsDomain = listOf(PresentationCombinationDomain(matches = matches)),
+                    relyingParty = mockedRelyingPartyDomain,
+                ),
+            )
+
+            // When
+            interactor.getRequestDocuments().runFlowTest {
+                // Then
+                val result = awaitItem() as PresentationRequestInteractorPartialState.Success
+                val shown = result.combinationsUi.single()
+                assertEquals(listOf(mdl.id), shown.documents.map { it.domainPayload.docId })
+                assertNotNull(shown.transactionData)
             }
         }
 

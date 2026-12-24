@@ -453,6 +453,7 @@ fun mockedMdocPresentationMatch(
         documentId = documentId,
         credentialId = credentialId,
         queryId = null,
+        allowsMultiple = false,
         requestedClaims = requestedClaims,
         transactionData = emptyList(),
     )

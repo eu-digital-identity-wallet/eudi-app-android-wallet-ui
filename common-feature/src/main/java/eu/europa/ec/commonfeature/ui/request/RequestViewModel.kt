@@ -22,6 +22,8 @@ import eu.europa.ec.commonfeature.ui.request.model.RegistrationWarningUi
 import eu.europa.ec.commonfeature.ui.request.model.RelyingPartyHeaderUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
+import eu.europa.ec.commonfeature.ui.request.model.answersEveryQuery
+import eu.europa.ec.commonfeature.ui.request.model.toggleChoice
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.AppIcons
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
@@ -66,7 +68,8 @@ data class State(
 
             // a shown warning banner gates Share until its switch is flipped
             val riskAcknowledged = registrationWarning?.riskAccepted != false
-            return claimsSatisfied && riskAcknowledged
+            val queriesAnswered = requestDataUi.selectedCombination?.answersEveryQuery == true
+            return claimsSatisfied && queriesAnswered && riskAcknowledged
         }
 }
 
@@ -85,6 +88,7 @@ sealed class Event : ViewEvent {
     data class TransactionDocumentClicked(val sectionId: String, val itemId: String) : Event()
 
     data class CombinationSelected(val index: Int) : Event()
+    data class DocumentChoiceToggled(val itemId: String) : Event()
 
     data object PrivacyPolicyLinkClicked : Event()
 
@@ -300,6 +304,13 @@ abstract class RequestViewModel(
 
             is Event.CombinationSelected -> {
                 selectCombination(index = event.index)
+            }
+
+            is Event.DocumentChoiceToggled -> {
+                updateData(
+                    updatedItems = viewState.value.requestDataUi.selectedDocuments
+                        .toggleChoice(itemId = event.itemId)
+                )
             }
 
             is Event.PrivacyPolicyLinkClicked -> {

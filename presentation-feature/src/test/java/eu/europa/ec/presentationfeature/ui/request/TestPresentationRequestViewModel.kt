@@ -446,6 +446,7 @@ class TestPresentationRequestViewModel {
                         isExpanded = false,
                     ),
                     userImageItemIds = emptySet(),
+                    isChosen = null,
                 )
             ),
             matches = emptyList(),
