@@ -186,8 +186,10 @@ fun provideTransactionInteractor(
 
 fun provideDocumentSignInteractor(
     resourceProvider: ResourceProvider,
+    logController: LogController,
 ): DocumentSignInteractor = DocumentSignInteractorImpl(
     resourceProvider,
+    logController,
 )
 
 fun provideDocumentDetailsInteractor(

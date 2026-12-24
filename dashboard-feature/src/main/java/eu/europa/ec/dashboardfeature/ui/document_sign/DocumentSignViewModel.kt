@@ -19,6 +19,7 @@ package eu.europa.ec.dashboardfeature.ui.document_sign
 import android.content.Context
 import android.net.Uri
 import eu.europa.ec.dashboardfeature.interactor.DocumentSignInteractor
+import eu.europa.ec.dashboardfeature.interactor.DocumentSignInteractorLaunchPartialState
 import eu.europa.ec.dashboardfeature.ui.document_sign.model.DocumentSignButtonUi
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
@@ -38,7 +39,11 @@ data class State(
 
 sealed class Event : ViewEvent {
     data object Pop : Event()
+    data object DismissError : Event()
     data object OnSelectDocument : Event()
+
+    /** No app on the device can offer documents to select, for example because it is disabled. */
+    data object DocumentSelectionUnavailable : Event()
     data class DocumentUriRetrieved(val context: Context, val uri: Uri) : Event()
 }
 
@@ -64,13 +69,36 @@ class DocumentSignViewModel(
     override fun handleEvents(event: Event) {
         when (event) {
             is Event.OnSelectDocument -> {
+                setState { copy(error = null) }
                 setEffect { Effect.OpenDocumentSelection(listOf("application/pdf")) }
             }
 
             is Event.Pop -> setEffect { Effect.Navigation.Pop }
-            is Event.DocumentUriRetrieved -> documentSignInteractor.launchRqesSdk(
-                event.context,
-                event.uri
+            is Event.DismissError -> setState { copy(error = null) }
+            is Event.DocumentSelectionUnavailable -> showError(
+                message = resourceProvider.getString(R.string.document_sign_selection_unavailable)
+            )
+
+            is Event.DocumentUriRetrieved -> launchRqesSdk(event.context, event.uri)
+        }
+    }
+
+    private fun launchRqesSdk(context: Context, uri: Uri) {
+        when (val response = documentSignInteractor.launchRqesSdk(context, uri)) {
+            is DocumentSignInteractorLaunchPartialState.Success -> Unit
+
+            is DocumentSignInteractorLaunchPartialState.Failure -> showError(response.errorMessage)
+        }
+    }
+
+    private fun showError(message: String) {
+        setState {
+            copy(
+                error = ContentErrorConfig(
+                    errorSubTitle = message,
+                    onRetry = { setEvent(Event.OnSelectDocument) },
+                    onCancel = { setEvent(Event.DismissError) },
+                )
             )
         }
     }
