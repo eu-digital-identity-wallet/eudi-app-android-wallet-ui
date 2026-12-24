@@ -72,8 +72,8 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
-import org.multipaz.presentment.CredentialSelection
+import org.multipaz.presentment.PresentmentCredentialMatch
+import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.securearea.KeyUnlockData
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
@@ -251,7 +251,7 @@ interface WalletCorePresentationController {
     fun checkForKeyUnlock(): Flow<CheckKeyUnlockPartialState>
 
     /**
-     * Build the Wallet Core [CredentialSelection] from [disclosedDocuments] and
+     * Build the Wallet Core [PresentmentSelection] from [disclosedDocuments] and
      * dispatch it to the Wallet Core SDK. Proximity transport errors during dispatch are
      * reported separately from preparation errors, because the session cannot be reused. Nothing
      * is sent when [disclosedDocuments] is empty or was chosen for an earlier request.
@@ -345,7 +345,7 @@ class WalletCorePresentationControllerImpl(
 
     // Raw Wallet Core SDK matches kept only here (keyed by documentId/credentialId/queryId) so the
     // UI-facing types stay free of Wallet Core types; re-paired to the domain selections at send.
-    private var matchByKey: Map<Triple<String, String, String?>, CredentialPresentmentSetOptionMemberMatch> =
+    private var matchByKey: Map<Triple<String, String, String?>, PresentmentCredentialMatch> =
         emptyMap()
 
     // Per-credential key-unlock data captured in [checkForKeyUnlock], consumed by
@@ -595,7 +595,7 @@ class WalletCorePresentationControllerImpl(
                 )
             }
 
-            val walletCoreSelection = CredentialSelection(matches = walletCoreMatches)
+            val walletCoreSelection = PresentmentSelection(matches = walletCoreMatches)
 
             val keyUnlockData = selectionsDomain.mapNotNull { selectionDomain ->
                 keyUnlockDataByCredentialId[selectionDomain.credentialId]?.let { keyUnlockData ->
@@ -956,7 +956,7 @@ private fun RequestProcessor.ProcessedRequest.Success.buildCombinationsDomain(
  * loudly if they ever differ, rather than re-pairing consent to the wrong claims.
  */
 private fun RequestProcessor.ProcessedRequest.Success.buildMatchByKey():
-        Map<Triple<String, String, String?>, CredentialPresentmentSetOptionMemberMatch> {
+        Map<Triple<String, String, String?>, PresentmentCredentialMatch> {
     return presentmentSelections
         .flatMap { it.matches }
         .groupBy { it.identityKey }

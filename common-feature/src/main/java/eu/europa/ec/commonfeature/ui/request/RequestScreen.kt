@@ -56,6 +56,9 @@ import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestTransactionDataUi
+import eu.europa.ec.commonfeature.ui.request.model.isChoosable
+import eu.europa.ec.commonfeature.ui.request.model.isShared
+import eu.europa.ec.commonfeature.ui.request.model.offersChoice
 import eu.europa.ec.commonfeature.util.TestTag
 import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimPathDomain
@@ -92,11 +95,13 @@ import eu.europa.ec.uilogic.component.wrap.SimpleBottomSheet
 import eu.europa.ec.uilogic.component.wrap.TextConfig
 import eu.europa.ec.uilogic.component.wrap.TextStyleKey
 import eu.europa.ec.uilogic.component.wrap.WrapCard
+import eu.europa.ec.uilogic.component.wrap.WrapCheckboxCard
 import eu.europa.ec.uilogic.component.wrap.WrapExpandableListItem
 import eu.europa.ec.uilogic.component.wrap.WrapIcon
 import eu.europa.ec.uilogic.component.wrap.WrapModalBottomSheet
 import eu.europa.ec.uilogic.component.wrap.WrapSelectableCard
 import eu.europa.ec.uilogic.component.wrap.WrapText
+import eu.europa.ec.uilogic.component.wrap.hide
 import eu.europa.ec.uilogic.component.wrap.rememberWrapModalBottomSheetState
 import eu.europa.ec.uilogic.extension.applyTestTag
 import eu.europa.ec.uilogic.extension.finish
@@ -108,7 +113,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -297,6 +301,9 @@ private fun Content(
             onCombinationSelected = { index ->
                 onEventSend(Event.CombinationSelected(index = index))
             },
+            onDocumentChoiceToggled = { itemId ->
+                onEventSend(Event.DocumentChoiceToggled(itemId = itemId))
+            },
             onClaimClick = { itemId ->
                 onEventSend(Event.UserIdentificationClicked(itemId = itemId))
             },
@@ -325,15 +332,9 @@ private fun Content(
                 is Effect.Navigation -> onNavigationRequested(effect)
 
                 is Effect.CloseBottomSheet -> {
-                    coroutineScope.launch {
-                        modalBottomSheetState.hide()
-                    }.invokeOnCompletion {
-                        if (!modalBottomSheetState.isVisible) {
-                            onEventSend(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
-                            onEventSend(Event.BottomSheet.FinishedClosing)
-                        } else {
-                            onEventSend(Event.BottomSheet.UpdateBottomSheetState(isOpen = true))
-                        }
+                    modalBottomSheetState.hide(coroutineScope) {
+                        onEventSend(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+                        onEventSend(Event.BottomSheet.FinishedClosing)
                     }
                 }
 
@@ -423,6 +424,7 @@ private fun DisplayRequestContent(
     requestDataUi: RequestDataUi,
     claimsAreSelectable: Boolean,
     onCombinationSelected: (Int) -> Unit,
+    onDocumentChoiceToggled: (String) -> Unit,
     onClaimClick: (String) -> Unit,
     onCredentialExpansionChange: (String) -> Unit,
     onTransactionExpansionChange: (String, String) -> Unit,
@@ -452,9 +454,11 @@ private fun DisplayRequestContent(
             CombinationContent(
                 modifier = Modifier.fillMaxWidth(),
                 combination = requestDataUi.combination,
+                combinationIndex = 0,
                 claimsAreSelectable = claimsAreSelectable,
                 isInteractive = true,
                 transactionTitleStartPadding = 0.dp,
+                onDocumentChoiceToggled = onDocumentChoiceToggled,
                 onClaimClick = onClaimClick,
                 onCredentialExpansionChange = onCredentialExpansionChange,
                 onTransactionExpansionChange = onTransactionExpansionChange,
@@ -475,6 +479,7 @@ private fun DisplayRequestContent(
                 requestDataUi = requestDataUi,
                 claimsAreSelectable = claimsAreSelectable,
                 onCombinationSelected = onCombinationSelected,
+                onDocumentChoiceToggled = onDocumentChoiceToggled,
                 onClaimClick = onClaimClick,
                 onCredentialExpansionChange = onCredentialExpansionChange,
                 onTransactionExpansionChange = onTransactionExpansionChange,
@@ -510,6 +515,7 @@ internal fun DisplayCombinationCards(
     requestDataUi: RequestDataUi.Multiple,
     claimsAreSelectable: Boolean,
     onCombinationSelected: (Int) -> Unit,
+    onDocumentChoiceToggled: (String) -> Unit,
     onClaimClick: (String) -> Unit,
     onCredentialExpansionChange: (String) -> Unit,
     onTransactionExpansionChange: (String, String) -> Unit,
@@ -534,9 +540,11 @@ internal fun DisplayCombinationCards(
                 CombinationContent(
                     modifier = Modifier.fillMaxWidth(),
                     combination = combination,
+                    combinationIndex = index,
                     claimsAreSelectable = claimsAreSelectable,
                     isInteractive = isSelected,
                     transactionTitleStartPadding = SPACING_SMALL.dp,
+                    onDocumentChoiceToggled = onDocumentChoiceToggled,
                     onClaimClick = onClaimClick,
                     onCredentialExpansionChange = onCredentialExpansionChange,
                     onTransactionExpansionChange = onTransactionExpansionChange,
@@ -557,9 +565,11 @@ internal fun DisplayCombinationCards(
 private fun CombinationContent(
     modifier: Modifier,
     combination: RequestCombinationUi,
+    combinationIndex: Int,
     claimsAreSelectable: Boolean,
     isInteractive: Boolean,
     transactionTitleStartPadding: Dp,
+    onDocumentChoiceToggled: (String) -> Unit,
     onClaimClick: (String) -> Unit,
     onCredentialExpansionChange: (String) -> Unit,
     onTransactionExpansionChange: (String, String) -> Unit,
@@ -572,8 +582,11 @@ private fun CombinationContent(
         DisplayRequestItems(
             modifier = Modifier.fillMaxWidth(),
             requestDocuments = combination.documents,
+            combinationIndex = combinationIndex,
+            offersChoice = combination.offersChoice,
             claimsAreSelectable = claimsAreSelectable,
             isInteractive = isInteractive,
+            onDocumentChoiceToggled = onDocumentChoiceToggled,
             onClaimClick = onClaimClick,
             onExpansionChange = onCredentialExpansionChange,
         )
@@ -594,12 +607,19 @@ private fun CombinationContent(
     }
 }
 
+/**
+ * A combination's documents. When the user chooses among them, each has its own checkbox; one that
+ * is always shared is ticked and cannot be changed.
+ */
 @Composable
 private fun DisplayRequestItems(
     modifier: Modifier,
     requestDocuments: List<RequestDocumentItemUi>,
+    combinationIndex: Int,
+    offersChoice: Boolean,
     claimsAreSelectable: Boolean,
     isInteractive: Boolean,
+    onDocumentChoiceToggled: (String) -> Unit,
     onClaimClick: (String) -> Unit,
     onExpansionChange: (String) -> Unit,
 ) {
@@ -608,35 +628,82 @@ private fun DisplayRequestItems(
         verticalArrangement = Arrangement.spacedBy(SPACING_MEDIUM.dp)
     ) {
         requestDocuments.forEachIndexed { index, requestDocument ->
-            WrapExpandableListItem(
-                modifier = Modifier
-                    .applyTestTag(TestTag.RequestScreen.requestedDocument(index = index))
-                    .fillMaxWidth(),
-                header = requestDocument.headerUi.header,
-                data = requestDocument.headerUi.nestedItems,
-                isItemClickable = { true },
-                onItemClick = if (claimsAreSelectable && isInteractive) {
-                    { item -> onClaimClick(item.itemId) }
-                } else {
-                    null
-                },
-                onExpandedChange = if (isInteractive) {
-                    { expandedItem -> onExpansionChange(expandedItem.itemId) }
-                } else {
-                    null
-                },
-                isExpanded = requestDocument.headerUi.isExpanded,
-                throttleClicks = false,
-                hideSensitiveContent = false,
-                collapsedMainContentVerticalPadding = SPACING_MEDIUM.dp,
-                expandedMainContentVerticalPadding = SPACING_MEDIUM.dp,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceDim,
-                ),
-                shouldBringOpenedIntoView = true,
-            )
+            if (offersChoice) {
+                val header = requestDocument.headerUi.header
+                WrapCheckboxCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = stringResource(R.string.request_credential_choice_title),
+                    contentName = (header.mainContentData as? ListItemMainContentDataUi.Text)
+                        ?.text.orEmpty(),
+                    isChecked = requestDocument.isShared,
+                    isEnabled = requestDocument.isChoosable && isInteractive,
+                    onCheckedChange = { onDocumentChoiceToggled(header.itemId) },
+                    headerModifier = Modifier.applyTestTag(
+                        TestTag.RequestScreen.credentialChoice(
+                            combinationIndex = combinationIndex,
+                            index = index,
+                        )
+                    ),
+                ) {
+                    RequestedDocument(
+                        requestDocument = requestDocument,
+                        index = index,
+                        claimsAreSelectable = claimsAreSelectable,
+                        isInteractive = isInteractive,
+                        onClaimClick = onClaimClick,
+                        onExpansionChange = onExpansionChange,
+                    )
+                }
+            } else {
+                RequestedDocument(
+                    requestDocument = requestDocument,
+                    index = index,
+                    claimsAreSelectable = claimsAreSelectable,
+                    isInteractive = isInteractive,
+                    onClaimClick = onClaimClick,
+                    onExpansionChange = onExpansionChange,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun RequestedDocument(
+    requestDocument: RequestDocumentItemUi,
+    index: Int,
+    claimsAreSelectable: Boolean,
+    isInteractive: Boolean,
+    onClaimClick: (String) -> Unit,
+    onExpansionChange: (String) -> Unit,
+) {
+    WrapExpandableListItem(
+        modifier = Modifier
+            .applyTestTag(TestTag.RequestScreen.requestedDocument(index = index))
+            .fillMaxWidth(),
+        header = requestDocument.headerUi.header,
+        data = requestDocument.headerUi.nestedItems,
+        isItemClickable = { true },
+        onItemClick = if (claimsAreSelectable && isInteractive) {
+            { item -> onClaimClick(item.itemId) }
+        } else {
+            null
+        },
+        onExpandedChange = if (isInteractive) {
+            { expandedItem -> onExpansionChange(expandedItem.itemId) }
+        } else {
+            null
+        },
+        isExpanded = requestDocument.headerUi.isExpanded,
+        throttleClicks = false,
+        hideSensitiveContent = false,
+        collapsedMainContentVerticalPadding = SPACING_MEDIUM.dp,
+        expandedMainContentVerticalPadding = SPACING_MEDIUM.dp,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceDim,
+        ),
+        shouldBringOpenedIntoView = true,
+    )
 }
 
 @Composable
@@ -842,10 +909,42 @@ private fun ContentMultipleCombinationsPreview() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@ThemeModePreviews
 @Composable
-private fun previewRequestDocumentItem(isExpanded: Boolean): RequestDocumentItemUi {
+private fun ContentDocumentChoicePreview() {
+    PreviewTheme {
+        Content(
+            state = State(
+                relyingPartyHeader = previewRelyingPartyHeader(),
+                requestDataUi = RequestDataUi.Single(
+                    combination = RequestCombinationUi(
+                        transactionData = null,
+                        documents = listOf(true, false, null).map { isChosen ->
+                            previewRequestDocumentItem(isExpanded = false, isChosen = isChosen)
+                        },
+                        matches = emptyList(),
+                    ),
+                ),
+            ),
+            effectFlow = Channel<Effect>().receiveAsFlow(),
+            onEventSend = {},
+            onNavigationRequested = {},
+            paddingValues = PaddingValues(SPACING_MEDIUM.dp),
+            coroutineScope = rememberCoroutineScope(),
+            modalBottomSheetState = rememberWrapModalBottomSheetState()
+        )
+    }
+}
+
+@Composable
+private fun previewRequestDocumentItem(
+    isExpanded: Boolean,
+    isChosen: Boolean? = null,
+): RequestDocumentItemUi {
     return RequestDocumentItemUi(
         userImageItemIds = emptySet(),
+        isChosen = isChosen,
         domainPayload = DocumentPayloadDomain(
             docName = LocalizedLabel("docName"),
             docId = "docId",
@@ -1014,6 +1113,7 @@ private fun RequestScreenTransactionDataMixedCombinationsPreview() {
             ),
             claimsAreSelectable = false,
             onCombinationSelected = {},
+            onDocumentChoiceToggled = {},
             onClaimClick = {},
             onCredentialExpansionChange = {},
             onTransactionExpansionChange = { _, _ -> },
@@ -1049,9 +1149,11 @@ private fun CombinationContentWithExpandedTransactionDataPreview() {
                             isExpanded = true,
                         ),
                     ),
+                    combinationIndex = 0,
                     claimsAreSelectable = false,
                     isInteractive = true,
                     transactionTitleStartPadding = SPACING_SMALL.dp,
+                    onDocumentChoiceToggled = {},
                     onClaimClick = {},
                     onCredentialExpansionChange = {},
                     onTransactionExpansionChange = { _, _ -> },

@@ -47,13 +47,14 @@ interface WalletCoreResetController {
      * Runs the reset. Background work is stopped first, and the reset fails without deleting anything
      * if a worker is still working when the wait ends. Every document is then deleted through Wallet
      * Core, so that its keys are removed as Wallet Core intends, while the Digital Credential API
-     * registration is held and cleared at the end. The database tables are emptied, the preferences
-     * cleared, the log and cached files deleted, and the session is locked. Background work is
-     * scheduled again only after a failure; after a successful reset it starts with the dashboard,
-     * after the next login. Once started, the reset runs to the end even if its caller is
-     * cancelled, and [WalletResetStatus.isResetting] is true meanwhile. A document that could not
-     * be deleted, or a failed step, returns [ResetWalletPartialState.Failure]; running the reset
-     * again is safe.
+     * registration is held and cleared at the end. A signing that is still open is ended, so that
+     * the answer of the signing service cannot continue it for the next user. The database tables
+     * are emptied, the preferences cleared, the log and cached files deleted, and the session is
+     * locked. Background work is scheduled again only after a failure; after a successful reset it
+     * starts with the dashboard, after the next login. Once started, the reset runs to the end even
+     * if its caller is cancelled, and [WalletResetStatus.isResetting] is true meanwhile. A document
+     * that could not be deleted, or a failed step, returns [ResetWalletPartialState.Failure];
+     * running the reset again is safe.
      */
     suspend fun resetWallet(): ResetWalletPartialState
 }
@@ -84,6 +85,7 @@ class WalletCoreResetControllerImpl(
     private val resetStatus: WalletResetStatus,
     private val stopBackgroundWork: suspend () -> Boolean,
     private val scheduleBackgroundWork: () -> Unit,
+    private val endSigning: () -> Unit,
     private val clearTransactionLogs: suspend () -> Unit,
     private val clearDatabase: () -> Unit,
     private val deleteLogFiles: () -> Unit,
@@ -123,7 +125,8 @@ class WalletCoreResetControllerImpl(
         }
 
     /**
-     * The reset's steps in order. The transaction history is cleared through its own queue before
+     * The reset's steps in order. An open signing is ended before the transaction history is
+     * cleared, because it may write an entry. The history is cleared through its own queue before
      * the tables are, so that a deletion entry Wallet Core logged for a removed document cannot be
      * written after the tables are empty.
      */
@@ -136,6 +139,7 @@ class WalletCoreResetControllerImpl(
         if (!documentsDeleted) {
             return failure()
         }
+        endSigning()
         clearTransactionLogs()
         clearDatabase()
         prefKeys.clearAllExceptSessionIdAndDbKey()

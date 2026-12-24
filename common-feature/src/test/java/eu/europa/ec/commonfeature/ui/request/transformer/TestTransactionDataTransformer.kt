@@ -822,6 +822,28 @@ class TestTransactionDataTransformer {
         assertTrue(absent.isEmpty())
     }
 
+    /**
+     * Two documents of one query that accepts several carry the same approval, and a document of
+     * another query an equal one. The approval is listed once for each query.
+     */
+    @Test
+    fun `Given documents of one query with the same transaction, When transformToUi is called, Then it is listed once per query`() {
+        // Given
+        val approval = listOf(mockedTransactionDataApproval)
+        val pidMatch = mockedValidPidWithBasicFieldsRequestMatch
+        val matches = listOf(
+            pidMatch.copy(documentId = "first", queryId = "query_0", transactionData = approval),
+            pidMatch.copy(documentId = "second", queryId = "query_0", transactionData = approval),
+            pidMatch.copy(queryId = "query_1", transactionData = approval),
+        )
+
+        // When
+        val section = transformer.transformToUi(matches = matches, sectionId = mockedSectionId)!!
+
+        // Then
+        assertEquals(listOf("1", "1"), section.values(label = "Number of signatures"))
+    }
+
     //endregion
 
     //region helpers

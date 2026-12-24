@@ -244,19 +244,24 @@ class PresentationRequestInteractorImpl(
      * readable, and bound to a match on the consent screen ([shown]), keyed as the selection is by
      * document and query. A match left out because its document is blocked or cannot be shown, or
      * because it asks for no claims, takes its entries with it, so the request is declined rather
-     * than shown in part, as on iOS.
+     * than shown in part, as on iOS, unless another document of its query is shown that carries
+     * the same entries.
      */
     private fun canShowTransactionData(
         requested: PresentationCombinationDomain,
         shown: RequestCombinationUi,
     ): Boolean {
-        val shownMatches = shown.documents
+        val shownKeys = shown.documents
             .map { it.domainPayload.docId to it.domainPayload.queryId }
+            .toSet()
+        val shownTransactionData = requested.matches
+            .filter { (it.documentId to it.queryId) in shownKeys }
+            .map { it.queryId to it.transactionData }
             .toSet()
         return requested.matches
             .filter { it.transactionData.isNotEmpty() }
             .all { match ->
-                (match.documentId to match.queryId) in shownMatches &&
+                (match.queryId to match.transactionData) in shownTransactionData &&
                         PresentationTransactionDataDomain.Unavailable !in match.transactionData
             }
     }

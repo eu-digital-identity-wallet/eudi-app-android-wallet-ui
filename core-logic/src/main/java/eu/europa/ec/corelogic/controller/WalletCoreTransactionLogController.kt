@@ -32,6 +32,7 @@ import eu.europa.ec.corelogic.model.TransactionLogDomain
 import eu.europa.ec.corelogic.model.TransactionLogDomain.PresentationAction
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
 import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
+import eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException
 import eu.europa.ec.eudi.wallet.transactionLogging.TransactionLogger
 import eu.europa.ec.eudi.wallet.transactionLogging.model.TransactionEntry
 import eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation.PresentationLogBuilder
@@ -175,8 +176,8 @@ class WalletCoreTransactionLogControllerImpl(
         if (event !is TransferEvent.RequestReceived) return
         val pending =
             (pendingPresentation.getAndSet(null) as? PendingPresentation.Entry)?.entry ?: return
-        val request = event.processedRequest.getOrNull() ?: return
-        if (pending.relyingPartyFields() != event.processedRequest.loggedRelyingPartyFields()) return
+        val request = event.loggedRequest() ?: return
+        if (pending.relyingPartyFields() != request.loggedRelyingPartyFields()) return
         val check = request.wrpRegistration
             .toRegistrationStatusDomain(locale = resourceProvider.getLocale())
             .toRecordedRegistrationCheck()
@@ -195,6 +196,18 @@ class WalletCoreTransactionLogControllerImpl(
         if (seenPresentationIds.size > MAX_SEEN_PRESENTATIONS) seenPresentationIds.removeFirst()
         true
     }
+
+    /**
+     * The request Wallet Core writes the entry from. When the document picked in Android does not
+     * fit the request, that is the request with the documents that do.
+     */
+    private fun TransferEvent.RequestReceived.loggedRequest():
+            RequestProcessor.ProcessedRequest.Success? =
+        when (val processed = processedRequest) {
+            is RequestProcessor.ProcessedRequest.Success -> processed
+            is RequestProcessor.ProcessedRequest.Failure ->
+                (processed.error as? SelectedDocumentMismatchException)?.alternatives
+        }
 
     /** The relying-party fields Wallet Core records for [this] request. */
     private fun RequestProcessor.ProcessedRequest.loggedRelyingPartyFields(): List<Any?> {

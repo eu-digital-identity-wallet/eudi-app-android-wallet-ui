@@ -21,6 +21,7 @@ import eu.europa.ec.commonfeature.ui.request.model.DocumentFormatDomain
 import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
+import eu.europa.ec.commonfeature.ui.request.model.toggleChoice
 import eu.europa.ec.corelogic.model.ClaimDomain
 import eu.europa.ec.corelogic.model.ClaimItemId
 import eu.europa.ec.corelogic.model.ClaimPathDomain
@@ -579,6 +580,7 @@ class TestRequestTransformer {
                 documentId = mockedPidId,
                 credentialId = "$mockedPidId-cred",
                 queryId = null,
+                allowsMultiple = false,
                 transactionData = emptyList(),
                 requestedClaims = listOf(
                     ClaimPathDomain(
@@ -1436,6 +1438,165 @@ class TestRequestTransformer {
             setOf(disclosure.itemId(document.id, match.queryId)),
             group.nestedItems.collectLeafRows().map { row -> row.itemId }.toSet(),
         )
+    }
+
+    //endregion
+
+    //region document choice
+
+    /**
+     * 1. A query that accepts several documents is answered by two.
+     * 2. A query that accepts one is answered by a third.
+     *
+     * Expected result: the user chooses between the first two, and neither is ticked. The third
+     * is always shared.
+     */
+    @Test
+    fun `Given a query that accepts several documents, When transformToCombinationsUi, Then the user chooses among them`() =
+        coroutineRule.runTest {
+            // Given
+            val matches = mockedChoiceMatches() + mdlMatch("family_name").copy(queryId = "query_1")
+
+            // When
+            val documents = combinationOf(matches).documents
+
+            // Then
+            assertEquals(listOf(false, false, null), documents.map { it.isChosen })
+        }
+
+    /**
+     * Expected result: the only document of a query that accepts several is always shared, because
+     * there is nothing to choose.
+     */
+    @Test
+    fun `Given one document for a query that accepts several, When transformToCombinationsUi, Then it is always shared`() =
+        coroutineRule.runTest {
+            // Given
+            val matches = mockedChoiceMatches().take(1)
+
+            // When
+            val documents = combinationOf(matches).documents
+
+            // Then
+            assertEquals(listOf<Boolean?>(null), documents.map { it.isChosen })
+        }
+
+    /**
+     * 1. An in-person reader, whose request has no queries, asks for two documents.
+     * 2. A query that accepts one document has two, which Wallet Core does not offer.
+     *
+     * Expected result: there is nothing to choose, and every document is always shared.
+     */
+    @Test
+    fun `Given documents without a query that accepts several, When transformToCombinationsUi, Then all are always shared`() =
+        coroutineRule.runTest {
+            // Given
+            val single = mockedChoiceMatches().map { it.copy(allowsMultiple = false) }
+            val inPerson = single.map { it.copy(queryId = null) }
+
+            // When
+            val documents = combinationOf(single).documents + combinationOf(inPerson).documents
+
+            // Then
+            assertEquals(List<Boolean?>(4) { null }, documents.map { it.isChosen })
+        }
+
+    /** Expected result: documents that all carry the same transaction can be chosen. */
+    @Test
+    fun `Given the same transaction on every document of a query, When transformToCombinationsUi, Then the user chooses among them`() =
+        coroutineRule.runTest {
+            // Given
+            mockTransactionSectionDependencies()
+            val matches = mockedChoiceMatches()
+                .map { it.copy(transactionData = listOf(mockedTransactionDataApproval)) }
+
+            // When
+            val documents = combinationOf(matches).documents
+
+            // Then
+            assertEquals(listOf(false, false), documents.map { it.isChosen })
+        }
+
+    /**
+     * Expected result: the only document that carries the transaction is always shared, and the
+     * other can be chosen.
+     */
+    @Test
+    fun `Given a transaction on one document of a query, When transformToCombinationsUi, Then that document is always shared`() =
+        coroutineRule.runTest {
+            // Given
+            mockTransactionSectionDependencies()
+            val (first, second) = mockedChoiceMatches()
+            val signing = second.copy(transactionData = listOf(mockedTransactionDataApproval))
+
+            // When
+            val documents = combinationOf(listOf(first, signing)).documents
+
+            // Then
+            assertEquals(listOf(false, null), documents.map { it.isChosen })
+        }
+
+    /** Expected result: only the ticked document and the one always shared are disclosed. */
+    @Test
+    fun `Given one ticked document, When createSelectionsDomain, Then the unticked one is not disclosed`() =
+        coroutineRule.runTest {
+            // Given
+            val matches = mockedChoiceMatches() + pidMatch("family_name").copy(queryId = "query_1")
+            val documents = combinationOf(matches).documents
+            val ticked = documents.toggleChoice(itemId = documents[1].headerUi.header.itemId)
+
+            // When
+            val selections = RequestTransformer.createSelectionsDomain(
+                documentItemsUi = ticked,
+                matchesDomain = matches,
+                claimsAreSelectable = mockedNonSelectableClaims,
+            )
+
+            // Then
+            assertEquals(listOf(mockedSecondMdlId, mockedPidId), selections.map { it.documentId })
+        }
+
+    /** Expected result: a ticked document stays ticked when the names change language. */
+    @Test
+    fun `Given one ticked document, When the language changes, Then it stays ticked`() =
+        coroutineRule.runTest {
+            // Given
+            val combination = combinationOf(mockedChoiceMatches())
+            val documents = combination.documents
+            val ticked = documents.toggleChoice(itemId = documents[1].headerUi.header.itemId)
+            val request = RequestDataUi.Single(combination.copy(documents = ticked))
+
+            // When
+            val greek = request.redraw("el-GR", mockedNonSelectableClaims)
+
+            // Then
+            assertEquals(listOf(false, true), greek.selectedDocuments.map { it.isChosen })
+        }
+
+    private fun mockedChoiceMatches(): List<PresentationMatchDomain> =
+        listOf(mockedMdlId, mockedSecondMdlId).map { documentId ->
+            mdlMatch("family_name").copy(
+                documentId = documentId,
+                credentialId = "$documentId-cred",
+                queryId = "query_0",
+                allowsMultiple = true,
+            )
+        }
+
+    private suspend fun combinationOf(
+        matches: List<PresentationMatchDomain>,
+    ): RequestCombinationUi {
+        val mdl = getMockedMdlWithBasicFields()
+        val secondMdl = getMockedMdlWithBasicFields().copy(id = mockedSecondMdlId)
+        return RequestTransformer.transformToCombinationsUi(
+            storageDocuments = listOf(mdl, secondMdl, getMockedPidWithBasicFields()),
+            resourceProvider = resourceProvider,
+            uuidProvider = uuidProvider,
+            combinationsDomain = listOf(PresentationCombinationDomain(matches = matches)),
+            claimsAreSelectable = mockedNonSelectableClaims,
+            overaskedClaims = emptyList(),
+            userImageClaimKeys = mockedUserImageClaimKeys,
+        ).getOrThrow().single()
     }
 
     //endregion
@@ -2623,6 +2784,7 @@ class TestRequestTransformer {
         documentId = id,
         credentialId = "$id-cred",
         queryId = null,
+        allowsMultiple = false,
         requestedClaims = paths.toList(),
         transactionData = emptyList(),
     )
@@ -2728,6 +2890,7 @@ class TestRequestTransformer {
             documentId = mockedTwoNationalitiesSdJwtPidId,
             credentialId = "$mockedTwoNationalitiesSdJwtPidId-cred",
             queryId = null,
+            allowsMultiple = false,
             requestedClaims = requestedClaims.toList(),
             transactionData = emptyList(),
         )
@@ -2803,6 +2966,7 @@ class TestRequestTransformer {
             documentId = mockedSdJwtPidId,
             credentialId = "$mockedSdJwtPidId-cred",
             queryId = null,
+            allowsMultiple = false,
             requestedClaims = requestedClaims.toList(),
             transactionData = emptyList(),
         )

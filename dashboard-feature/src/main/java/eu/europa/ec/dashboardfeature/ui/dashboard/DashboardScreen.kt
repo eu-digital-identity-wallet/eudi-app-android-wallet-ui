@@ -70,6 +70,7 @@ import eu.europa.ec.uilogic.component.utils.LifecycleEffect
 import eu.europa.ec.uilogic.component.wrap.BottomSheetTextDataUi
 import eu.europa.ec.uilogic.component.wrap.BottomSheetWithOptionsList
 import eu.europa.ec.uilogic.component.wrap.WrapModalBottomSheet
+import eu.europa.ec.uilogic.component.wrap.hide
 import eu.europa.ec.uilogic.component.wrap.rememberWrapModalBottomSheetState
 import eu.europa.ec.uilogic.extension.finish
 import eu.europa.ec.uilogic.extension.getPendingIntent
@@ -81,7 +82,6 @@ import eu.europa.ec.uilogic.navigation.helper.handleDeepLinkAction
 import eu.europa.ec.uilogic.navigation.helper.handleIntentAction
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,12 +200,8 @@ internal fun DashboardScreen(
                 is Effect.Navigation -> handleNavigationEffect(effect, hostNavController, context)
 
                 is Effect.CloseBottomSheet -> {
-                    scope.launch {
-                        bottomSheetState.hide()
-                    }.invokeOnCompletion {
-                        if (!bottomSheetState.isVisible) {
-                            viewModel.setEvent(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
-                        }
+                    bottomSheetState.hide(scope) {
+                        viewModel.setEvent(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
                     }
                 }
 

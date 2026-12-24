@@ -60,6 +60,7 @@ import eu.europa.ec.corelogic.worker.RevocationWorkManager
 import eu.europa.ec.corelogic.worker.WalletWorkScheduler
 import eu.europa.ec.corelogic.worker.WalletWorkSchedulerImpl
 import eu.europa.ec.eudi.rqes.core.RqesSigningLogger
+import eu.europa.ec.eudi.rqesui.infrastructure.EudiRQESUi
 import eu.europa.ec.eudi.wallet.EudiWallet
 import eu.europa.ec.eudi.wallet.dcapi.registration.DefaultDCAPIRegistration
 import eu.europa.ec.eudi.wallet.transactionLogging.DefaultTransactionLogManager
@@ -139,16 +140,18 @@ fun provideEudiWallet(
         withDCAPIRegistration(walletCoreDCAPIRegistrationController)
     }
     eudiWallet.addTransferEventListener(walletCoreTransactionLogController)
-    walletCoreDCAPIRegistrationController.attach {
-        DefaultDCAPIRegistration(
-            context = context,
-            documentManager = DocumentManagerWithoutExcluded(eudiWallet) {
-                walletCoreDCAPIRegistrationController.excludedDocumentIds
-            },
-            supportedProtocols = walletCoreConfig.config.dcapiConfig?.supportedProtocols?.toList()
-                .orEmpty(),
-            logger = walletCoreLogController,
-        )
+    walletCoreConfig.config.dcapiConfig?.let { dcapiConfig ->
+        walletCoreDCAPIRegistrationController.attach {
+            DefaultDCAPIRegistration(
+                context = context,
+                documentManager = DocumentManagerWithoutExcluded(eudiWallet) {
+                    walletCoreDCAPIRegistrationController.excludedDocumentIds
+                },
+                supportedProtocols = dcapiConfig.supportedProtocols.toList(),
+                registeredData = dcapiConfig.registeredData,
+                logger = walletCoreLogController,
+            )
+        }
     }
     return eudiWallet
 }
@@ -322,6 +325,7 @@ fun provideWalletCoreResetController(
     resetStatus = walletResetStatus,
     stopBackgroundWork = { walletWorkScheduler.stop() },
     scheduleBackgroundWork = { walletWorkScheduler.schedule() },
+    endSigning = { EudiRQESUi.reset() },
     clearTransactionLogs = { walletCoreTransactionLogController.deleteAllTransactionLogs() },
     clearDatabase = {
         databaseEraser.clearAllTables()

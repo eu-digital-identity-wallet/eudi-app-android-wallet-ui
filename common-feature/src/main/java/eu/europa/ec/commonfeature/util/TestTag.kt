@@ -38,6 +38,8 @@ object TestTag {
         const val BUTTON = "request_screen_button"
 
         fun requestedDocument(index: Int) = "request_screen_requested_document_$index"
+        fun credentialChoice(combinationIndex: Int, index: Int) =
+            "request_screen_credential_choice_${combinationIndex}_$index"
     }
 
     object BiometricScreen {

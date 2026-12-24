@@ -21,16 +21,9 @@ import project.convention.logic.config.LibraryModule
 private const val KOIN = "*.ksp.*"
 private const val BUILD_CONFIG = "*BuildConfig*"
 private const val SCREEN_COMPOSABLES = "*ScreenKt*"
-private const val ACTIVITIES = "*Activity"
-private const val ACTIVITY_MEMBERS = "*Activity$*"
-private const val SERVICES = "*Service"
-private const val SERVICE_MEMBERS = "*Service$*"
+private const val PREVIEWS = "*Preview*"
 private const val ROOM_GENERATED = "*_Impl*"
-private const val MODELS = "eu.europa.ec.*.model"
-private const val DOMAIN_MODELS = "eu.europa.ec.*.domain"
-private const val CONFIGS = "eu.europa.ec.*.config"
 private const val COMPONENTS = "eu.europa.ec.*.component"
-private const val PROVIDERS = "eu.europa.ec.*.provider"
 private const val DI = "eu.europa.ec.*.di"
 private const val ROUTER_GRAPH = "eu.europa.ec.*.router"
 
@@ -54,10 +47,7 @@ sealed interface KoverExclusionRules {
         get() = listOf(
             BUILD_CONFIG,
             SCREEN_COMPOSABLES,
-            ACTIVITIES,
-            ACTIVITY_MEMBERS,
-            SERVICES,
-            SERVICE_MEMBERS,
+            PREVIEWS,
             ROOM_GENERATED
         )
 
@@ -65,12 +55,8 @@ sealed interface KoverExclusionRules {
         get() = listOf(
             KOIN,
             DI,
-            MODELS,
-            DOMAIN_MODELS,
             ROUTER_GRAPH,
-            CONFIGS,
-            COMPONENTS,
-            PROVIDERS
+            COMPONENTS
         )
 
     val classes: List<String>
@@ -94,9 +80,7 @@ sealed interface KoverExclusionRules {
             get() = commonClasses
 
         override val packages: List<String>
-            get() = commonPackages + listOf(
-                "eu.europa.ec.businesslogic.controller.crypto"
-            )
+            get() = commonPackages
     }
 
     object UiLogic : LogicModule {
@@ -104,9 +88,7 @@ sealed interface KoverExclusionRules {
             get() = commonClasses
 
         override val packages: List<String>
-            get() = commonPackages + listOf(
-                "eu.europa.ec.uilogic.mvi"
-            )
+            get() = commonPackages
     }
 
     object NetworkLogic : LogicModule {

@@ -95,10 +95,10 @@ import eu.europa.ec.uilogic.component.wrap.WrapExpandableListItem
 import eu.europa.ec.uilogic.component.wrap.WrapListItem
 import eu.europa.ec.uilogic.component.wrap.WrapModalBottomSheet
 import eu.europa.ec.uilogic.component.wrap.WrapTextButton
+import eu.europa.ec.uilogic.component.wrap.hide
 import eu.europa.ec.uilogic.component.wrap.rememberWrapModalBottomSheetState
 import eu.europa.ec.uilogic.extension.openExternalUri
 import eu.europa.ec.uilogic.extension.paddingFrom
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -158,12 +158,8 @@ internal fun TransactionDetailsScreen(
                 }
 
                 is Effect.CloseBottomSheet -> {
-                    scope.launch {
-                        bottomSheetState.hide()
-                    }.invokeOnCompletion {
-                        if (!bottomSheetState.isVisible) {
-                            viewModel.setEvent(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
-                        }
+                    bottomSheetState.hide(scope) {
+                        viewModel.setEvent(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
                     }
                 }
             }

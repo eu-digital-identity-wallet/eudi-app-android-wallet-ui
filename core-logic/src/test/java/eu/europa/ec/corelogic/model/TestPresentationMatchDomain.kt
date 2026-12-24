@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -38,10 +39,10 @@ import org.multipaz.document.Document
 import org.multipaz.documenttype.TransactionType
 import org.multipaz.mdoc.request.DocRequest
 import org.multipaz.openid.dcql.DcqlCredentialQuery
-import org.multipaz.presentment.CredentialMatchSource
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSource
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
 import org.multipaz.presentment.TransactionData
 import org.multipaz.presentment.TransactionProtocol
 import org.multipaz.request.JsonRequestedClaim
@@ -113,7 +114,7 @@ class TestPresentationMatchDomain {
         val first = mockedApprovalTransaction(signatureCount = mockedFirstSignatureCount)
         val second = mockedApprovalTransaction(signatureCount = mockedSecondSignatureCount)
         val transactions = listOf(first, second, first)
-        val source = CredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery)
+        val source = PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery)
         val match = mockedMatch(
             source = source,
             transactions = transactions,
@@ -161,7 +162,7 @@ class TestPresentationMatchDomain {
     fun `Given different match transactions, When from is called for each, Then no transaction is borrowed from another match`() {
         // Given
         val firstMatch = mockedMatch(
-            source = CredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery),
+            source = PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery),
             transactions = listOf(mockedApprovalTransaction(signatureCount = mockedFirstSignatureCount)),
             claims = mapOf(mockedRequestedClaim to claim),
         )
@@ -203,7 +204,7 @@ class TestPresentationMatchDomain {
             intentToRetain = false,
         )
         val match = mockedMatch(
-            source = CredentialMatchSourceIso18013(docRequest = docRequest),
+            source = PresentmentCredentialMatchSourceIso18013(docRequest = docRequest),
             transactions = emptyList(),
             claims = mapOf(requestedClaim to claim),
         )
@@ -213,6 +214,7 @@ class TestPresentationMatchDomain {
 
         // Then
         assertNull(result.queryId)
+        assertFalse(result.allowsMultiple)
         assertEquals(emptyList<PresentationTransactionDataDomain>(), result.transactionData)
         assertEquals(
             listOf(
@@ -236,7 +238,7 @@ class TestPresentationMatchDomain {
         mockUnsupportedTransactionPayload()
         val approval = mockedApprovalTransaction(signatureCount = mockedFirstSignatureCount)
         val match = mockedMatch(
-            source = CredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery),
+            source = PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery),
             transactions = listOf(approval, unsupportedTransaction, approval),
             claims = mapOf(mockedRequestedClaim to claim),
         )
@@ -252,6 +254,26 @@ class TestPresentationMatchDomain {
             mockedFirstSignatureCount,
             (result.transactionData[0] as PresentationTransactionDataDomain.QesApproval).numSignatures,
         )
+    }
+
+    /** A match says whether the verifier accepts several documents for its query. */
+    @Test
+    fun `Given queries that accept one or several documents, When from is called, Then each match says so`() {
+        // Given
+        val match = mockedMatch(
+            source = PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery),
+            transactions = emptyList(),
+            claims = mapOf(mockedRequestedClaim to claim),
+        )
+        whenever(credentialQuery.multiple).thenReturn(false, true)
+
+        // When
+        val results = List(2) {
+            PresentationMatchDomain.from(match = match, requestId = mockedRequestId)
+        }
+
+        // Then
+        assertEquals(listOf(false, true), results.map { it.allowsMultiple })
     }
 
     //endregion
@@ -271,11 +293,11 @@ class TestPresentationMatchDomain {
     }
 
     private fun mockedMatch(
-        source: CredentialMatchSource,
+        source: PresentmentCredentialMatchSource,
         transactions: List<TransactionData<*>>,
         claims: Map<RequestedClaim, Claim>,
-    ): CredentialPresentmentSetOptionMemberMatch =
-        CredentialPresentmentSetOptionMemberMatch(
+    ): PresentmentCredentialMatch =
+        PresentmentCredentialMatch(
             credential = credential,
             claims = claims,
             source = source,

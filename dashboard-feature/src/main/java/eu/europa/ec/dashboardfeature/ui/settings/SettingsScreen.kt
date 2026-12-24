@@ -70,6 +70,7 @@ import eu.europa.ec.uilogic.component.wrap.BottomSheetTextDataUi
 import eu.europa.ec.uilogic.component.wrap.DialogBottomSheet
 import eu.europa.ec.uilogic.component.wrap.WrapListItem
 import eu.europa.ec.uilogic.component.wrap.WrapModalBottomSheet
+import eu.europa.ec.uilogic.component.wrap.hide
 import eu.europa.ec.uilogic.component.wrap.rememberWrapModalBottomSheetState
 import eu.europa.ec.uilogic.extension.openIntentChooser
 import eu.europa.ec.uilogic.extension.openUrl
@@ -247,13 +248,9 @@ private fun Content(
                 }
 
                 is Effect.CloseBottomSheet -> {
-                    coroutineScope.launch {
-                        modalBottomSheetState.hide()
-                    }.invokeOnCompletion {
-                        if (!modalBottomSheetState.isVisible) {
-                            onEventSend(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
-                            onEventSend(Event.BottomSheet.FinishedClosing)
-                        }
+                    modalBottomSheetState.hide(coroutineScope) {
+                        onEventSend(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+                        onEventSend(Event.BottomSheet.FinishedClosing)
                     }
                 }
             }

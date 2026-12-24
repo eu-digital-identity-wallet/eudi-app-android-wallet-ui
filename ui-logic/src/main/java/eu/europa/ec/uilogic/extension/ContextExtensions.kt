@@ -29,10 +29,7 @@ import androidx.activity.ComponentActivity
 import eu.europa.ec.uilogic.container.EudiComponentActivity
 
 fun Context.getPendingUri(): Uri? {
-    return (this as? EudiComponentActivity)?.getCachedIntent()?.data.let { uri ->
-        clearPendingIntent()
-        uri
-    }
+    return (this as? EudiComponentActivity)?.takeCachedUri()
 }
 
 fun Context.getPendingIntent(): Intent? {

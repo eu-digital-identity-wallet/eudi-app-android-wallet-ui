@@ -35,8 +35,8 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.multipaz.cbor.Cbor
 import org.multipaz.crypto.X509CertChain
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialSelection
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.request.Iso18013RequesterIdentity
 import org.multipaz.request.Requester
 import org.multipaz.request.RequesterIdentity
@@ -203,7 +203,7 @@ class TestReaderAuthenticationExtensions {
                         // When
                         val response = request
                             .generateResponse(
-                                selection = CredentialSelection(matches = emptyList())
+                                selection = PresentmentSelection(matches = emptyList())
                             )
                             .toKotlinResult()
                             .getOrThrow()
@@ -239,7 +239,7 @@ class TestReaderAuthenticationExtensions {
             // When
             val refused = request.isRefusedByReaderAuthentication(enforcement)
             val response = request
-                .generateResponse(selection = CredentialSelection(matches = emptyList()))
+                .generateResponse(selection = PresentmentSelection(matches = emptyList()))
                 .toKotlinResult()
                 .getOrThrow()
                 .response as DeviceResponse
@@ -264,7 +264,7 @@ class TestReaderAuthenticationExtensions {
     ): ProcessedDeviceRequest = ProcessedDeviceRequest(
         documentManager = mock(),
         sessionTranscript = byteArrayOf(),
-        presentmentData = CredentialQueryResult(credentialSets = emptyList()),
+        presentmentData = PresentmentData(useCases = emptyList()),
         requester = Requester(requesterIdentities = identities(hasReaderAuthentication)),
         trustMetadata = if (isReaderTrusted) TrustMetadata(displayName = "Reader") else null,
         readerAuthPolicy = when (enforcement) {

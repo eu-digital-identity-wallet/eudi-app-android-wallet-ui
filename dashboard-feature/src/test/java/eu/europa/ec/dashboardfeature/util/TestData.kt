@@ -61,13 +61,6 @@ internal val mockedFullPidUi = DocumentDetailsUi(
     documentClaims = emptyList(),
 )
 
-internal val mockedPendingPidUi = mockedFullPidUi
-
-internal val mockedUnsignedPidUi = mockedFullPidUi.copy(
-    documentName = mockedPidDocName,
-    documentIdentifier = DocumentIdentifier.MdocPid,
-)
-
 internal val mockedBasicPidUi = mockedFullPidUi.copy(
     documentClaims = listOf(
         createMdocClaimListItem(mockedPidId, mockedMdocPidNameSpace, "age_birth_year", "1985"),
@@ -89,8 +82,6 @@ internal val mockedFullMdlUi = DocumentDetailsUi(
     documentIdentifier = DocumentIdentifier.OTHER("org.iso.18013.5.1.mDL"),
     documentClaims = emptyList(),
 )
-
-internal val mockedPendingMdlUi = mockedFullMdlUi
 
 internal val mockedBasicMdlUi = mockedFullMdlUi.copy(
     documentClaims = listOf(
@@ -143,12 +134,6 @@ private fun mdocClaimItemId(docId: String, nameSpace: NameSpace, claimIdentifier
             type = ClaimType.MsoMdoc(namespace = nameSpace),
         ),
     ).encode()
-
-internal val mockedMdlUiWithNoUserNameAndNoUserImage: DocumentDetailsUi = mockedFullMdlUi
-
-internal val mockedFullDocumentsUi: List<DocumentDetailsUi> = listOf(
-    mockedFullPidUi, mockedFullMdlUi
-)
 
 internal val mockedTransactionDateTime: LocalDateTime = LocalDateTime.of(2026, 3, 15, 14, 30)
 internal const val mockedTransactionPartyName = "Example verifier"

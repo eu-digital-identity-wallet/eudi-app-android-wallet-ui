@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -81,6 +82,8 @@ import eu.europa.ec.uilogic.extension.reportTouchInteraction
 import eu.europa.ec.uilogic.extension.throttledClickable
 import eu.europa.ec.uilogic.mvi.ViewEvent
 import eu.europa.ec.uilogic.util.TestTag
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 private val defaultBottomSheetPadding: PaddingValues = PaddingValues(
     start = SPACING_LARGE.dp,
@@ -136,6 +139,21 @@ fun rememberWrapModalBottomSheetState(): SheetState = rememberBottomSheetState(
     enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
 )
 
+/**
+ * Closes the sheet with its animation. A touch interrupts that animation and would bring the sheet
+ * back, so [onHidden] is called in that case too.
+ *
+ * @param onHidden Removes the sheet from the screen.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+fun SheetState.hide(coroutineScope: CoroutineScope, onHidden: () -> Unit) {
+    coroutineScope.launch { hide() }.invokeOnCompletion { onHidden() }
+}
+
+/**
+ * A sheet that is opened. It is shown in full also when the animation that closed it before was
+ * interrupted, because the [sheetState] then still says that the sheet is open.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WrapModalBottomSheet(
@@ -161,6 +179,9 @@ fun WrapModalBottomSheet(
             sheetContent()
         },
     )
+    if (sheetState.hasExpandedState) {
+        LaunchedEffect(sheetState) { sheetState.show() }
+    }
 }
 
 /**

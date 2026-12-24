@@ -25,6 +25,7 @@ import eu.europa.ec.commonfeature.ui.request.model.DocumentPayloadDomain
 import eu.europa.ec.commonfeature.ui.request.model.RequestCombinationUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDataUi
 import eu.europa.ec.commonfeature.ui.request.model.RequestDocumentItemUi
+import eu.europa.ec.commonfeature.ui.request.model.isShared
 import eu.europa.ec.commonfeature.util.transformPathsToDomainClaims
 import eu.europa.ec.corelogic.extension.toClaimPaths
 import eu.europa.ec.corelogic.extension.toLocalizedLabel
@@ -105,7 +106,10 @@ object RequestTransformer {
 
                 RequestCombinationUi(
                     documents = markOveraskedClaims(
-                        documentsUi = documentsUi,
+                        documentsUi = offerChoices(
+                            documentsUi = documentsUi,
+                            matchesDomain = representedDomainMatches,
+                        ),
                         overaskedClaims = overaskedClaims,
                         storageDocuments = storageDocuments,
                         resourceProvider = resourceProvider,
@@ -217,7 +221,29 @@ object RequestTransformer {
                     isExpanded = false,
                 ),
                 userImageItemIds = documentDomain.userImageItemIds(userImageClaimKeys = userImageClaimKeys),
+                isChosen = null,
             )
+        }
+    }
+
+    /**
+     * Lets the user choose among the documents of a query that accepts several, when two or more
+     * are shown: none is chosen at first. Every other document is shared with its combination. So
+     * is one that carries transaction data the others of its query do not carry, because without
+     * it the transaction would not be authorized.
+     */
+    private fun offerChoices(
+        documentsUi: List<RequestDocumentItemUi>,
+        matchesDomain: List<PresentationMatchDomain>,
+    ): List<RequestDocumentItemUi> {
+        val matchesByQueryId = matchesDomain.groupBy { it.queryId }
+
+        return documentsUi.zip(matchesDomain) { documentUi, match ->
+            val matchesOfQuery = matchesByQueryId.getValue(match.queryId)
+            val isReplaceable = match.transactionData.isEmpty() ||
+                    matchesOfQuery.all { it.transactionData == match.transactionData }
+            val isChoosable = match.allowsMultiple && matchesOfQuery.size > 1 && isReplaceable
+            documentUi.copy(isChosen = if (isChoosable) false else null)
         }
     }
 
@@ -273,7 +299,7 @@ object RequestTransformer {
 
     /**
      * Inverse of the projection: the user's kept rows → [PresentationSelectionDomain]s, one per
-     * rendered document (matched back by `(documentId, queryId)`; documents with no match, or
+     * document that is shared (matched back by `(documentId, queryId)`; documents with no match, or
      * nothing kept, are dropped). When [claimsAreSelectable] is false each document discloses the verifier's full set.
      */
     fun createSelectionsDomain(
@@ -284,7 +310,7 @@ object RequestTransformer {
         // key by (documentId, queryId): one doc can match several DCQL queries, so documentId alone isn't unique
         val matchesDomainByKey = matchesDomain.associateBy { it.documentId to it.queryId }
 
-        return documentItemsUi.mapNotNull { documentUi ->
+        return documentItemsUi.filter { it.isShared }.mapNotNull { documentUi ->
             val matchKey = documentUi.domainPayload.docId to documentUi.domainPayload.queryId
             val matchDomain = matchesDomainByKey[matchKey] ?: return@mapNotNull null
 

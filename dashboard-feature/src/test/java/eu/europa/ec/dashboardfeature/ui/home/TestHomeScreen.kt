@@ -16,21 +16,36 @@
 
 package eu.europa.ec.dashboardfeature.ui.home
 
+import android.content.Context
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.ActivityOptionsCompat
+import androidx.navigation.NavController
+import androidx.test.core.app.ApplicationProvider
+import eu.europa.ec.dashboardfeature.interactor.HomeInteractor
+import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.uilogic.component.AppIcons
 import eu.europa.ec.uilogic.component.wrap.ActionCardConfig
+import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
@@ -137,6 +152,52 @@ class TestHomeScreen {
         assertEquals(emptyList<Event>(), events)
     }
 
+    /**
+     * 1. Bluetooth is off, and the user chooses to share in person.
+     * 2. The user taps again at once, while the sheet with the choices closes.
+     *
+     * Expected result:
+     * The sheet that asks for Bluetooth is shown.
+     */
+    @Test
+    fun `Given Bluetooth is off, When in person is tapped twice, Then the user is asked to turn it on`() {
+        // Given
+        val homeInteractor = mock<HomeInteractor> {
+            on { isBleAvailable() } doReturn false
+            on { getUserNameViaMainPidDocument() } doReturn emptyFlow()
+        }
+        val viewModel = HomeViewModel(
+            homeInteractor = homeInteractor,
+            uiSerializer = mock(),
+            resourceProvider = mock { on { getString(any()) } doReturn "" },
+        )
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.setContent {
+            HomeScreen(
+                navHostController = NavController(context),
+                viewModel = viewModel,
+                onDashboardEventSent = {},
+            )
+        }
+        composeRule.runOnIdle { viewModel.setEvent(Event.AuthenticateCard.AuthenticatePressed) }
+        composeRule.waitForIdle()
+
+        // When
+        composeRule.mainClock.autoAdvance = false
+        composeRule
+            .onNodeWithText(context.getString(R.string.home_screen_authenticate_option_in_person))
+            .performClick()
+        composeRule.mainClock.advanceTimeBy(TIME_INTO_THE_ANIMATION)
+        composeRule.onNode(isDialog()).performTouchInput { click(bottomCenter) }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        // Then
+        composeRule
+            .onNodeWithText(context.getString(R.string.dashboard_bottom_sheet_bluetooth_title))
+            .assertIsDisplayed()
+    }
+
     private fun askForPermissions(answer: (List<String>) -> Map<String, Boolean>) {
         composeRule.setContent { PermissionsRequest(answer = answer) }
         composeRule.waitForIdle()
@@ -162,5 +223,9 @@ class TestHomeScreen {
         CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
             RequiredPermissionsAsk(state = state, onEventSend = events::add)
         }
+    }
+
+    private companion object {
+        const val TIME_INTO_THE_ANIMATION = 192L
     }
 }

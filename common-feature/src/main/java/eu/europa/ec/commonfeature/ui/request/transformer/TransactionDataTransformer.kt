@@ -35,12 +35,20 @@ import java.net.URI
 class TransactionDataTransformer(
     private val resourceProvider: ResourceProvider,
 ) {
-    /** Matches belong to this combination only. */
+    /**
+     * Matches belong to this combination only. The documents a query accepting several can be
+     * answered with carry the same transactions, which are then shown once.
+     */
     fun transformToUi(
         matches: List<PresentationMatchDomain>,
         sectionId: String,
     ): RequestTransactionDataUi? {
-        val transactions = matches.flatMap { match -> match.transactionData }
+        val transactions = matches
+            .groupBy { match -> match.queryId }
+            .values
+            .flatMap { matchesOfQuery ->
+                matchesOfQuery.map { match -> match.transactionData }.distinct().flatten()
+            }
         if (transactions.isEmpty()) return null
 
         val documentUrlsByItemId = mutableMapOf<String, String>()

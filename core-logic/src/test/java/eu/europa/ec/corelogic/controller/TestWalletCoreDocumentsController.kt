@@ -18,19 +18,34 @@ package eu.europa.ec.corelogic.controller
 
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
+import eu.europa.ec.corelogic.config.DocumentIssuanceConfig
+import eu.europa.ec.corelogic.config.ReIssuanceRule
 import eu.europa.ec.corelogic.config.VciConfig
 import eu.europa.ec.corelogic.config.WalletCoreConfig
+import eu.europa.ec.corelogic.extension.toIssuerRegistrationDomain
+import eu.europa.ec.corelogic.model.DeferredDocumentDataDomain
+import eu.europa.ec.corelogic.model.DocumentIdentifier
+import eu.europa.ec.corelogic.model.IssuerRegistrationDomain
 import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.corelogic.model.ScopedDocumentDomain
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.corelogic.util.mockedDeferredConfig
 import eu.europa.ec.corelogic.util.mockedDocumentOperationState
 import eu.europa.ec.corelogic.worker.WalletWorkScheduler
+import eu.europa.ec.eudi.etsi1196x2.consultation.CertificationChainValidation
+import eu.europa.ec.eudi.openid4vci.CredentialConfigurationIdentifier
 import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadata
 import eu.europa.ec.eudi.openid4vci.CredentialOffer
+import eu.europa.ec.eudi.openid4vci.MsoMdocCredential
+import eu.europa.ec.eudi.openid4vci.SdJwtVcCredential
 import eu.europa.ec.eudi.wallet.EudiWallet
+import eu.europa.ec.eudi.wallet.EudiWalletConfig
+import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings
+import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings.CredentialPolicy
 import eu.europa.ec.eudi.wallet.document.DeferredDocument
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
+import eu.europa.ec.eudi.wallet.document.KeyProtectionState
 import eu.europa.ec.eudi.wallet.document.Outcome
 import eu.europa.ec.eudi.wallet.document.UnsignedDocument
 import eu.europa.ec.eudi.wallet.document.format.DocumentFormat
@@ -43,6 +58,9 @@ import eu.europa.ec.eudi.wallet.issue.openid4vci.Offer
 import eu.europa.ec.eudi.wallet.issue.openid4vci.OfferResult
 import eu.europa.ec.eudi.wallet.issue.openid4vci.OpenId4VciManager
 import eu.europa.ec.eudi.wallet.issue.openid4vci.reissue.ReissuanceFormatMismatchException
+import eu.europa.ec.eudi.wallet.registration.OverProvidedAttestation
+import eu.europa.ec.eudi.wallet.registration.RegistrationCertificate
+import eu.europa.ec.eudi.wallet.registration.RegistrationCertificateResult
 import eu.europa.ec.eudi.wallet.trust.IssuerNotTrustedException
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
@@ -60,6 +78,7 @@ import eu.europa.ec.storagelogic.model.IssuerTrust
 import eu.europa.ec.storagelogic.model.IssuerTrustVerdict
 import eu.europa.ec.storagelogic.model.RevocationStatus
 import eu.europa.ec.storagelogic.model.RevokedDocument
+import eu.europa.ec.testlogic.extension.runFlowTest
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import kotlinx.coroutines.CancellationException
@@ -89,16 +108,23 @@ import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
+import org.multipaz.crypto.Algorithm
+import org.multipaz.securearea.AndroidKeystoreSecureArea
 import java.io.IOException
-import java.net.URL
 import java.net.URLEncoder
 import java.security.cert.CertificateExpiredException
+import java.security.cert.TrustAnchor
+import java.time.Instant
+import java.util.Locale
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
 
 class TestWalletCoreDocumentsController {
 
@@ -494,7 +520,8 @@ class TestWalletCoreDocumentsController {
             givenTwoIssuers()
             val link = offerByValue(CONFIGURED_ISSUER)
             val resolvedOffer: CredentialOffer = mock()
-            whenever(resolvedOffer.credentialIssuerIdentifier).thenAnswer { URL("https://other.example") }
+            whenever(resolvedOffer.credentialIssuerIdentifier)
+                .thenAnswer { "https://other.example" }
             val offer: Offer = mock {
                 on { credentialOffer } doReturn resolvedOffer
             }
@@ -1163,6 +1190,686 @@ class TestWalletCoreDocumentsController {
             )
         }
 
+    @Test
+    fun `Given a registration that does not cover the documents, When they are requested, Then the issuance is refused before it starts`() =
+        coroutineRule.runTest {
+            // Given
+            mockRegistration(Result.success(mockedUncoveredRegistration))
+
+            // When
+            val result = issuePid()
+
+            // Then
+            assertEquals(mockedRegistrationRefusal, result)
+            verifyNothingIssued()
+        }
+
+    @Test
+    fun `Given a registration that does not cover the document, When it is re-issued, Then the original is left alone`() =
+        coroutineRule.runTest {
+            // Given
+            mockRegistration(Result.success(mockedUncoveredRegistration))
+
+            // When
+            val result = reIssuePid()
+
+            // Then
+            assertEquals(mockedRegistrationRefusal, result)
+            verifyNothingIssued()
+        }
+
+    @Test
+    fun `Given a registration that covers the documents, When they are requested, Then the issuance starts`() =
+        coroutineRule.runTest {
+            // Given
+            mockRegistration(Result.success(mockedCoveringRegistration))
+            mockIssuance(IssueEvent.Failure(IOException("offline")))
+
+            // When
+            val result = issuePid()
+
+            // Then
+            assertEquals(IssueDocumentsPartialState.Failure(errorMessage = DOCUMENT_ERROR), result)
+            verify(configuredIssuerManager).resolveIssuerRegistration(
+                issuerUrl = CONFIGURED_ISSUER,
+                credentialConfigurationIds = listOf("pid"),
+            )
+            verify(configuredIssuerManager).issueDocumentByConfigurationIdentifiers(
+                eq(CONFIGURED_ISSUER),
+                eq(listOf("pid")),
+                anyOrNull(),
+                anyOrNull(),
+                any(),
+            )
+        }
+
+    @Test
+    fun `Given a registration that covers the document, When it is re-issued, Then the re-issuance starts`() =
+        coroutineRule.runTest {
+            // Given
+            mockFailedReIssuance(IOException("offline"))
+            mockRegistration(Result.success(mockedCoveringRegistration))
+
+            // When
+            val result = reIssuePid()
+
+            // Then
+            assertEquals(IssueDocumentsPartialState.Failure(errorMessage = DOCUMENT_ERROR), result)
+            verify(configuredIssuerManager).reissueDocument(eq("pid"), any(), anyOrNull(), any())
+        }
+
+    @Test
+    fun `Given an issuer with no registration certificate, When documents are requested, Then the issuance is refused`() =
+        coroutineRule.runTest {
+            // Given
+            val error = IllegalStateException("No registration certificate")
+            mockRegistration(Result.failure(error))
+
+            // When
+            val result = issuePid()
+
+            // Then
+            assertEquals(mockedRegistrationRefusal, result)
+            verify(logController).e("WalletCoreDocumentsControllerImpl", error)
+            verifyNothingIssued()
+        }
+
+    @Test
+    fun `Given an issuer that is not trusted, When its registration is checked, Then the issuance is refused for its access certificate`() =
+        coroutineRule.runTest {
+            // Given
+            mockRegistration(Result.failure(IssuerNotTrustedException(message = "untrusted")))
+
+            // When
+            val results = listOf(issuePid(), reIssuePid())
+
+            // Then
+            assertEquals(List(2) { mockedAccessCertificateRefusal }, results)
+            verifyNothingIssued()
+        }
+
+    @Test
+    fun `Given an issuer that cannot be reached, When its registration is checked, Then the issuance fails without a refusal`() =
+        coroutineRule.runTest {
+            // Given
+            mockRegistration(Result.failure(IOException("offline")))
+
+            // When
+            val results = listOf(issuePid(), reIssuePid())
+
+            // Then
+            assertEquals(
+                List(2) { IssueDocumentsPartialState.Failure(errorMessage = DOCUMENT_ERROR) },
+                results,
+            )
+            verifyNothingIssued()
+        }
+
+    @Test
+    fun `Given the registration check is off, When documents are requested, Then no registration is asked for`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockIssuance(
+                IssueEvent.Started(total = 1),
+                IssueEvent.DocumentIssued(pid),
+                IssueEvent.Finished(issuedDocuments = listOf("pid")),
+            )
+
+            // When
+            val result = issuePid()
+
+            // Then
+            assertEquals(IssueDocumentsPartialState.Success(documentIds = listOf("pid")), result)
+            verify(configuredIssuerManager, never()).resolveIssuerRegistration(any(), any())
+        }
+
+    @Test
+    fun `Given the registration check is on, When offers are resolved, Then only the covered one can be accepted`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            whenever(walletCoreConfig.isRegistrationCheckEnabled).thenReturn(true)
+            val coveredOffer = mockedOffer(mockedCoveringRegistration)
+
+            // When
+            val results = listOf(
+                resolveOffer(OfferResult.Success(coveredOffer)),
+                resolveOffer(OfferResult.Success(mockedOffer(mockedUncoveredRegistration))),
+                resolveOffer(OfferResult.Success(mockedOffer(registration = null))),
+            )
+
+            // Then
+            val refusal = ResolveDocumentOfferPartialState.IssuerNotTrusted(
+                reason = UntrustedIssuerReasonDomain.REGISTRATION_CERTIFICATE,
+            )
+            assertEquals(
+                listOf(
+                    ResolveDocumentOfferPartialState.Success(
+                        offer = coveredOffer,
+                        issuerRegistration = mockedCoveringRegistration
+                            .toIssuerRegistrationDomain(locale = Locale.ENGLISH),
+                    ),
+                    refusal,
+                    refusal,
+                ),
+                results,
+            )
+        }
+
+    @Test
+    fun `Given the registration check is off, When an offer without a registration is resolved, Then it can be accepted`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            val offer = mockedOffer(registration = null)
+
+            // When
+            val result = resolveOffer(OfferResult.Success(offer))
+
+            // Then
+            assertEquals(
+                ResolveDocumentOfferPartialState.Success(
+                    offer = offer,
+                    issuerRegistration = IssuerRegistrationDomain.NotEvaluated,
+                ),
+                result,
+            )
+        }
+
+    @Test
+    fun `Given an offer that cannot be resolved, When its cause is read, Then only an untrusted issuer is refused`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+
+            // When
+            val results = listOf(
+                resolveOffer(OfferResult.Failure(IssuerNotTrustedException(message = "untrusted"))),
+                resolveOffer(OfferResult.Failure(IOException("offline"))),
+            )
+
+            // Then
+            assertEquals(
+                listOf(
+                    ResolveDocumentOfferPartialState.IssuerNotTrusted(
+                        reason = UntrustedIssuerReasonDomain.ACCESS_CERTIFICATE,
+                    ),
+                    ResolveDocumentOfferPartialState.Failure("offline"),
+                ),
+                results,
+            )
+        }
+
+    /**
+     * 1. Core blocks one document for its issuer and defers another one.
+     * 2. It finishes with the ID of the deferred document only.
+     *
+     * Expected result:
+     * Nothing was issued, so the issuance is refused instead of shown as deferred.
+     */
+    @Test
+    fun `Given a blocked and a deferred document, When the issuance finishes, Then it is refused`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockIssuance(
+                IssueEvent.Started(total = 2),
+                IssueEvent.DocumentFailed(
+                    failedMdl,
+                    IssuerNotTrustedException(message = "untrusted"),
+                ),
+                IssueEvent.DocumentDeferred(mockedDeferredDocument()),
+                IssueEvent.Finished(issuedDocuments = listOf(DEFERRED_ID)),
+            )
+
+            // When
+            val result = issuePid(prioritizeDeferred = true)
+
+            // Then
+            assertEquals(mockedAccessCertificateRefusal, result)
+        }
+
+    @Test
+    fun `Given an issued and a deferred document, When deferred ones come first, Then the deferred one is reported`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockIssuance(
+                IssueEvent.Started(total = 2),
+                IssueEvent.DocumentIssued(pid),
+                IssueEvent.DocumentDeferred(mockedDeferredDocument()),
+                IssueEvent.Finished(issuedDocuments = listOf("pid", DEFERRED_ID)),
+            )
+
+            // When
+            val result = issuePid(prioritizeDeferred = true)
+
+            // Then
+            assertEquals(
+                IssueDocumentsPartialState.DeferredSuccess(
+                    deferredDocuments = mapOf(DEFERRED_ID to MDL_TYPE),
+                ),
+                result,
+            )
+        }
+
+    @Test
+    fun `Given no document was issued, When the issuance finishes, Then it fails`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockIssuance(
+                IssueEvent.Started(total = 1),
+                IssueEvent.DocumentFailed(failedMdl, IOException("offline")),
+                IssueEvent.Finished(issuedDocuments = emptyList()),
+            )
+
+            // When
+            val result = issuePid()
+
+            // Then
+            assertEquals(IssueDocumentsPartialState.Failure(errorMessage = DOCUMENT_ERROR), result)
+        }
+
+    @Test
+    fun `Given an issuer that is not trusted, When the issuance fails, Then it is refused`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockIssuance(IssueEvent.Failure(IssuerNotTrustedException(message = "untrusted")))
+
+            // When
+            val result = issuePid()
+
+            // Then
+            assertEquals(mockedAccessCertificateRefusal, result)
+        }
+
+    @Test
+    fun `Given an issuance that fails after two documents, When it ends, Then what they need is stored`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockIssuance(
+                IssueEvent.Started(total = 3),
+                IssueEvent.DocumentIssued(pid),
+                IssueEvent.DocumentDeferred(mockedDeferredDocument()),
+                IssueEvent.Failure(IOException("offline")),
+            )
+
+            // When
+            val result = issuePid()
+
+            // Then
+            assertEquals(IssueDocumentsPartialState.Failure(errorMessage = DOCUMENT_ERROR), result)
+            verify(issuerTrustDao).store(IssuerTrust("pid", IssuerTrustVerdict.NOT_EVALUATED))
+            verify(deferredScheduleDao).store(any())
+        }
+
+    @Test
+    fun `Given issued documents, When the issuance finishes, Then the trust verdict of each is stored`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockIssuance(
+                IssueEvent.Started(total = 2),
+                IssueEvent.DocumentIssued(
+                    pid,
+                    CertificationChainValidation.Trusted(trustAnchor = mock<TrustAnchor>()),
+                ),
+                IssueEvent.DocumentIssued(
+                    otherPid,
+                    CertificationChainValidation.NotTrusted(cause = IllegalStateException()),
+                ),
+                IssueEvent.Finished(issuedDocuments = listOf("pid", "otherPid")),
+            )
+
+            // When
+            val result = issuePid()
+
+            // Then
+            assertEquals(
+                IssueDocumentsPartialState.Success(documentIds = listOf("pid", "otherPid")),
+                result,
+            )
+            verify(issuerTrustDao).store(IssuerTrust("pid", IssuerTrustVerdict.TRUSTED))
+            verify(issuerTrustDao).store(IssuerTrust("otherPid", IssuerTrustVerdict.NOT_TRUSTED))
+        }
+
+    /**
+     * 1. The wallet is configured for ten copies of the PID, two of the mDL and a card with a
+     *    limited lifetime.
+     * 2. The issuer gives at most three copies at once.
+     *
+     * Expected result:
+     * The wallet asks for three copies of the PID, two of the mDL and keeps the policy of the card.
+     */
+    @Test
+    fun `Given the issuer limits the copies, When a document needs its settings, Then the wallet asks for no more`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockDefaultKeySettings()
+            whenever(walletCoreConfig.documentIssuanceConfig).thenReturn(
+                DocumentIssuanceConfig(
+                    defaultPolicy = CredentialPolicy.LimitedTime(
+                        reissueTriggerLifetimeLeft = 1.days,
+                    ),
+                    documentSpecificPolicies = mapOf(
+                        DocumentIdentifier.MdocPid to CredentialPolicy.OnceOnly(
+                            numberOfCredentials = 10,
+                            reissueTriggerUnused = 2,
+                        ),
+                        DocumentIdentifier.OTHER(MDL_TYPE) to
+                                CredentialPolicy.RotatingBatch(numberOfCredentials = 2),
+                    ),
+                    reissuanceRule = ReIssuanceRule(backgroundInterval = 1.days),
+                )
+            )
+            val settings = mutableListOf<CreateDocumentSettings>()
+            mockIssuance(
+                *listOf(pidType, MDL_TYPE, "card").map { docType ->
+                    IssueEvent.DocumentRequiresCreateSettings.OptionalReusePolicy(
+                        offeredDocument = mockedOfferedDocument(docType, batchSize = 3),
+                        resume = { settings += it },
+                        cancel = {},
+                    )
+                }.toTypedArray(),
+                IssueEvent.Finished(issuedDocuments = emptyList()),
+            )
+
+            // When
+            issuePid()
+
+            // Then
+            assertEquals(
+                listOf(
+                    CredentialPolicy.OnceOnly(numberOfCredentials = 3, reissueTriggerUnused = 2),
+                    CredentialPolicy.RotatingBatch(numberOfCredentials = 2),
+                    CredentialPolicy.LimitedTime(reissueTriggerLifetimeLeft = 1.days),
+                ),
+                settings.map { it.credentialPolicy },
+            )
+        }
+
+    @Test
+    fun `Given the issuer decides how copies are used, When a document needs its settings, Then only the key settings are given`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockDefaultKeySettings()
+            var secureArea: String? = null
+            mockIssuance(
+                IssueEvent.DocumentRequiresCreateSettings.MandatoryReusePolicy(
+                    offeredDocument = mockedOfferedDocument(pidType, batchSize = 3),
+                    resolvedReusePolicy = mock(),
+                    resume = { secureAreaIdentifier, _ -> secureArea = secureAreaIdentifier },
+                    cancel = {},
+                ),
+                IssueEvent.Finished(issuedDocuments = emptyList()),
+            )
+
+            // When
+            issuePid()
+
+            // Then
+            assertEquals(AndroidKeystoreSecureArea.IDENTIFIER, secureArea)
+            verify(walletCoreConfig, never()).documentIssuanceConfig
+        }
+
+    @Test
+    fun `Given keys the user must unlock, When the user authenticates, Then the issuance resumes with all of them`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            val unlockedKeys = mutableListOf<Set<String>>()
+            var isCancelled = false
+            mockIssuance(
+                mockedUserAuthentication(
+                    onResume = { unlockedKeys += it },
+                    onCancel = { isCancelled = true },
+                )
+            )
+
+            requestPid().runFlowTest {
+                val state = awaitItem() as IssueDocumentsPartialState.UserAuthRequired
+
+                // When
+                state.resultHandler.onAuthenticationSuccess()
+
+                // Then
+                assertEquals(listOf(setOf("first-key", "second-key")), unlockedKeys)
+                assertFalse(isCancelled)
+            }
+        }
+
+    @Test
+    fun `Given keys the user must unlock, When the user does not authenticate, Then the issuance is cancelled`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            var isCancelled = false
+            mockIssuance(mockedUserAuthentication(onCancel = { isCancelled = true }))
+
+            requestPid().runFlowTest {
+                val state = awaitItem() as IssueDocumentsPartialState.UserAuthRequired
+                assertFalse(isCancelled)
+
+                // When
+                state.resultHandler.onAuthenticationError()
+
+                // Then
+                assertTrue(isCancelled)
+            }
+        }
+
+    @Test
+    fun `Given a sign-in in the browser, When its link comes back, Then the issuer that started it continues`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            mockIssuance(IssueEvent.Failure(IOException("offline")))
+            val link = "eu.europa.ec.euidi://authorization"
+
+            // When
+            val beforeIssuance = controller.resumeOpenId4VciWithAuthorization(link)
+            issuePid()
+            val afterIssuance = controller.resumeOpenId4VciWithAuthorization(link)
+
+            // Then
+            assertFalse(beforeIssuance)
+            assertTrue(afterIssuance)
+            verify(configuredIssuerManager).resumeWithAuthorization(link)
+            verifyNoInteractions(firstIssuerManager)
+        }
+
+    /**
+     * 1. The first issuer cannot be reached.
+     * 2. The second one offers a PID and a card.
+     *
+     * Expected result:
+     * The documents of the second issuer are listed, and only the PID is marked as one.
+     */
+    @Test
+    fun `Given an issuer that fails, When the documents on offer are fetched, Then those of the other issuer are listed`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            val metadata: CredentialIssuerMetadata = mock {
+                on { credentialConfigurationsSupported } doReturn mapOf(
+                    CredentialConfigurationIdentifier("pid-id") to
+                            MsoMdocCredential(credentialMetadata = null, docType = pidType),
+                    CredentialConfigurationIdentifier("card-id") to
+                            SdJwtVcCredential(credentialMetadata = null, type = "urn:example:card"),
+                )
+            }
+            whenever(firstIssuerManager.getIssuerMetadata(any()))
+                .doSuspendableAnswer { Result.failure(IOException("offline")) }
+            whenever(configuredIssuerManager.getIssuerMetadata(any()))
+                .doSuspendableAnswer { Result.success(metadata) }
+
+            // When
+            val result = controller.getScopedDocuments()
+
+            // Then
+            assertEquals(
+                FetchScopedDocumentsPartialState.Success(
+                    documents = listOf(
+                        mockedScopedDocument("pid-id", formatType = pidType, isPid = true),
+                        mockedScopedDocument(
+                            configurationId = "card-id",
+                            formatType = "urn:example:card",
+                            isPid = false,
+                        ),
+                    )
+                ),
+                result,
+            )
+        }
+
+    @Test
+    fun `Given several documents, When all are deleted, Then the oldest PID is deleted last`() =
+        coroutineRule.runTest {
+            // Given
+            mockStoredPids()
+            whenever(eudiWallet.deleteDocumentById(any())).thenReturn(Outcome.success(null))
+
+            // When
+            val result = controller.deleteAllDocuments().first()
+
+            // Then
+            assertEquals(DeleteAllDocumentsPartialState.Success, result)
+            inOrder(eudiWallet) {
+                verify(eudiWallet).deleteDocumentById("otherPid")
+                verify(eudiWallet).deleteDocumentById(DEFERRED_ID)
+                verify(eudiWallet).deleteDocumentById("pid")
+            }
+        }
+
+    @Test
+    fun `Given another removal that still runs, When all are deleted, Then it fails and deletes nothing`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(resourceProvider.genericErrorMessage()).thenReturn("error")
+            whenever(
+                walletDocumentOperationController
+                    .tryStartRemovingAllDocuments<DeleteAllDocumentsPartialState>(any())
+            ).thenReturn(null)
+
+            // When
+            val result = controller.deleteAllDocuments().first()
+
+            // Then
+            assertEquals(DeleteAllDocumentsPartialState.Failure("error"), result)
+            verify(eudiWallet, never()).deleteDocumentById(any())
+        }
+
+    @Test
+    fun `Given a document that cannot be deleted, When all are deleted, Then the main PID is kept and the others go`() =
+        coroutineRule.runTest {
+            // Given
+            mockStoredPids()
+            whenever(eudiWallet.deleteDocumentById("otherPid"))
+                .thenReturn(Outcome.failure(IllegalStateException("not deleted")))
+            whenever(eudiWallet.deleteDocumentById(DEFERRED_ID)).thenReturn(Outcome.success(null))
+
+            // When
+            val result = controller.deleteAllDocuments().first()
+
+            // Then
+            assertEquals(DeleteAllDocumentsPartialState.Failure("not deleted"), result)
+            verify(eudiWallet).deleteDocumentById(DEFERRED_ID)
+            verify(eudiWallet, never()).deleteDocumentById("pid")
+        }
+
+    @Test
+    fun `Given the issuer has the document, When a deferred request ends, Then its verdict is stored and it is Issued`() =
+        coroutineRule.runTest {
+            // Given
+            val issued: IssuedDocument = mock {
+                on { id } doReturn DEFERRED_ID
+                on { name } doReturn "mDL"
+                on { format } doReturn MsoMdocFormat(MDL_TYPE)
+            }
+            givenDeferredResult {
+                DeferredIssueResult.DocumentIssued(
+                    document = issued,
+                    issuerTrustResult = CertificationChainValidation.Trusted(mock<TrustAnchor>()),
+                )
+            }
+
+            // When
+            val result = controller.issueDeferredDocument(DEFERRED_ID).first()
+
+            // Then
+            assertEquals(IssueDeferredDocumentPartialState.Issued(mockedDeferredData), result)
+            verify(issuerTrustDao).store(IssuerTrust(DEFERRED_ID, IssuerTrustVerdict.TRUSTED))
+        }
+
+    @Test
+    fun `Given the issuer is not ready, When a deferred request ends, Then its interval is passed on`() =
+        coroutineRule.runTest {
+            // Given
+            givenDeferredResult { deferred ->
+                DeferredIssueResult.DocumentNotReady(document = deferred, interval = 30.seconds)
+            }
+
+            // When
+            val result = controller.issueDeferredDocument(DEFERRED_ID).first()
+
+            // Then
+            assertEquals(
+                IssueDeferredDocumentPartialState.NotReady(
+                    deferredDocumentData = mockedDeferredData,
+                    interval = 30.seconds,
+                ),
+                result,
+            )
+        }
+
+    @Test
+    fun `Given an expired transaction, When a deferred request ends, Then it is Expired`() =
+        coroutineRule.runTest {
+            // Given
+            givenDeferredResult { deferred -> DeferredIssueResult.DocumentExpired(deferred) }
+
+            // When
+            val result = controller.issueDeferredDocument(DEFERRED_ID).first()
+
+            // Then
+            assertEquals(IssueDeferredDocumentPartialState.Expired(DEFERRED_ID), result)
+        }
+
+    @Test
+    fun `Given requests may not start, When a deferred document is asked for, Then it is Paused`() =
+        coroutineRule.runTest {
+            // Given
+            givenTwoIssuers()
+            val deferred = mockedDeferredDocument()
+            whenever(eudiWallet.getDocumentById(DEFERRED_ID)).thenReturn(deferred)
+            whenever(walletDocumentOperationController.startCorePolling(eq(DEFERRED_ID), any()))
+                .thenReturn(false)
+
+            // When
+            val result = controller.issueDeferredDocument(DEFERRED_ID).first()
+
+            // Then
+            assertEquals(IssueDeferredDocumentPartialState.Paused, result)
+            verifyNoInteractions(configuredIssuerManager)
+        }
+
+    @Test
+    fun `Given a document that is no longer deferred, When it is asked for, Then it is Unavailable`() =
+        coroutineRule.runTest {
+            // When
+            val result = controller.issueDeferredDocument("pid").first()
+
+            // Then
+            assertEquals(IssueDeferredDocumentPartialState.Unavailable, result)
+            verify(walletDocumentOperationController, never()).startCorePolling(any(), any())
+        }
+
     /**
      * Two configured issuers, the first of which the old fallback would have used for any unknown
      * issuer, each with its own mocked manager.
@@ -1188,6 +1895,7 @@ class TestWalletCoreDocumentsController {
             DOCUMENT_ERROR
         )
         whenever(resourceProvider.genericErrorMessage()).thenReturn("error")
+        whenever(resourceProvider.getLocale()).thenReturn(Locale.ENGLISH)
     }
 
     //region helper functions
@@ -1239,7 +1947,12 @@ class TestWalletCoreDocumentsController {
     }
 
     /** Core answers the deferred request for [DEFERRED_ID] with a failure caused by [cause]. */
-    private fun givenDeferredFailure(cause: Throwable) {
+    private fun givenDeferredFailure(cause: Throwable) = givenDeferredResult { deferred ->
+        DeferredIssueResult.DocumentFailed(deferred, cause)
+    }
+
+    /** Core answers the deferred request for [DEFERRED_ID] with [result]. */
+    private fun givenDeferredResult(result: (DeferredDocument) -> DeferredIssueResult) {
         givenTwoIssuers()
         val deferred = mockedDeferredDocument()
         whenever(eudiWallet.getDocumentById(DEFERRED_ID)).thenReturn(deferred)
@@ -1250,13 +1963,155 @@ class TestWalletCoreDocumentsController {
             }
         doAnswer { invocation ->
             invocation.getArgument<OpenId4VciManager.OnDeferredIssueResult>(2)
-                .onResult(DeferredIssueResult.DocumentFailed(deferred, cause))
+                .onResult(result(deferred))
         }.whenever(configuredIssuerManager).issueDeferredDocument(
             eq(deferred),
             anyOrNull(),
             any(),
         )
     }
+
+    private fun requestPid(prioritizeDeferred: Boolean = false) = controller.issueDocuments(
+        issuanceMethod = IssuanceMethod.OPENID4VCI,
+        configIds = listOf("pid"),
+        issuerId = CONFIGURED_ISSUER,
+        prioritizeDeferred = prioritizeDeferred,
+    )
+
+    private suspend fun issuePid(prioritizeDeferred: Boolean = false) =
+        requestPid(prioritizeDeferred).first()
+
+    private suspend fun reIssuePid() = controller.reIssueDocument(
+        documentId = "pid",
+        issuerId = CONFIGURED_ISSUER,
+        allowAuthorizationFallback = false,
+    ).first()
+
+    private suspend fun resolveOffer(result: OfferResult): ResolveDocumentOfferPartialState {
+        val link = offerByValue(CONFIGURED_ISSUER)
+        doAnswer { invocation ->
+            invocation.getArgument<OpenId4VciManager.OnResolvedOffer>(2).onResult(result)
+        }.whenever(configuredIssuerManager).resolveDocumentOffer(eq(link), anyOrNull(), any())
+        return controller.resolveDocumentOffer(link).first()
+    }
+
+    /** The registration check is on, and [result] is what Core finds out about the issuer. */
+    private suspend fun mockRegistration(result: Result<RegistrationCertificateResult>) {
+        givenTwoIssuers()
+        whenever(walletCoreConfig.isRegistrationCheckEnabled).thenReturn(true)
+        whenever(configuredIssuerManager.resolveIssuerRegistration(any(), any()))
+            .doSuspendableAnswer { result }
+        whenever(configuredIssuerManager.resolveIssuerRegistration(any()))
+            .doSuspendableAnswer { result }
+    }
+
+    /** Core reports [events], in this order, once documents are requested from the issuer. */
+    private fun mockIssuance(vararg events: IssueEvent) {
+        doAnswer { invocation ->
+            val onIssueEvent = invocation.getArgument<OpenId4VciManager.OnIssueEvent>(4)
+            events.forEach { event -> onIssueEvent(event) }
+        }.whenever(configuredIssuerManager).issueDocumentByConfigurationIdentifiers(
+            eq(CONFIGURED_ISSUER),
+            any(),
+            anyOrNull(),
+            anyOrNull(),
+            any(),
+        )
+    }
+
+    private fun verifyNothingIssued() {
+        verify(configuredIssuerManager, never())
+            .issueDocumentByConfigurationIdentifiers(any(), any(), anyOrNull(), anyOrNull(), any())
+        verify(configuredIssuerManager, never()).reissueDocument(any(), any(), anyOrNull(), any())
+    }
+
+    private fun mockDefaultKeySettings() {
+        val keyProtection: KeyProtectionState = mock()
+        val walletConfig: EudiWalletConfig = mock {
+            on { userAuthenticationTimeout } doReturn 30.seconds
+        }
+        whenever(eudiWallet.keyProtectionState).thenReturn(keyProtection)
+        whenever(eudiWallet.config).thenReturn(walletConfig)
+    }
+
+    /** The oldest PID, another one and a deferred document. All can be removed. */
+    private fun mockStoredPids() {
+        whenever(pid.createdAt).thenReturn(Instant.parse("2026-01-01T00:00:00Z"))
+        whenever(otherPid.createdAt).thenReturn(Instant.parse("2026-02-01T00:00:00Z"))
+        val deferred = mockedDeferredDocument()
+        whenever(eudiWallet.getDocuments(anyOrNull())).thenReturn(listOf(otherPid, pid, deferred))
+        whenever(
+            walletDocumentOperationController
+                .tryStartRemovingAllDocuments<DeleteAllDocumentsPartialState>(any())
+        ).thenAnswer { invocation ->
+            coroutineRule.testScope.async {
+                invocation.getArgument<suspend () -> DeleteAllDocumentsPartialState>(0).invoke()
+            }
+        }
+    }
+
+    private fun mockedOffer(registration: RegistrationCertificateResult?): Offer {
+        val offeredByIssuer: CredentialOffer = mock()
+        whenever(offeredByIssuer.credentialIssuerIdentifier).thenAnswer { CONFIGURED_ISSUER }
+        return mock {
+            on { credentialOffer } doReturn offeredByIssuer
+            on { issuerRegistration } doReturn registration
+        }
+    }
+
+    private fun mockedOfferedDocument(docType: String, batchSize: Int): Offer.OfferedDocument {
+        val mockedOffer: Offer = mock()
+        return mock {
+            on { offer } doReturn mockedOffer
+            on { documentFormat } doReturn MsoMdocFormat(docType)
+            on { batchCredentialIssuanceSize } doReturn batchSize
+        }
+    }
+
+    private fun mockedUserAuthentication(
+        onResume: (keyAliases: Set<String>) -> Unit = {},
+        onCancel: () -> Unit = {},
+    ) = IssueEvent.DocumentRequiresUserAuth(
+        document = failedMdl,
+        signingAlgorithm = Algorithm.ESP256,
+        keysRequireAuth = mapOf("first-key" to mock(), "second-key" to mock()),
+        resume = { keyUnlockData -> onResume(keyUnlockData.keys) },
+        cancel = { onCancel() },
+    )
+
+    private fun mockedScopedDocument(
+        configurationId: String,
+        formatType: String,
+        isPid: Boolean,
+    ) = ScopedDocumentDomain(
+        name = LocalizedLabel(configurationId),
+        configurationId = configurationId,
+        credentialIssuerId = CONFIGURED_ISSUER,
+        credentialIssuerOrder = 1,
+        formatType = formatType,
+        isPid = isPid,
+    )
+
+    private val mockedCoveringRegistration =
+        RegistrationCertificateResult.Verified(registration = RegistrationCertificate())
+
+    private val mockedUncoveredRegistration = mockedCoveringRegistration.copy(
+        overProvidedAttestations = listOf(OverProvidedAttestation(format = "mso_mdoc")),
+    )
+
+    private val mockedRegistrationRefusal = IssueDocumentsPartialState.IssuerNotTrusted(
+        reason = UntrustedIssuerReasonDomain.REGISTRATION_CERTIFICATE,
+    )
+
+    private val mockedAccessCertificateRefusal = IssueDocumentsPartialState.IssuerNotTrusted(
+        reason = UntrustedIssuerReasonDomain.ACCESS_CERTIFICATE,
+    )
+
+    private val mockedDeferredData = DeferredDocumentDataDomain(
+        documentId = DEFERRED_ID,
+        formatType = MDL_TYPE,
+        docName = "mDL",
+    )
 
     private fun offerByValue(issuer: String): String {
         val offer = """{"credential_issuer":"$issuer","credential_configuration_ids":["pid"]}"""

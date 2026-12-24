@@ -18,9 +18,9 @@ package eu.europa.ec.corelogic.model
 
 import eu.europa.ec.corelogic.extension.toClaimPath
 import eu.europa.ec.corelogic.extension.toPresentationTransactionDataDomain
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
 
 /**
  * One way to satisfy the verifier's request — the user picks one. A 1:1 projection of a Wallet Core
@@ -41,6 +41,8 @@ data class PresentationCombinationDomain(
  * @property requestId the request of the session this match belongs to.
  * @property documentId Wallet Core's `Document.identifier`.
  * @property credentialId Wallet Core's `Credential.identifier`.
+ * @property queryId the DCQL query this match answers; null for a request without queries.
+ * @property allowsMultiple whether the verifier accepts more than one document for that query.
  * @property requestedClaims the claim paths the verifier asked for and the wallet matched, as the
  * app's own [ClaimPathDomain].
  */
@@ -49,12 +51,13 @@ data class PresentationMatchDomain(
     val documentId: String,
     val credentialId: String,
     val queryId: String?,
+    val allowsMultiple: Boolean,
     val requestedClaims: List<ClaimPathDomain>,
     val transactionData: List<PresentationTransactionDataDomain>,
 ) {
     companion object {
         fun from(
-            match: CredentialPresentmentSetOptionMemberMatch,
+            match: PresentmentCredentialMatch,
             requestId: Int,
         ): PresentationMatchDomain {
             val (documentId, credentialId, queryId) = match.identityKey
@@ -63,6 +66,7 @@ data class PresentationMatchDomain(
                 documentId = documentId,
                 credentialId = credentialId,
                 queryId = queryId,
+                allowsMultiple = match.allowsMultiple,
                 requestedClaims = match.claims.keys.map { requestedClaim ->
                     requestedClaim.toClaimPath()
                 },
@@ -74,19 +78,26 @@ data class PresentationMatchDomain(
     }
 }
 
+/** Only a DCQL query can accept more than one document. */
+private val PresentmentCredentialMatch.allowsMultiple: Boolean
+    get() = when (val matchSource = source) {
+        is PresentmentCredentialMatchSourceOpenID4VP -> matchSource.credentialQuery.multiple
+        is PresentmentCredentialMatchSourceIso18013 -> false
+    }
+
 /**
  * Identity of a Wallet Core match as `(documentId, credentialId, queryId)` — the key the controller
  * re-pairs a [PresentationSelectionDomain] to its raw match by. `queryId` (the DCQL query id, null
  * for proximity and mdoc DC-API) separates matches that hit the same credential via different queries.
  */
-internal val CredentialPresentmentSetOptionMemberMatch.identityKey: Triple<String, String, String?>
+internal val PresentmentCredentialMatch.identityKey: Triple<String, String, String?>
     get() = Triple(
         credential.document.identifier,
         credential.identifier,
         when (val matchSource = source) {
             // OpenID4VP/DCQL — the query id is mandatory
-            is CredentialMatchSourceOpenID4VP -> matchSource.credentialQuery.id
+            is PresentmentCredentialMatchSourceOpenID4VP -> matchSource.credentialQuery.id
             // BLE proximity and mdoc DC-API have no query id
-            is CredentialMatchSourceIso18013 -> null
+            is PresentmentCredentialMatchSourceIso18013 -> null
         },
     )

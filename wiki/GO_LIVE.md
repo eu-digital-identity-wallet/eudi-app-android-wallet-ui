@@ -555,6 +555,9 @@ belong in the history of your wallet.
 * Enable only the protocols you approve. Do not enable `OPENID4VP_V1_UNSIGNED` unless you accept
   requests from an unknown sender.
 * Decide which browsers may name the website that asks (`withPrivilegedAllowlist`).
+* Decide what Android may learn about the documents (`withRegisteredData`). The reference build gives Android
+  every attribute with its value. `TYPES_ONLY` gives it none. According to Wallet Core, the specifications of
+  Implementing Regulation (EU) 2026/1731 ask for `TYPES_ONLY`.
 * Keep the user's switch in Settings.
 * Test every Android version and browser you support.
 
@@ -815,7 +818,7 @@ trust.
 
 Removing a document also deletes the app's records about it, except the transaction history. **Reset
 wallet** deletes the documents and their keys, the history, the PIN, the settings, the logs and the cached
-files.
+files. It also ends a signing that is still open.
 
 * Every store you add must be covered by both. Delete records about one document in
   `deleteLocalDocumentMetadata` (`WalletCoreDocumentsControllerImpl`), and everything else in
@@ -827,6 +830,9 @@ files.
   recognise the installation. Freed pages in Wallet Core's storage files also remain for a while. If this
   is not acceptable, tell users to clear the app's data in the Android settings, or delete these files in
   the reset.
+* The signing SDK keeps an open signing in memory until it ends, a new one starts, the wallet is reset or
+  the app restarts. Until then the answer that the signing service still owes can continue it, also after a
+  lock.
 * Say in the privacy notice how users can ask issuers, verifiers and the wallet provider to delete their
   data.
 
@@ -903,10 +909,8 @@ Choose one of the paths below, or combine them. In every case the backend must e
 attacker can remove a check that exists only in the app.
 
 Keep R8 on for release builds (`isMinifyEnabled` and `isShrinkResources`), and do not set
-`android.enableR8.fullMode=false`. Remove keep rules you do not need, but keep the one for
-`CreateDocumentSettings$CredentialPolicy` in `app/proguard-rules.pro`. Wallet Core stores the names of
-these classes in each document. If an update has other names, the user no longer sees any document. Store
-the mapping file of every release securely, outside the repository.
+`android.enableR8.fullMode=false`. Remove keep rules you do not need. Store the mapping file of every
+release securely, outside the repository.
 
 ### Hardening Path A: Google Play Integrity API
 
@@ -1070,6 +1074,7 @@ Test cases:
 | Online | Redirect that is not `https` | Nothing opens. |
 | Online | Verifier not registered, or asks for too much | A warning that the user must accept. |
 | Online | Request for a picture of the holder | A notice about biometric data that the user must confirm. |
+| Online | Verifier accepts several documents (`multiple: true`), and the wallet has two or more that fit | None is ticked, and **Share** is off until one is. Only ticked ones are sent. A revoked or suspended one is not offered. |
 | Online | Transaction data that the wallet cannot show | The request is declined. |
 | Apps and websites | Request through the Digital Credentials API, with the setting on and off | Answered, or declined. |
 | In person | QR code and NFC, with Bluetooth | The reader receives the data. |
@@ -1090,6 +1095,7 @@ Test cases:
 | Screen | Screenshot, recording and recent-apps preview | No content is visible. |
 | Reset | **Reset wallet** | The wallet starts as new. No background work runs before the next login. |
 | Reset | Reset during a renewal | The reset waits. If the renewal takes too long, the reset fails and nothing is deleted. |
+| Reset | **Reset wallet** while the signing service is open in the browser, then approve there | No signing screen opens. The wallet stays as new. |
 | Reset | A reset that fails at a later step | An error is shown, background work continues, and a second reset can finish. |
 | Update | From your last release | Documents, history and settings are still there. |
 

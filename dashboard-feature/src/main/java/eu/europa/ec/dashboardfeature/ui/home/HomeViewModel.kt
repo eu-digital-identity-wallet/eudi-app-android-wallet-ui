@@ -73,6 +73,8 @@ sealed class Event : ViewEvent {
 
     sealed class BottomSheet : Event() {
         data class UpdateBottomSheetState(val isOpen: Boolean) : BottomSheet()
+        /** Names the sheet, because one that was replaced can still report its dismissal. */
+        data class Dismissed(val sheetContent: HomeScreenBottomSheetContent) : BottomSheet()
         data object Close : BottomSheet()
 
         sealed class Authenticate : BottomSheet() {
@@ -107,7 +109,7 @@ sealed class Effect : ViewSideEffect {
     }
 
     data object ShowBottomSheet : Effect()
-    data class CloseBottomSheet(val hasNextBottomSheet: Boolean) : Effect()
+    data object CloseBottomSheet : Effect()
 }
 
 sealed class HomeScreenBottomSheetContent {
@@ -126,6 +128,12 @@ class HomeViewModel(
 ) : MviViewModel<Event, State, Effect>() {
 
     private val defaultWelcomeMessage = resourceProvider.getString(R.string.home_screen_welcome)
+
+    /**
+     * What to show once the open sheet has closed. It gets a sheet of its own, because a sheet that
+     * is closing cannot be reopened.
+     */
+    private var nextSheetContent: HomeScreenBottomSheetContent? = null
 
     override fun setInitialState(): State {
         return State(
@@ -169,8 +177,19 @@ class HomeViewModel(
             )
 
             is Event.BottomSheet.UpdateBottomSheetState -> {
+                val nextContent = nextSheetContent.takeUnless { event.isOpen }
+                nextSheetContent = null
                 setState {
-                    copy(isBottomSheetOpen = event.isOpen)
+                    copy(
+                        isBottomSheetOpen = event.isOpen || nextContent != null,
+                        sheetContent = nextContent ?: sheetContent,
+                    )
+                }
+            }
+
+            is Event.BottomSheet.Dismissed -> {
+                if (event.sheetContent == viewState.value.sheetContent) {
+                    setState { copy(isBottomSheetOpen = false) }
                 }
             }
 
@@ -227,10 +246,8 @@ class HomeViewModel(
             setState { copy(bleAvailability = BleAvailability.NO_PERMISSION) }
         } else {
             setState { copy(bleAvailability = BleAvailability.DISABLED) }
-            hideAndShowNextBottomSheet()
-            showBottomSheet(
-                sheetContent = Bluetooth(BleAvailability.DISABLED)
-            )
+            nextSheetContent = Bluetooth(BleAvailability.DISABLED)
+            hideBottomSheet()
         }
     }
 
@@ -261,13 +278,7 @@ class HomeViewModel(
 
     private fun hideBottomSheet() {
         setEffect {
-            Effect.CloseBottomSheet(false)
-        }
-    }
-
-    private fun hideAndShowNextBottomSheet() {
-        setEffect {
-            Effect.CloseBottomSheet(true)
+            Effect.CloseBottomSheet
         }
     }
 

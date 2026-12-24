@@ -34,4 +34,6 @@ dependencies {
     api(libs.androidx.compose.material3)
     api(libs.androidx.compose.material3.windowSizeClass)
     api(libs.material)
+
+    testImplementation(project(LibraryModule.TestLogic.path))
 }

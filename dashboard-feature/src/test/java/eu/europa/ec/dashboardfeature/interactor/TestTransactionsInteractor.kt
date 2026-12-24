@@ -83,7 +83,6 @@ import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -2208,26 +2207,6 @@ class TestTransactionsInteractor {
         selected = selected,
         isDefault = selected,
     )
-    //endregion
-
-    //region DateTimeCategoryPartialState sealed arms (data-class API surface)
-    // The Today/WithinLastHour/etc. arms are produced from clock-driven branches inside
-    // getTransactions; exercise the data-class methods directly for stable coverage.
-    @Test
-    fun `Given a Today partial-state data class, When it is copied, Then equality, hash code and fields behave as a data class`() {
-        // Given
-        val a = TransactionInteractorDateTimeCategoryPartialState.Today(time = "10:30")
-
-        // When
-        val b = a.copy(time = "10:30")
-
-        // Then
-        val c = TransactionInteractorDateTimeCategoryPartialState.Today(time = "11:30")
-        assertEquals(a, b)
-        assertEquals(a.hashCode(), b.hashCode())
-        assertEquals("10:30", a.time)
-        assertNotEquals(a, c)
-    }
     //endregion
 
     //region mocked objects

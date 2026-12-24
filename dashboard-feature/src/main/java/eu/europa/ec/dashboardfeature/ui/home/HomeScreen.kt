@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,6 +74,7 @@ import eu.europa.ec.uilogic.component.wrap.WrapActionCard
 import eu.europa.ec.uilogic.component.wrap.WrapIcon
 import eu.europa.ec.uilogic.component.wrap.WrapIconButton
 import eu.europa.ec.uilogic.component.wrap.WrapModalBottomSheet
+import eu.europa.ec.uilogic.component.wrap.hide
 import eu.europa.ec.uilogic.component.wrap.rememberWrapModalBottomSheetState
 import eu.europa.ec.uilogic.extension.finish
 import eu.europa.ec.uilogic.extension.openAppSettings
@@ -84,7 +86,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
 
 typealias DashboardEvent = eu.europa.ec.dashboardfeature.ui.dashboard.Event
 typealias OpenSideMenuEvent = eu.europa.ec.dashboardfeature.ui.dashboard.Event.SideMenu.Open
@@ -127,20 +128,19 @@ fun HomeScreen(
         )
 
         if (isBottomSheetOpen) {
-            WrapModalBottomSheet(
-                onDismissRequest = {
-                    viewModel.setEvent(
-                        Event.BottomSheet.UpdateBottomSheetState(
-                            isOpen = false
-                        )
+            val sheetContent = state.sheetContent
+            key(sheetContent) {
+                WrapModalBottomSheet(
+                    onDismissRequest = {
+                        viewModel.setEvent(Event.BottomSheet.Dismissed(sheetContent))
+                    },
+                    sheetState = bottomSheetState
+                ) {
+                    HomeScreenSheetContent(
+                        sheetContent = sheetContent,
+                        onEventSent = { event -> viewModel.setEvent(event) },
                     )
-                },
-                sheetState = bottomSheetState
-            ) {
-                HomeScreenSheetContent(
-                    sheetContent = state.sheetContent,
-                    onEventSent = { event -> viewModel.setEvent(event) },
-                )
+                }
             }
         }
     }
@@ -247,19 +247,8 @@ private fun Content(
                 is Effect.Navigation -> onNavigationRequested(effect)
 
                 is Effect.CloseBottomSheet -> {
-                    coroutineScope.launch {
-                        if (effect.hasNextBottomSheet.not()) {
-                            modalBottomSheetState.hide()
-                        } else {
-                            modalBottomSheetState.hide().also {
-                                modalBottomSheetState.show()
-                                onEventSent(Event.BottomSheet.UpdateBottomSheetState(isOpen = true))
-                            }
-                        }
-                    }.invokeOnCompletion {
-                        if (!modalBottomSheetState.isVisible) {
-                            onEventSent(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
-                        }
+                    modalBottomSheetState.hide(coroutineScope) {
+                        onEventSent(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
                     }
                 }
 

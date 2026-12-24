@@ -17,45 +17,59 @@
 package eu.europa.ec.corelogic.controller
 
 import eu.europa.ec.businesslogic.controller.log.LogController
+import eu.europa.ec.corelogic.model.CommunicationMethodDomain
 import eu.europa.ec.corelogic.model.RecordedRegistrationCheckDomain
 import eu.europa.ec.corelogic.model.RegistrationFailureReasonDomain
 import eu.europa.ec.corelogic.model.TransactionLogDomain
+import eu.europa.ec.corelogic.util.mockedTransactionTime
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
 import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
+import eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException
 import eu.europa.ec.eudi.wallet.presentation.PresentationManager
 import eu.europa.ec.eudi.wallet.registration.RegistrationCertificateResult
 import eu.europa.ec.eudi.wallet.registration.RegistrationFailureReason
 import eu.europa.ec.eudi.wallet.transactionLogging.DefaultTransactionLogManager
 import eu.europa.ec.eudi.wallet.transactionLogging.model.MultiLangString
 import eu.europa.ec.eudi.wallet.transactionLogging.model.TransactionEntry
+import eu.europa.ec.eudi.wallet.transactionLogging.model.TransactionResult
 import eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation.PresentationLogBuilder
 import eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation.PresentationLogger
+import eu.europa.ec.eudi.wallet.transactionLogging.toJson
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.storagelogic.dao.TransactionLogDao
 import eu.europa.ec.storagelogic.model.TransactionLog
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.multipaz.presentment.CredentialSelection
+import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.securearea.KeyUnlockData
 import java.util.Locale
 
@@ -191,6 +205,36 @@ class TestWalletCoreTransactionLogController {
             verify(transactionLogDao, never()).recordRegistrationCheck(any(), any(), anyOrNull())
         }
 
+    /**
+     * The document picked in Android does not fit the request, but another one does. Wallet Core
+     * writes an entry for it, which gets the registration check of that request.
+     */
+    @Test
+    fun `Given a picked document that does not fit the request, When the request arrives, Then the registration check is recorded`() =
+        coroutineRule.runTest {
+            // Given
+            val alternatives = processedRequest(registration = notBound)
+            val entry = loggedEntryFor(alternatives)
+            val mismatch = SelectedDocumentMismatchException(alternatives = alternatives)
+
+            // When
+            controller.log(entry)
+            controller.onTransferEvent(
+                TransferEvent.RequestReceived(
+                    RequestProcessor.ProcessedRequest.Failure(mismatch),
+                    mock(),
+                )
+            )
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            verify(transactionLogDao).recordRegistrationCheck(
+                identifier = entry.transactionIdentifier,
+                check = "NOT_VERIFIED",
+                failureReason = "NOT_BOUND_TO_REQUESTER",
+            )
+        }
+
     @Test
     fun `Given Wallet Core's own presentation logger registered first, When a request arrives, Then the check lands on the entry it wrote`() =
         coroutineRule.runTest {
@@ -308,6 +352,236 @@ class TestWalletCoreTransactionLogController {
             verify(logController).e("WalletCoreTransactionLogControllerImpl", checkError)
         }
 
+    @Test
+    fun `Given a stored presentation, When an action is recorded for it, Then the action is stored with it`() =
+        coroutineRule.runTest {
+            // Given
+            storePresentation()
+
+            // When
+            val isRecorded = controller.recordPresentationAction(
+                parentPresentationId = PRESENTATION_ID,
+                entry = mockedReport,
+                communicationMethod = CommunicationMethodDomain.Email,
+            )
+
+            // Then
+            assertTrue(isRecorded)
+            verify(transactionLogDao).store(mockedStoredReport)
+        }
+
+    @Test
+    fun `Given no stored presentation, When an action is recorded for it, Then nothing is stored`() =
+        coroutineRule.runTest {
+            // When
+            val isRecorded = controller.recordPresentationAction(
+                parentPresentationId = PRESENTATION_ID,
+                entry = mockedReport,
+                communicationMethod = CommunicationMethodDomain.Email,
+            )
+
+            // Then
+            assertFalse(isRecorded)
+            verify(transactionLogDao, never()).store(any())
+        }
+
+    @Test
+    fun `Given an entry that is not a presentation, When an action is recorded for it, Then nothing is stored`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(transactionLogDao.retrieve(PRESENTATION_ID)).thenReturn(
+                mockedStoredReport.copy(identifier = PRESENTATION_ID)
+            )
+
+            // When
+            val isRecorded = controller.recordPresentationAction(
+                parentPresentationId = PRESENTATION_ID,
+                entry = mockedReport,
+                communicationMethod = CommunicationMethodDomain.Email,
+            )
+
+            // Then
+            assertFalse(isRecorded)
+            verify(transactionLogDao, never()).store(any())
+        }
+
+    @Test
+    fun `Given an action without its presentation, When Wallet Core logs it, Then nothing is stored`() =
+        coroutineRule.runTest {
+            // When
+            controller.log(mockedReport)
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            verify(transactionLogDao, never()).store(any())
+        }
+
+    /**
+     * 1. An action is stored and the same action is recorded again.
+     *
+     * Expected result:
+     * It counts as recorded and the stored one is not written again.
+     */
+    @Test
+    fun `Given a stored action, When the same one is recorded again, Then it is not rewritten`() =
+        coroutineRule.runTest {
+            // Given
+            storePresentation()
+            whenever(transactionLogDao.retrieve(mockedStoredReport.identifier))
+                .thenReturn(mockedStoredReport)
+
+            // When
+            val isRecorded = controller.recordPresentationAction(
+                parentPresentationId = PRESENTATION_ID,
+                entry = mockedReport,
+                communicationMethod = CommunicationMethodDomain.Email,
+            )
+
+            // Then
+            assertTrue(isRecorded)
+            verify(transactionLogDao, never()).store(any())
+        }
+
+    /**
+     * 1. An action is stored.
+     * 2. It is recorded again with other content, with another presentation and with another
+     * method.
+     *
+     * Expected result:
+     * Each attempt is refused and the stored one is not written again.
+     */
+    @Test
+    fun `Given a stored action, When a different one is recorded under its ID, Then it is refused`() =
+        coroutineRule.runTest {
+            // Given
+            storePresentation()
+            whenever(transactionLogDao.retrieve(mockedStoredReport.identifier))
+                .thenReturn(mockedStoredReport)
+
+            // When
+            val results = listOf(
+                controller.recordPresentationAction(
+                    parentPresentationId = PRESENTATION_ID,
+                    entry = mockedReport.copy(
+                        dpaName = MultiLangString(lang = "en", content = "Another authority"),
+                    ),
+                    communicationMethod = CommunicationMethodDomain.Email,
+                ),
+                controller.recordPresentationAction(
+                    parentPresentationId = "another-presentation",
+                    entry = mockedReport,
+                    communicationMethod = CommunicationMethodDomain.Email,
+                ),
+                controller.recordPresentationAction(
+                    parentPresentationId = PRESENTATION_ID,
+                    entry = mockedReport,
+                    communicationMethod = CommunicationMethodDomain.Phone,
+                ),
+            )
+
+            // Then
+            assertEquals(listOf(false, false, false), results)
+            verify(transactionLogDao, never()).store(any())
+        }
+
+    @Test
+    fun `Given the history cannot be written, When an action is recorded, Then the caller gets the error`() =
+        coroutineRule.runTest {
+            // Given
+            storePresentation()
+            whenever(transactionLogDao.store(any())).thenThrow(IllegalStateException("store"))
+
+            // When
+            val result = runCatching {
+                controller.recordPresentationAction(
+                    parentPresentationId = PRESENTATION_ID,
+                    entry = mockedReport,
+                    communicationMethod = CommunicationMethodDomain.Email,
+                )
+            }
+
+            // Then
+            assertEquals("store", result.exceptionOrNull()?.message)
+        }
+
+    @Test
+    fun `Given a write that failed, When another entry is logged, Then it is stored`() =
+        coroutineRule.runTest {
+            // Given
+            val failing = loggedEntryFor(processedRequest(registration = null))
+            val next = loggedEntryFor(processedRequest(registration = null))
+            whenever(
+                transactionLogDao.store(argThat { identifier == failing.transactionIdentifier })
+            )
+                .thenThrow(IllegalStateException("store"))
+
+            // When
+            controller.log(failing)
+            controller.log(next)
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            verify(transactionLogDao).store(
+                argThat { identifier == next.transactionIdentifier }
+            )
+        }
+
+    /**
+     * 1. A write is queued and takes a while.
+     * 2. The same entry is deleted, and then the whole history.
+     *
+     * Expected result:
+     * Each deletion runs after the write, so the write cannot bring the entry back.
+     */
+    @Test
+    fun `Given a slow write, When its entry and the history are deleted, Then they wait for the write`() =
+        coroutineRule.runTest {
+            // Given
+            val entry = loggedEntryFor(processedRequest(registration = null))
+            val writeGate = CompletableDeferred<Unit>()
+            whenever(transactionLogDao.store(any())).doSuspendableAnswer { writeGate.await() }
+            controller.log(entry)
+            val deletion = launch { controller.deleteTransactionLog(entry.transactionIdentifier) }
+            coroutineRule.testScope.runCurrent()
+            val deletionOfAll = launch { controller.deleteAllTransactionLogs() }
+            coroutineRule.testScope.runCurrent()
+            verify(transactionLogDao, never()).delete(any())
+            verify(transactionLogDao, never()).deleteAll()
+
+            // When
+            writeGate.complete(Unit)
+            joinAll(deletion, deletionOfAll)
+
+            // Then
+            inOrder(transactionLogDao) {
+                verify(transactionLogDao).store(any())
+                verify(transactionLogDao).delete(entry.transactionIdentifier)
+                verify(transactionLogDao).deleteAll()
+            }
+        }
+
+    @Test
+    fun `Given a stored presentation, When Wallet Core logs its outcome, Then the entry is written again`() =
+        coroutineRule.runTest {
+            // Given
+            val entry = storePresentation()
+            val completed = entry.copy(transactionResult = TransactionResult.Completed)
+
+            // When
+            controller.log(completed)
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            verify(transactionLogDao).store(
+                TransactionLog(
+                    identifier = PRESENTATION_ID,
+                    value = completed.toJson(),
+                    parentPresentationId = null,
+                    communicationMethod = null,
+                )
+            )
+        }
+
     private val notBound = RegistrationCertificateResult.Failed(
         reason = RegistrationFailureReason.NOT_BOUND_TO_REQUESTER,
     )
@@ -323,14 +597,47 @@ class TestWalletCoreTransactionLogController {
             wrpRegistration = registration,
         ) {
             override suspend fun generateResponse(
-                selection: CredentialSelection,
+                selection: PresentmentSelection,
                 keyUnlockData: Map<String, KeyUnlockData>,
             ) = error("not used")
         }
+
+    /** Lets the history hold a presentation under [PRESENTATION_ID] and returns its entry. */
+    private suspend fun storePresentation(): TransactionEntry.Presentation {
+        val entry = loggedEntryFor(processedRequest(registration = null))
+            .copy(transactionIdentifier = PRESENTATION_ID)
+        whenever(transactionLogDao.retrieve(PRESENTATION_ID)).thenReturn(
+            TransactionLog(
+                identifier = PRESENTATION_ID,
+                value = entry.toJson(),
+                parentPresentationId = null,
+                communicationMethod = null,
+            )
+        )
+        return entry
+    }
+
+    private val mockedReport = TransactionEntry.DPAReport(
+        transactionIdentifier = "report",
+        time = mockedTransactionTime,
+        transactionResult = TransactionResult.Completed,
+        dpaName = MultiLangString(lang = "en", content = "Authority"),
+    )
+
+    private val mockedStoredReport = TransactionLog(
+        identifier = "report",
+        value = mockedReport.toJson(),
+        parentPresentationId = PRESENTATION_ID,
+        communicationMethod = "email",
+    )
 
     /** The entry Wallet Core writes when [request] arrives. */
     private fun loggedEntryFor(request: RequestProcessor.ProcessedRequest): TransactionEntry.Presentation {
         val builder = PresentationLogBuilder()
         return builder.withRelyingParty(builder.createEmptyPresentationLog(), request)
+    }
+
+    private companion object {
+        const val PRESENTATION_ID = "presentation"
     }
 }

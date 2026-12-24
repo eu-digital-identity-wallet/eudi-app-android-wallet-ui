@@ -20,6 +20,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.navigation.NavController
+import eu.europa.ec.corelogic.util.CoreActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -103,6 +104,47 @@ class TestDeepLinkHelper {
         val started = shadowOf(activity).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, started.action)
         assertEquals(setOf(Intent.CATEGORY_BROWSABLE), started.categories)
+    }
+
+    /** The broadcasts name the wallet's own package, so that no other app receives the link. */
+    @Test
+    fun `Given links for a screen that is open, When they are handled, Then only this app is told`() {
+        // Given
+        val signInLink = Uri.parse("eu.europa.ec.euidi://authorization?code=1")
+        val presentationLink = Uri.parse("openid4vp://verifier.example?client_id=1")
+
+        // When
+        handleDeepLinkAction(
+            navController = navController,
+            action = DeepLinkAction(link = signInLink, type = DeepLinkType.ISSUANCE),
+        )
+        handleDeepLinkAction(
+            navController = navController,
+            action = DeepLinkAction(
+                link = presentationLink,
+                type = DeepLinkType.DYNAMIC_PRESENTATION,
+            ),
+        )
+
+        // Then
+        val application = RuntimeEnvironment.getApplication()
+        assertEquals(
+            listOf(
+                Triple(
+                    CoreActions.VCI_RESUME_ACTION,
+                    application.packageName,
+                    signInLink.toString(),
+                ),
+                Triple(
+                    CoreActions.VCI_DYNAMIC_PRESENTATION,
+                    application.packageName,
+                    presentationLink.toString(),
+                ),
+            ),
+            shadowOf(application).broadcastIntents.map { intent ->
+                Triple(intent.action, intent.`package`, intent.getStringExtra("uri"))
+            },
+        )
     }
 
     /**
