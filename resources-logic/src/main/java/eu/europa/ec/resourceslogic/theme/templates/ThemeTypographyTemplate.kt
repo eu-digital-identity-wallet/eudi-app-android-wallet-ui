@@ -130,9 +130,9 @@ data class ThemeTextStyle(
                 throw IllegalArgumentException("Invalid letterSpacing $letterSpacing")
             }
             val mBackground = try {
-                when (color) {
+                when (background) {
                     null -> Color.Unspecified
-                    else -> Color(color)
+                    else -> Color(background)
                 }
             } catch (_: Exception) {
                 throw IllegalArgumentException("Invalid background $background")

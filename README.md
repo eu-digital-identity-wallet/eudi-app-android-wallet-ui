@@ -224,6 +224,8 @@ graph TD;
   test-logic --> authentication-logic
   test-logic --> core-logic
   test-logic --> storage-logic
+  test-logic --> resources-logic
+  test-logic --> assembly-logic
 
   common-feature --> startup-feature
   common-feature --> dashboard-feature
