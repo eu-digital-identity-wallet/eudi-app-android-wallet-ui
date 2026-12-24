@@ -118,7 +118,6 @@ import org.mockito.kotlin.whenever
 import org.multipaz.crypto.Algorithm
 import org.multipaz.securearea.AndroidKeystoreSecureArea
 import java.io.IOException
-import java.net.URL
 import java.net.URLEncoder
 import java.security.cert.CertificateExpiredException
 import java.security.cert.TrustAnchor
@@ -521,7 +520,8 @@ class TestWalletCoreDocumentsController {
             givenTwoIssuers()
             val link = offerByValue(CONFIGURED_ISSUER)
             val resolvedOffer: CredentialOffer = mock()
-            whenever(resolvedOffer.credentialIssuerIdentifier).thenAnswer { URL("https://other.example") }
+            whenever(resolvedOffer.credentialIssuerIdentifier)
+                .thenAnswer { "https://other.example" }
             val offer: Offer = mock {
                 on { credentialOffer } doReturn resolvedOffer
             }
@@ -2052,7 +2052,7 @@ class TestWalletCoreDocumentsController {
 
     private fun mockedOffer(registration: RegistrationCertificateResult?): Offer {
         val offeredByIssuer: CredentialOffer = mock()
-        whenever(offeredByIssuer.credentialIssuerIdentifier).thenAnswer { URL(CONFIGURED_ISSUER) }
+        whenever(offeredByIssuer.credentialIssuerIdentifier).thenAnswer { CONFIGURED_ISSUER }
         return mock {
             on { credentialOffer } doReturn offeredByIssuer
             on { issuerRegistration } doReturn registration

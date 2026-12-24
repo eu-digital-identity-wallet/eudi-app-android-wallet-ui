@@ -18,9 +18,9 @@ package eu.europa.ec.corelogic.model
 
 import eu.europa.ec.corelogic.extension.toClaimPath
 import eu.europa.ec.corelogic.extension.toPresentationTransactionDataDomain
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
 
 /**
  * One way to satisfy the verifier's request — the user picks one. A 1:1 projection of a Wallet Core
@@ -54,7 +54,7 @@ data class PresentationMatchDomain(
 ) {
     companion object {
         fun from(
-            match: CredentialPresentmentSetOptionMemberMatch,
+            match: PresentmentCredentialMatch,
             requestId: Int,
         ): PresentationMatchDomain {
             val (documentId, credentialId, queryId) = match.identityKey
@@ -79,14 +79,14 @@ data class PresentationMatchDomain(
  * re-pairs a [PresentationSelectionDomain] to its raw match by. `queryId` (the DCQL query id, null
  * for proximity and mdoc DC-API) separates matches that hit the same credential via different queries.
  */
-internal val CredentialPresentmentSetOptionMemberMatch.identityKey: Triple<String, String, String?>
+internal val PresentmentCredentialMatch.identityKey: Triple<String, String, String?>
     get() = Triple(
         credential.document.identifier,
         credential.identifier,
         when (val matchSource = source) {
             // OpenID4VP/DCQL — the query id is mandatory
-            is CredentialMatchSourceOpenID4VP -> matchSource.credentialQuery.id
+            is PresentmentCredentialMatchSourceOpenID4VP -> matchSource.credentialQuery.id
             // BLE proximity and mdoc DC-API have no query id
-            is CredentialMatchSourceIso18013 -> null
+            is PresentmentCredentialMatchSourceIso18013 -> null
         },
     )

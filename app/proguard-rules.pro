@@ -107,8 +107,6 @@
 -keep interface eu.europa.ec.corelogic.config.WalletCoreConfig
 -keepclassmembers class * implements eu.europa.ec.corelogic.config.WalletCoreConfig { *; }
 -keep class eu.europa.ec.eudi.wallet.transactionLogging.** { *; }
-# Wallet Core stores the names of these classes in each document. A release with other names cannot read the documents.
--keepnames class eu.europa.ec.eudi.wallet.document.CreateDocumentSettings$CredentialPolicy**
 
 # Enum
 -keep enum * { *; }

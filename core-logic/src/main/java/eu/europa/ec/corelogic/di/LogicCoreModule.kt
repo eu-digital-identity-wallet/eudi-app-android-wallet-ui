@@ -139,16 +139,18 @@ fun provideEudiWallet(
         withDCAPIRegistration(walletCoreDCAPIRegistrationController)
     }
     eudiWallet.addTransferEventListener(walletCoreTransactionLogController)
-    walletCoreDCAPIRegistrationController.attach {
-        DefaultDCAPIRegistration(
-            context = context,
-            documentManager = DocumentManagerWithoutExcluded(eudiWallet) {
-                walletCoreDCAPIRegistrationController.excludedDocumentIds
-            },
-            supportedProtocols = walletCoreConfig.config.dcapiConfig?.supportedProtocols?.toList()
-                .orEmpty(),
-            logger = walletCoreLogController,
-        )
+    walletCoreConfig.config.dcapiConfig?.let { dcapiConfig ->
+        walletCoreDCAPIRegistrationController.attach {
+            DefaultDCAPIRegistration(
+                context = context,
+                documentManager = DocumentManagerWithoutExcluded(eudiWallet) {
+                    walletCoreDCAPIRegistrationController.excludedDocumentIds
+                },
+                supportedProtocols = dcapiConfig.supportedProtocols.toList(),
+                registeredData = dcapiConfig.registeredData,
+                logger = walletCoreLogController,
+            )
+        }
     }
     return eudiWallet
 }

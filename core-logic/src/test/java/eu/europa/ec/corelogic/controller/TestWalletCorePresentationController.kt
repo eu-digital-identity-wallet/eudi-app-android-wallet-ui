@@ -71,19 +71,21 @@ import org.mockito.kotlin.whenever
 import org.multipaz.claim.MdocClaim
 import org.multipaz.credential.Credential
 import org.multipaz.credential.SecureAreaBoundCredential
+import org.multipaz.crypto.Algorithm
 import org.multipaz.crypto.SignatureVerificationException
 import org.multipaz.crypto.X509CertChain
 import org.multipaz.document.Document
 import org.multipaz.openid.dcql.DcqlCredentialQuery
-import org.multipaz.presentment.CredentialMatchSource
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
-import org.multipaz.presentment.CredentialSelection
+import org.multipaz.presentment.PresentmentCredentialMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSource
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.request.Iso18013RequesterIdentity
 import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.request.Requester
 import org.multipaz.request.RequesterIdentity
+import org.multipaz.securearea.AndroidKeystoreKeyInfo
 import org.multipaz.securearea.AndroidKeystoreKeyUnlockData
 import org.multipaz.securearea.AndroidKeystoreSecureArea
 import org.multipaz.securearea.KeyUnlockData
@@ -544,7 +546,8 @@ class TestWalletCorePresentationController {
             assertEquals(
                 mapOf("name" to listOf("family_name"), "birth" to listOf("birth_date")),
                 sentSelection(request).matches.associate { match ->
-                    (match.source as CredentialMatchSourceOpenID4VP).credentialQuery.id to
+                    val source = match.source as PresentmentCredentialMatchSourceOpenID4VP
+                    source.credentialQuery.id to
                             match.claims.keys.map { (it as MdocRequestedClaim).dataElementName }
                 },
             )
@@ -553,7 +556,7 @@ class TestWalletCorePresentationController {
     @Test
     fun `Given the same match in two combinations, When the request arrives, Then it reaches consent`() {
         // Given
-        val combinations = List(2) { CredentialSelection(matches = listOf(mockedMatch())) }
+        val combinations = List(2) { PresentmentSelection(matches = listOf(mockedMatch())) }
         val request = processedRequest()
         whenever(request.presentmentSelections).thenReturn(combinations)
 
@@ -1674,8 +1677,8 @@ class TestWalletCorePresentationController {
     /** What the controller handed to [request] as the user's choice. */
     private suspend fun sentSelection(
         request: RequestProcessor.ProcessedRequest.Success,
-    ): CredentialSelection {
-        val selection = argumentCaptor<CredentialSelection>()
+    ): PresentmentSelection {
+        val selection = argumentCaptor<PresentmentSelection>()
         verify(request).generateResponse(selection.capture(), any())
         return selection.firstValue
     }
@@ -1693,7 +1696,11 @@ class TestWalletCorePresentationController {
 
     /** Stores a document whose current credential is bound to [keyAlias] of the Keystore. */
     private suspend fun mockStoredKey(documentId: String, keyAlias: String) {
+        val mockedKeyInfo = mock<AndroidKeystoreKeyInfo> {
+            on { algorithm } doReturn Algorithm.ESP256
+        }
         val mockedSecureArea = mock<AndroidKeystoreSecureArea>()
+        whenever(mockedSecureArea.getKeyInfo(keyAlias)).thenReturn(mockedKeyInfo)
         val mockedCredential = mock<SecureAreaBoundCredential> {
             on { secureArea } doReturn mockedSecureArea
             on { alias } doReturn keyAlias
@@ -1717,7 +1724,7 @@ class TestWalletCorePresentationController {
         return mock { on { engineGetKey(any(), anyOrNull()) } doReturn key }
     }
 
-    private fun mockedQuery(id: String) = CredentialMatchSourceOpenID4VP(
+    private fun mockedQuery(id: String) = PresentmentCredentialMatchSourceOpenID4VP(
         credentialQuery = mock<DcqlCredentialQuery> { on { this.id } doReturn id }
     )
 
@@ -1726,15 +1733,17 @@ class TestWalletCorePresentationController {
         claimNames: List<String> = listOf("family_name"),
         documentId: String = "document",
         credentialId: String = "credential",
-        source: CredentialMatchSource = CredentialMatchSourceIso18013(docRequest = mock()),
-    ): CredentialPresentmentSetOptionMemberMatch {
+        source: PresentmentCredentialMatchSource = PresentmentCredentialMatchSourceIso18013(
+            docRequest = mock()
+        ),
+    ): PresentmentCredentialMatch {
         val mockedDocument = mock<Document> { on { identifier } doReturn documentId }
         val mockedCredential = mock<Credential> {
             on { document } doReturn mockedDocument
             on { identifier } doReturn credentialId
         }
 
-        return CredentialPresentmentSetOptionMemberMatch(
+        return PresentmentCredentialMatch(
             credential = mockedCredential,
             claims = claimNames.associate { claimName ->
                 MdocRequestedClaim(
@@ -1758,7 +1767,7 @@ class TestWalletCorePresentationController {
     private fun processedRequest(
         hasReaderAuthentication: Boolean = false,
         isReaderTrusted: Boolean = false,
-        matches: List<CredentialPresentmentSetOptionMemberMatch> = listOf(mockedMatch()),
+        matches: List<PresentmentCredentialMatch> = listOf(mockedMatch()),
     ): RequestProcessor.ProcessedRequest.Success {
         val identities: List<RequesterIdentity> =
             if (hasReaderAuthentication) {
@@ -1771,7 +1780,7 @@ class TestWalletCorePresentationController {
         val request: RequestProcessor.ProcessedRequest.Success = mock {
             on { requester } doReturn Requester(requesterIdentities = identities)
             on { trustMetadata } doReturn metadata
-            on { presentmentSelections } doReturn listOf(CredentialSelection(matches = matches))
+            on { presentmentSelections } doReturn listOf(PresentmentSelection(matches = matches))
             on { generateResponse(any(), any()) } doReturn
                     ResponseResult.Success(response = mock<Response>())
         }

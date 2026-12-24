@@ -111,6 +111,8 @@ What the wallet does with a credential offer:
   must be on the `https` origin of a configured issuer. Otherwise the user sees "This offer comes
   from an issuer that this wallet is not set up to use".
 * An offer whose transaction code is not a number of 4 to 6 digits is refused.
+* The answer to the sign-in may name the authorization server (`iss`). If it names another one, or none
+  although the server announces that it does, the issuance fails.
 * Re-issuance and deferred issuance use the configured issuer that issued the document. If you
   remove an issuer from the list, its documents cannot be renewed.
 
@@ -693,6 +695,21 @@ configureDCAPI {
 | `withEnabled` | `true` | Turns the API on. |
 | `withSupportedProtocols` | ISO mdoc and signed OpenID4VP | The protocols the wallet answers. At least one is required, or the app fails to start. |
 | `withPrivilegedAllowlist` | Wallet Core's own list | The browsers that may name the website that asks. |
+| `withRegisteredData` | `TYPES_AND_ATTRIBUTES` (default) | What Android learns about each document, see below. |
+
+`withRegisteredData` has two values:
+
+* `TYPES_AND_ATTRIBUTES`: Android learns every attribute of each document with its value. It offers only
+  documents that fit the request; for an ISO mdoc request of version 1.0, one requested attribute is
+  enough. According to Wallet Core, this does not follow the specifications that
+  Implementing Regulation (EU) 2026/1731 refers to (OIDFVP-HAIP-ADD-API-01 and ISO/IEC 18013-ADD-API-01).
+* `TYPES_ONLY`: Android learns the type of each document, but no values, as those specifications ask. It
+  can then offer a document that does not fit the request, and the wallet shows an error if the user picks it.
+
+If you change this value in an update, Android keeps the old data until a document is added, renewed or
+deleted. To replace it at once, call `WalletCoreDCAPIRegistrationController.registerCredentials()` from a
+coroutine once after the update, when the user has logged in and the wallet has loaded its documents.
+Before that, the call does nothing.
 
 `DCAPIProtocol.OPENID4VP_V1_UNSIGNED` accepts requests that do not prove who sent them. Add it only if
 your rules allow that.

@@ -24,6 +24,7 @@ import eu.europa.ec.corelogic.model.TransactionLogDomain
 import eu.europa.ec.corelogic.util.mockedTransactionTime
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
 import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
+import eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException
 import eu.europa.ec.eudi.wallet.presentation.PresentationManager
 import eu.europa.ec.eudi.wallet.registration.RegistrationCertificateResult
 import eu.europa.ec.eudi.wallet.registration.RegistrationFailureReason
@@ -68,7 +69,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.multipaz.presentment.CredentialSelection
+import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.securearea.KeyUnlockData
 import java.util.Locale
 
@@ -202,6 +203,36 @@ class TestWalletCoreTransactionLogController {
 
             // Then
             verify(transactionLogDao, never()).recordRegistrationCheck(any(), any(), anyOrNull())
+        }
+
+    /**
+     * The document picked in Android does not fit the request, but another one does. Wallet Core
+     * writes an entry for it, which gets the registration check of that request.
+     */
+    @Test
+    fun `Given a picked document that does not fit the request, When the request arrives, Then the registration check is recorded`() =
+        coroutineRule.runTest {
+            // Given
+            val alternatives = processedRequest(registration = notBound)
+            val entry = loggedEntryFor(alternatives)
+            val mismatch = SelectedDocumentMismatchException(alternatives = alternatives)
+
+            // When
+            controller.log(entry)
+            controller.onTransferEvent(
+                TransferEvent.RequestReceived(
+                    RequestProcessor.ProcessedRequest.Failure(mismatch),
+                    mock(),
+                )
+            )
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            verify(transactionLogDao).recordRegistrationCheck(
+                identifier = entry.transactionIdentifier,
+                check = "NOT_VERIFIED",
+                failureReason = "NOT_BOUND_TO_REQUESTER",
+            )
         }
 
     @Test
@@ -566,7 +597,7 @@ class TestWalletCoreTransactionLogController {
             wrpRegistration = registration,
         ) {
             override suspend fun generateResponse(
-                selection: CredentialSelection,
+                selection: PresentmentSelection,
                 keyUnlockData: Map<String, KeyUnlockData>,
             ) = error("not used")
         }

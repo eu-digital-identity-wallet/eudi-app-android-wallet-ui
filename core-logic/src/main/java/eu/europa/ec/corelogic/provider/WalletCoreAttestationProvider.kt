@@ -33,7 +33,7 @@ class WalletCoreAttestationProviderImpl(
         keyInfo: KeyInfo
     ): Result<String> = walletAttestationRepository.getWalletAttestation(
         baseUrl = walletCoreConfig.walletProviderHost,
-        keyInfo = keyInfo.publicKey.toJwk()
+        keyInfo = keyInfo.ecPublicKey.toJwk()
     )
 
     override suspend fun getKeyAttestation(
@@ -41,7 +41,7 @@ class WalletCoreAttestationProviderImpl(
         nonce: Nonce?
     ): Result<String> = walletAttestationRepository.getKeyAttestation(
         baseUrl = walletCoreConfig.walletProviderHost,
-        keys = keys.map { it.publicKey.toJwk() },
+        keys = keys.map { it.ecPublicKey.toJwk() },
         nonce = nonce?.value
     )
 }
