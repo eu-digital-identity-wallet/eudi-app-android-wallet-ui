@@ -3094,7 +3094,6 @@ class TestTransactionDetailsInteractor {
                 // Then
                 assertEquals(PresentationActionCountsUiState.Loading, awaitItem())
                 assertEquals(PresentationActionCountsUiState.Content(0, 1), awaitItem())
-                cancelAndIgnoreRemainingEvents()
             }
             observationStopped.await()
             verifyNoInteractions(walletCoreTransactionRecordingController)
