@@ -554,6 +554,23 @@ class TestSessionController {
     }
 
     @Test
+    fun `Given a wallet screen, When another screen covers it and goes, Then it counts as covered only in between`() {
+        // Given
+        val coveredBefore = controller.isCoveredByOtherScreen
+
+        // When
+        controller.onCoveredByOtherScreen()
+        val coveredMeanwhile = controller.isCoveredByOtherScreen
+        controller.onWalletScreenShown()
+        val coveredAfterwards = controller.isCoveredByOtherScreen
+
+        // Then
+        assertFalse(coveredBefore)
+        assertTrue(coveredMeanwhile)
+        assertFalse(coveredAfterwards)
+    }
+
+    @Test
     fun `Given a protected flow recorded and then cleared, When the app returns at the background timeout, Then it locks`() {
         // Given
         controller.unlock()

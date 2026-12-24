@@ -50,6 +50,12 @@ interface SessionController {
     val unlockedState: StateFlow<Boolean>
 
     /**
+     * True from [onCoveredByOtherScreen] until [onWalletScreenShown]: another screen of the app,
+     * such as the RQES SDK's, was the last one that the user saw.
+     */
+    val isCoveredByOtherScreen: Boolean
+
+    /**
      * Called when the user has authenticated to open the wallet. If the app left before the
      * authentication completed, the background record is kept, so the background timeout still
      * applies when the app returns. A record from an earlier absence is already gone:
@@ -148,6 +154,9 @@ class SessionControllerImpl(
 
     override val isUnlocked: Boolean
         get() = unlocked.value
+
+    override val isCoveredByOtherScreen: Boolean
+        get() = coveredSince != null
 
     @Synchronized
     override fun unlock() {

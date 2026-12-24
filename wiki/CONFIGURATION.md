@@ -655,6 +655,10 @@ class RQESConfigImpl(
 `translations` and `themeManager` change the texts and the look of the signing screens. See
 [THEMING.md](THEMING.md).
 
+When the user leaves the app during a signing and comes back through the launcher icon, the wallet
+shows the signing again. If the wallet has locked in the meantime, the signing screen is
+closed, and the user starts from the dashboard after login.
+
 ## First document requirement
 
 `forcePidActivation` in `ConfigLogicImpl` decides whether the wallet needs a PID before it can be
