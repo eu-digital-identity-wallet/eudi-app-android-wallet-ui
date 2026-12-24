@@ -62,6 +62,7 @@ import eu.europa.ec.testfeature.util.mockedNonSelectableClaims
 import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPidId
 import eu.europa.ec.testfeature.util.mockedRequestId
+import eu.europa.ec.testfeature.util.mockedRequestNoClaimsSupportingText
 import eu.europa.ec.testfeature.util.mockedSdJwtPidId
 import eu.europa.ec.testfeature.util.mockedSdJwtPidVct
 import eu.europa.ec.testfeature.util.mockedSdJwtVcClaim
@@ -1187,6 +1188,119 @@ class TestRequestTransformer {
             // Then
             assertTrue(combination.documents.isEmpty())
             assertNull(combination.transactionData)
+        }
+
+    /**
+     * Read-only claims, as in a remote request. One match names only the type of the document, the
+     * other asks for a claim the document does not have: the first is offered without details, the
+     * second is left out.
+     */
+    @Test
+    fun `Given read-only claims, When a match asks for no claims, Then its document is kept without details`() =
+        coroutineRule.runTest {
+            // Given
+            val matchWithoutClaims = mockedValidPidWithBasicFieldsRequestMatch.copy(
+                queryId = "query_0",
+                requestedClaims = emptyList(),
+            )
+            val matchWithUnknownClaim = mockedValidPidWithBasicFieldsRequestMatch.copy(
+                queryId = "query_1",
+                requestedClaims = listOf(pidPath("not_stored")),
+            )
+            val matches = listOf(matchWithoutClaims, matchWithUnknownClaim)
+
+            // When
+            val combination = transform(
+                storageDocuments = listOf(getMockedPidWithBasicFields()),
+                combinationsDomain = listOf(PresentationCombinationDomain(matches = matches)),
+                claimsAreSelectable = mockedNonSelectableClaims,
+            ).single()
+
+            // Then
+            val document = combination.documents.single()
+            assertEquals("query_0", document.domainPayload.queryId)
+            assertEquals(
+                ListItemSupportingContentDataUi.Text(text = mockedRequestNoClaimsSupportingText),
+                document.headerUi.header.supportingContentData,
+            )
+            assertNull(document.headerUi.header.trailingContentData)
+            assertTrue(document.headerUi.nestedItems.isEmpty())
+        }
+
+    /**
+     * Two documents answer one `multiple: true` query that names only their type: the user chooses
+     * between them, and the chosen one is selected without claims.
+     */
+    @Test
+    fun `Given a multiple query without claims, When a document is chosen, Then it alone is selected without claims`() =
+        coroutineRule.runTest {
+            // Given
+            val pidMatch = mockedValidPidWithBasicFieldsRequestMatch.copy(
+                queryId = "query_0",
+                allowsMultiple = true,
+                requestedClaims = emptyList(),
+            )
+            val mdlMatch = mockedValidMdlWithBasicFieldsRequestMatch.copy(
+                queryId = "query_0",
+                allowsMultiple = true,
+                requestedClaims = emptyList(),
+            )
+            val combination = transform(
+                storageDocuments = listOf(
+                    getMockedPidWithBasicFields(),
+                    getMockedMdlWithBasicFields(),
+                ),
+                combinationsDomain = listOf(
+                    PresentationCombinationDomain(matches = listOf(pidMatch, mdlMatch))
+                ),
+                claimsAreSelectable = mockedNonSelectableClaims,
+            ).single()
+
+            // When
+            val selections = RequestTransformer.createSelectionsDomain(
+                documentItemsUi = combination.documents.toggleChoice(
+                    itemId = combination.documents.last().headerUi.header.itemId
+                ),
+                matchesDomain = combination.matches,
+                claimsAreSelectable = mockedNonSelectableClaims,
+            )
+
+            // Then
+            assertEquals(listOf(false, false), combination.documents.map { it.isChosen })
+            assertEquals(
+                listOf(mdlMatch.documentId to emptySet<ClaimPathDomain>()),
+                selections.map { it.documentId to it.selectedClaims },
+            )
+        }
+
+    /** A change of language keeps the card of a document without claims as it is. */
+    @Test
+    fun `Given a document without claims, When the language changes, Then its card still has no details`() =
+        coroutineRule.runTest {
+            // Given
+            val match =
+                mockedValidPidWithBasicFieldsRequestMatch.copy(requestedClaims = emptyList())
+            val combinations = transform(
+                storageDocuments = listOf(getMockedPidWithLocalizedMetadata()),
+                combinationsDomain = listOf(PresentationCombinationDomain(matches = listOf(match))),
+                claimsAreSelectable = mockedNonSelectableClaims,
+            )
+
+            // When
+            val redrawn = RequestDataUi.of(combinations).redraw(
+                languageTags = "el-GR",
+                claimsAreSelectable = mockedNonSelectableClaims,
+            )
+
+            // Then
+            val document = redrawn.selectedDocuments.single()
+            assertEquals(
+                combinations.single().documents.single().headerUi.header.copy(
+                    mainContentData = ListItemMainContentDataUi.Text(text = "Ταυτότητα"),
+                ),
+                document.headerUi.header,
+            )
+            assertTrue(document.headerUi.nestedItems.isEmpty())
         }
 
     // Case 25:

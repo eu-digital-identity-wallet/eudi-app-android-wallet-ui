@@ -32,6 +32,7 @@ import eu.europa.ec.testfeature.util.getMockedFullPid
 import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.getMockedSdJwtFullPid
 import eu.europa.ec.testfeature.util.mockedDocumentSuccessBannerText
+import eu.europa.ec.testfeature.util.mockedDocumentSuccessNoClaimsSupportingText
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
@@ -351,8 +352,8 @@ class TestPresentationSuccessInteractor {
 
     // Case 3:
     // 1. walletCorePresentationController.disclosedDocuments returns a list with one DisclosedDocument
-    //    whose disclosedItems is empty (so transformPathsToDomainClaims yields no claims and
-    //    the document is not added to documentsUi).
+    //    whose only claim the document does not have (so transformPathsToDomainClaims yields no
+    //    claims and the document is not added to documentsUi).
     // 2. walletCoreDocumentsController.getDocumentById returns the mocked PID IssuedDocument.
 
     // Case 3 Expected Result:
@@ -367,7 +368,7 @@ class TestPresentationSuccessInteractor {
             val disclosedDocument = mockedMdocPresentationSelection(
                 documentId = mockedPidId,
                 namespace = mockedMdocPidNameSpace,
-                dataElements = emptyList(),
+                dataElements = listOf("not_stored"),
             )
 
             whenever(walletCorePresentationController.disclosedDocuments)
@@ -396,6 +397,47 @@ class TestPresentationSuccessInteractor {
                     bannerText = mockedDocumentSuccessBannerText,
                 )
                 assertEquals(expectedResult, awaitItem())
+            }
+        }
+    }
+
+    /**
+     * A document shared without claims, because the request named only its type, has a card, and
+     * the header announces it.
+     */
+    @Test
+    fun `Given a document shared without claims, When getUiItems is called, Then its card has no details`() {
+        coroutineRule.runTest {
+            // Given
+            mockTransformToUiItemsStrings(resourceProvider)
+            val disclosedDocument = mockedMdocPresentationSelection(
+                documentId = mockedPidId,
+                namespace = mockedMdocPidNameSpace,
+                dataElements = emptyList(),
+            )
+            val pid = getMockedFullPid()
+            whenever(walletCorePresentationController.disclosedDocuments)
+                .thenReturn(mutableListOf(disclosedDocument))
+            whenever(walletCoreDocumentsController.getDocumentById(documentId = mockedPidId))
+                .thenReturn(pid)
+            whenever(walletCorePresentationController.verifierName).thenReturn(mockedVerifierName)
+            whenever(walletCorePresentationController.verifierIsFullyVerified).thenReturn(true)
+            mockSuccessHeaderStrings()
+
+            // When
+            interactor.getUiItems().runFlowTest {
+                // Then
+                val result =
+                    awaitItem() as PresentationSuccessInteractorGetUiItemsPartialState.Success
+                val documentUi = result.documentsUi.single()
+                assertEquals(
+                    ListItemSupportingContentDataUi.Text(
+                        text = mockedDocumentSuccessNoClaimsSupportingText,
+                    ),
+                    documentUi.header.supportingContentData,
+                )
+                assertTrue(documentUi.nestedItems.isEmpty())
+                assertEquals(mockedNormalDescription, result.headerConfig.description)
             }
         }
     }
@@ -805,6 +847,8 @@ class TestPresentationSuccessInteractor {
             .thenReturn(mockedDefaultRelyingPartyName)
         whenever(resourceProvider.getString(R.string.document_success_collapsed_supporting_text))
             .thenReturn(mockedDocumentSupportingText)
+        whenever(resourceProvider.getString(R.string.document_success_no_claims_supporting_text))
+            .thenReturn(mockedDocumentSuccessNoClaimsSupportingText)
         whenever(resourceProvider.getString(R.string.document_success_banner_text))
             .thenReturn(mockedDocumentSuccessBannerText)
     }

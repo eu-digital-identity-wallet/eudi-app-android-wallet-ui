@@ -31,6 +31,7 @@ import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.getMockedSdJwtFullPid
 import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedDocumentSuccessCollapsedSupportingText
+import eu.europa.ec.testfeature.util.mockedDocumentSuccessNoClaimsSupportingText
 import eu.europa.ec.testfeature.util.mockedMdlId
 import eu.europa.ec.testfeature.util.mockedMdlWithDrivingPrivileges
 import eu.europa.ec.testfeature.util.mockedMdocMdlDocType
@@ -84,6 +85,8 @@ class TestDocumentSuccessTransformer {
         mockTransformToUiItemsStrings(resourceProvider)
         whenever(resourceProvider.getString(R.string.document_success_collapsed_supporting_text))
             .thenReturn(mockedDocumentSuccessCollapsedSupportingText)
+        whenever(resourceProvider.getString(R.string.document_success_no_claims_supporting_text))
+            .thenReturn(mockedDocumentSuccessNoClaimsSupportingText)
         whenever(resourceProvider.getString(R.string.document_success_header_description))
             .thenReturn(mockedNormalDescription)
         whenever(
@@ -213,26 +216,52 @@ class TestDocumentSuccessTransformer {
     fun `Given a selection that matches no stored claim, When transformToDocumentUi is called, Then there is no card`() {
         coroutineRule.runTest {
             // Given
-            val withoutClaims = mockedMdocPresentationSelection(
-                documentId = mockedPidId,
-                namespace = mockedMdocPidNameSpace,
-                dataElements = emptyList(),
-            )
-            val withUnknownClaim = mockedMdocPresentationSelection(
+            val selection = mockedMdocPresentationSelection(
                 documentId = mockedPidId,
                 namespace = mockedMdocPidNameSpace,
                 dataElements = listOf("not_stored"),
             )
 
             // When
-            val documentUiWithoutClaims =
-                transform(document = getMockedFullPid(), selection = withoutClaims)
-            val documentUiWithUnknownClaim =
-                transform(document = getMockedFullPid(), selection = withUnknownClaim)
+            val documentUi = transform(document = getMockedFullPid(), selection = selection)
 
             // Then
-            assertNull(documentUiWithoutClaims)
-            assertNull(documentUiWithUnknownClaim)
+            assertNull(documentUi)
+        }
+    }
+
+    @Test
+    fun `Given a document shared without claims, When transformToDocumentUi is called, Then its card says so and does not open`() {
+        coroutineRule.runTest {
+            // Given
+            val selection = mockedMdocPresentationSelection(
+                documentId = mockedPidId,
+                namespace = mockedMdocPidNameSpace,
+                dataElements = emptyList(),
+                queryId = "query-1",
+            )
+
+            // When
+            val documentUi = transform(document = getMockedFullPid(), selection = selection)
+
+            // Then
+            assertEquals(
+                ExpandableListItemUi.NestedListItem(
+                    header = ListItemDataUi(
+                        itemId = ClaimItemId.DocumentHeader(
+                            docId = mockedPidId,
+                            queryId = "query-1",
+                        ).encode(),
+                        mainContentData = ListItemMainContentDataUi.Text(text = mockedPidDocName),
+                        supportingContentData = ListItemSupportingContentDataUi.Text(
+                            text = mockedDocumentSuccessNoClaimsSupportingText,
+                        ),
+                    ),
+                    nestedItems = emptyList(),
+                    isExpanded = false,
+                ),
+                documentUi,
+            )
         }
     }
 

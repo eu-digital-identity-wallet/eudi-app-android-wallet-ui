@@ -302,8 +302,8 @@ class TestProximitySuccessInteractor {
 
     // Case 3:
     // 1. walletCorePresentationController.disclosedDocuments returns a list with one DisclosedDocument
-    //    whose disclosedItems is empty (so transformPathsToDomainClaims yields no claims and
-    //    the document is not added to documentsUi).
+    //    whose only claim the document does not have (so transformPathsToDomainClaims yields no
+    //    claims and the document is not added to documentsUi).
     // 2. walletCoreDocumentsController.getDocumentById returns the mocked PID IssuedDocument.
 
     // Case 3 Expected Result:
@@ -318,7 +318,7 @@ class TestProximitySuccessInteractor {
             val disclosedDocument = mockedMdocPresentationSelection(
                 documentId = mockedPidId,
                 namespace = mockedMdocPidNameSpace,
-                dataElements = emptyList(),
+                dataElements = listOf("not_stored"),
             )
 
             whenever(walletCorePresentationController.disclosedDocuments)

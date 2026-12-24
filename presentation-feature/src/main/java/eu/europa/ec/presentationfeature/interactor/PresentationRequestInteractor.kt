@@ -107,74 +107,66 @@ class PresentationRequestInteractorImpl(
         walletCorePresentationController.events.mapNotNull { response ->
             when (response) {
                 is TransferEventPartialState.RequestReceived -> {
-                    val requestedClaimsAreEmpty = response.combinationsDomain
-                        .flatMap { it.matches }
-                        .all { it.requestedClaims.isEmpty() }
-                    if (requestedClaimsAreEmpty) {
+                    val storageDocuments = walletCoreDocumentsController.getAllIssuedDocuments()
+
+                    val revokedDocumentIds = storageDocuments
+                        .map { it.id }
+                        .filter { walletCoreDocumentsController.isDocumentRevoked(it) }
+                        .toSet()
+
+                    val combinationsDomain =
+                        response.combinationsDomain.map { combinationDomain ->
+                            combinationDomain.copy(
+                                matches = combinationDomain.matches
+                                    .filterNot { it.documentId in revokedDocumentIds }
+                            )
+                        }
+
+                    val presentedCombinations = RequestTransformer.transformToCombinationsUi(
+                        storageDocuments = storageDocuments,
+                        resourceProvider = resourceProvider,
+                        uuidProvider = uuidProvider,
+                        combinationsDomain = combinationsDomain,
+                        claimsAreSelectable = claimsAreSelectable,
+                        overaskedClaims = response.relyingParty.registration
+                            .overaskedClaimsOrEmpty(),
+                        userImageClaimKeys = configUILogic.userImageClaimKeys,
+                    ).getOrThrow()
+                        .withIndex()
+                        .filter { (_, combinationUi) -> combinationUi.documents.isNotEmpty() }
+                    val combinationsUi = presentedCombinations
+                        .filter { (index, combinationUi) ->
+                            showsEveryQuery(
+                                requested = response.combinationsDomain[index],
+                                shown = combinationUi,
+                            )
+                        }
+                        .map { it.value }
+                    val canShowAllTransactionData =
+                        presentedCombinations.all { (index, combinationUi) ->
+                            canShowTransactionData(
+                                requested = response.combinationsDomain[index],
+                                shown = combinationUi,
+                            )
+                        }
+
+                    if (!canShowAllTransactionData) {
+                        PresentationRequestInteractorPartialState.Declined(
+                            relyingParty = response.relyingParty,
+                            reason = resourceProvider.getString(
+                                R.string.request_transaction_data_not_shown_error
+                            ),
+                        )
+                    } else if (combinationsUi.isNotEmpty()) {
+                        PresentationRequestInteractorPartialState.Success(
+                            relyingParty = response.relyingParty,
+                            combinationsUi = combinationsUi,
+                            claimsAreSelectable = claimsAreSelectable,
+                        )
+                    } else {
                         PresentationRequestInteractorPartialState.NoData(
                             relyingParty = response.relyingParty,
                         )
-                    } else {
-                        val storageDocuments = walletCoreDocumentsController.getAllIssuedDocuments()
-
-                        val revokedDocumentIds = storageDocuments
-                            .map { it.id }
-                            .filter { walletCoreDocumentsController.isDocumentRevoked(it) }
-                            .toSet()
-
-                        val combinationsDomain =
-                            response.combinationsDomain.map { combinationDomain ->
-                                combinationDomain.copy(
-                                    matches = combinationDomain.matches
-                                        .filterNot { it.documentId in revokedDocumentIds }
-                                )
-                            }
-
-                        val presentedCombinations = RequestTransformer.transformToCombinationsUi(
-                            storageDocuments = storageDocuments,
-                            resourceProvider = resourceProvider,
-                            uuidProvider = uuidProvider,
-                            combinationsDomain = combinationsDomain,
-                            claimsAreSelectable = claimsAreSelectable,
-                            overaskedClaims = response.relyingParty.registration.overaskedClaimsOrEmpty(),
-                            userImageClaimKeys = configUILogic.userImageClaimKeys,
-                        ).getOrThrow()
-                            .withIndex()
-                            .filter { (_, combinationUi) -> combinationUi.documents.isNotEmpty() }
-                        val combinationsUi = presentedCombinations
-                            .filter { (index, combinationUi) ->
-                                showsEveryQuery(
-                                    requested = response.combinationsDomain[index],
-                                    shown = combinationUi,
-                                )
-                            }
-                            .map { it.value }
-                        val canShowAllTransactionData =
-                            presentedCombinations.all { (index, combinationUi) ->
-                                canShowTransactionData(
-                                    requested = response.combinationsDomain[index],
-                                    shown = combinationUi,
-                                )
-                            }
-
-                        if (!canShowAllTransactionData) {
-                            PresentationRequestInteractorPartialState.Declined(
-                                relyingParty = response.relyingParty,
-                                reason = resourceProvider.getString(
-                                    R.string.request_transaction_data_not_shown_error
-                                ),
-                            )
-                        } else if (combinationsUi.isNotEmpty()) {
-                            PresentationRequestInteractorPartialState.Success(
-                                relyingParty = response.relyingParty,
-                                combinationsUi = combinationsUi,
-                                claimsAreSelectable = claimsAreSelectable,
-                            )
-                        } else {
-                            PresentationRequestInteractorPartialState.NoData(
-                                relyingParty = response.relyingParty,
-                            )
-                        }
                     }
                 }
 
@@ -242,10 +234,9 @@ class PresentationRequestInteractorImpl(
     /**
      * True when every transaction-data entry of [requested] can be shown as it will be signed:
      * readable, and bound to a match on the consent screen ([shown]), keyed as the selection is by
-     * document and query. A match left out because its document is blocked or cannot be shown, or
-     * because it asks for no claims, takes its entries with it, so the request is declined rather
-     * than shown in part, as on iOS, unless another document of its query is shown that carries
-     * the same entries.
+     * document and query. A match left out because its document is blocked or cannot be shown takes
+     * its entries with it, so the request is declined rather than shown in part, as on iOS, unless
+     * another document of its query is shown that carries the same entries.
      */
     private fun canShowTransactionData(
         requested: PresentationCombinationDomain,

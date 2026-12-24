@@ -34,6 +34,7 @@
     <string name="generic_default_issuer_name">Issuer</string>
     <string name="generic_view_details">View details</string>
     <string name="generic_hide_details">Hide details</string>
+    <string name="generic_no_details_requested">No details requested</string>
     <string name="generic_deferred_success_text">In progress!</string>
     <string name="generic_bottom_sheet_delete_title">Remove document?</string>
     <string name="generic_bottom_sheet_delete_subtitle">This document will be removed from your wallet and may affect access to services.</string>
@@ -154,6 +155,7 @@
     <string name="document_success_header_description_when_error">You successfully shared the information with</string>
     <string name="document_success_relying_party_default_name">@string/generic_default_relying_party_name</string>
     <string name="document_success_collapsed_supporting_text">@string/generic_view_details</string>
+    <string name="document_success_no_claims_supporting_text">@string/generic_no_details_requested</string>
     <string name="document_success_sticky_button_text">@string/generic_close</string>
     <!--endregion-->
 
@@ -208,6 +210,7 @@
     <string name="request_registration_acknowledge_text">I understand the risks and agree to share my data</string>
     <string name="request_claim_not_registered_supporting_text">Not registered data</string>
     <string name="request_collapsed_supporting_text">@string/generic_view_details</string>
+    <string name="request_no_claims_supporting_text">@string/generic_no_details_requested</string>
     <string name="request_transaction_section_title">Data to be signed</string>
     <string name="request_transaction_details_title">Signature details</string>
     <string name="request_transaction_trust_framework">Trust framework</string>
