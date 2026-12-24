@@ -40,6 +40,7 @@ import eu.europa.ec.corelogic.controller.WalletDocumentOperationController
 import eu.europa.ec.corelogic.controller.WalletResetStatus
 import eu.europa.ec.corelogic.di.getOrNullKoinScope
 import eu.europa.ec.corelogic.provider.DCAPISettingProvider
+import eu.europa.ec.eudi.rqesui.infrastructure.EudiRQESUi
 import eu.europa.ec.resourceslogic.theme.ThemeManager
 import eu.europa.ec.uilogic.config.ConfigUILogic
 import eu.europa.ec.uilogic.extension.exposeTestTagsAsResourceId
@@ -298,13 +299,29 @@ open class EudiComponentActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        val wasCovered = sessionController.isCoveredByOtherScreen
         checkSessionOnForeground()
         checkSessionAfterCover()
+        if (wasCovered) {
+            showOpenSigning(intent)
+        }
         if (viewModel.hasFlowStarted()) {
             viewModel.hasEarlyIntent = !routerHost.isNavigationReady()
             handleDeepLink(intent)
         } else {
             runPendingDeepLink(intent)
+        }
+    }
+
+    /**
+     * Shows an open signing again when [intent] comes from the launcher icon. The RQES SDK's screen
+     * is closed then: this activity is `singleTask`, and the SDK closes its screen itself when it
+     * opens the browser. In a wallet that has locked in the meantime the signing stays closed:
+     * after login the user starts from the dashboard, as on iOS.
+     */
+    private fun showOpenSigning(intent: Intent) {
+        if (intent.action == Intent.ACTION_MAIN && sessionController.isUnlocked) {
+            EudiRQESUi.showOpenSession(context = this)
         }
     }
 

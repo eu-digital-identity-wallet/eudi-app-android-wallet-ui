@@ -20,6 +20,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import androidx.activity.ComponentActivity
 import androidx.navigation.NavHostController
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
@@ -28,6 +29,8 @@ import eu.europa.ec.corelogic.controller.WalletDocumentOperationController
 import eu.europa.ec.corelogic.controller.WalletResetStatus
 import eu.europa.ec.corelogic.provider.DCAPISettingProvider
 import eu.europa.ec.corelogic.util.CoreActions
+import eu.europa.ec.eudi.rqesui.infrastructure.EudiRQESUi
+import eu.europa.ec.eudi.rqesui.infrastructure.RemoteUri
 import eu.europa.ec.uilogic.config.ConfigUILogic
 import eu.europa.ec.uilogic.extension.cacheUri
 import eu.europa.ec.uilogic.extension.getPendingIntent
@@ -52,6 +55,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -138,6 +142,7 @@ class TestEudiComponentActivity {
 
     @After
     fun after() {
+        EudiRQESUi.reset()
         activity.destroy()
         stopKoin()
         closeable.close()
@@ -536,6 +541,106 @@ class TestEudiComponentActivity {
         verify(routerHost).requireLoginIfLocked()
     }
 
+    @Test
+    fun `Given a signing in front of the wallet, When the launcher icon is tapped, Then the signing is shown again`() {
+        // Given
+        activityViewModel.onFlowStart()
+        openSigning()
+
+        // When
+        activity.newIntent(mockedLauncherIntent)
+
+        // Then
+        assertEquals(
+            mockedSigningScreen,
+            shadowOf(activity.get()).nextStartedActivity?.component?.className
+        )
+    }
+
+    /** As on iOS, where the lock closes the signing and the user starts from the dashboard. */
+    @Test
+    fun `Given a signing in front of the wallet, When the wallet locks before the launcher icon is tapped, Then the signing stays closed`() {
+        // Given
+        activityViewModel.onFlowStart()
+        openSigning()
+        whenever(sessionController.onForeground()).thenAnswer {
+            whenever(sessionController.isUnlocked).thenReturn(false)
+            true
+        }
+
+        // When
+        activity.newIntent(mockedLauncherIntent)
+
+        // Then
+        assertNull(shadowOf(activity.get()).nextStartedActivity)
+        verify(routerHost).requireLoginIfLocked()
+    }
+
+    @Test
+    fun `Given a signing in front for too long, When the launcher icon is tapped, Then the wallet locks and the signing stays closed`() {
+        // Given
+        activityViewModel.onFlowStart()
+        openSigning(locksOnReturn = true)
+
+        // When
+        activity.newIntent(mockedLauncherIntent)
+
+        // Then
+        assertNull(shadowOf(activity.get()).nextStartedActivity)
+        verify(routerHost, atLeastOnce()).requireLoginIfLocked()
+    }
+
+    @Test
+    fun `Given a signing in front of the wallet, When a link arrives, Then only the link opens`() {
+        // Given
+        activityViewModel.onFlowStart()
+        whenever(routerHost.userIsLoggedInWithDocuments()).thenReturn(true)
+        openSigning()
+
+        // When
+        activity.newIntent(mockedPresentationIntent)
+
+        // Then
+        assertNull(shadowOf(activity.get()).nextStartedActivity)
+        verify(routerHost).popToDashboardScreen()
+    }
+
+    @Test
+    fun `Given an open signing that is no longer in front, When the launcher icon is tapped, Then the wallet's screen stays`() {
+        // Given
+        activityViewModel.onFlowStart()
+        openSigning()
+        whenever(sessionController.isCoveredByOtherScreen).thenReturn(false)
+
+        // When
+        activity.newIntent(mockedLauncherIntent)
+
+        // Then
+        assertNull(shadowOf(activity.get()).nextStartedActivity)
+    }
+
+    /**
+     * Starts a session of the signing SDK from an activity of its own, whose screen covers the
+     * wallet until the wallet is shown again. With [locksOnReturn] the wallet locks then. The SDK's
+     * screen is taken off the list of started activities, which Robolectric keeps for the whole
+     * app.
+     */
+    private fun openSigning(locksOnReturn: Boolean = false) {
+        EudiRQESUi.initiate(
+            context = Robolectric.buildActivity(ComponentActivity::class.java).create().get(),
+            remoteUri = RemoteUri(Uri.parse("https://signer.example/document"))
+        )
+        shadowOf(RuntimeEnvironment.getApplication()).clearNextStartedActivities()
+        whenever(sessionController.isCoveredByOtherScreen).thenReturn(true)
+        whenever(sessionController.onWalletScreenShown()).thenAnswer {
+            whenever(sessionController.isCoveredByOtherScreen).thenReturn(false)
+            if (locksOnReturn) {
+                whenever(sessionController.isUnlocked).thenReturn(false)
+            }
+            locksOnReturn
+        }
+    }
+
     /**
      * An activity that Android created again after its first screen had appeared. It has no
      * navigation until [showRestoredScreen].
@@ -567,6 +672,12 @@ class TestEudiComponentActivity {
 
     private val mockedPresentationIntent =
         Intent(Intent.ACTION_VIEW, Uri.parse("openid4vp://verifier.example?client_id=1"))
+
+    private val mockedSigningScreen =
+        "eu.europa.ec.eudi.rqesui.presentation.ui.container.EudiRQESContainer"
+
+    private val mockedLauncherIntent =
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
 
     private val mockedOffer =
         Intent(Intent.ACTION_VIEW, Uri.parse("openid-credential-offer://?credential_offer=1"))
