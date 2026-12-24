@@ -47,6 +47,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -303,9 +304,6 @@ class TestFilterValidator {
             }
         }
 
-    /**
-     * Confirm we get emission from latest resetFilter execution.
-     */
     @Test
     fun `Given modified snapshot filters, When revertFilter is called, Then filters reset to previous state`() =
         coroutineRule.runTest {
@@ -313,24 +311,21 @@ class TestFilterValidator {
                 // Given
                 filterValidator.initializeValidator(filtersWithMultipleSelection, filterableList)
                 filterValidator.updateFilter(multipleSelectionGroup.id, filterItemsMultiple[2].id)
+                val updatedState = awaitItem()
+                assertNotEquals(
+                    filtersWithMultipleSelection.filterGroups,
+                    updatedState.updatedFilters.filterGroups,
+                )
 
                 // When
-                val emittedStates = mutableListOf<FilterValidatorPartialState>()
-                var latestState: FilterValidatorPartialState? = null
-                val times = 2
+                filterValidator.revertFilters()
 
                 // Then
-                repeat(times) {
-                    val emittedState = awaitItem()
-                    emittedStates.add(emittedState)
-                    latestState = emittedState
-                    filterValidator.revertFilters()
-                }
-                assertEquals(times, emittedStates.size)
-                assertTrue(latestState is FilterValidatorPartialState.FilterUpdateResult)
+                val revertedState = awaitItem()
+                assertTrue(revertedState is FilterValidatorPartialState.FilterUpdateResult)
                 assertEquals(
-                    latestState?.updatedFilters?.filterGroups,
-                    filtersWithMultipleSelection.filterGroups
+                    filtersWithMultipleSelection.filterGroups,
+                    revertedState.updatedFilters.filterGroups,
                 )
             }
         }
