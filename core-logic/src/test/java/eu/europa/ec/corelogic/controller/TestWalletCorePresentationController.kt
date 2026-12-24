@@ -35,6 +35,7 @@ import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.KeyProtectionState
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
+import eu.europa.ec.testlogic.extension.runFlowTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -1135,6 +1136,161 @@ class TestWalletCorePresentationController {
             )
         }
 
+    /**
+     * The untrusted verifier is recognised by the text of the library's own error. A change of that
+     * text in a new version of the library is not seen here, so it needs a look at each update.
+     */
+    @Test
+    fun `Given a remote request from an untrusted verifier, When its error arrives, Then the verifier is not trusted`() {
+        // Given
+        controller.setConfig(remoteConfig)
+        receiveEach()
+
+        // When
+        registeredListener().onTransferEvent(TransferEvent.Error(mockedUntrustedVerifierError))
+
+        // Then
+        assertEquals(TransferEventPartialState.VerifierNotTrusted, firstEvent())
+    }
+
+    @Test
+    fun `Given a DC API request from an untrusted verifier, When it arrives, Then the verifier is not trusted`() {
+        // Given
+        controller.setConfig(dcApiConfig)
+
+        // When
+        val states = receiveEach(
+            RequestProcessor.ProcessedRequest.Failure(error = mockedUntrustedVerifierError)
+        )
+
+        // Then
+        assertEquals(listOf(TransferEventPartialState.VerifierNotTrusted), states)
+    }
+
+    @Test
+    fun `Given another error in the signature of a request, When it arrives, Then it is reported as an error`() {
+        // Given
+        controller.setConfig(remoteConfig)
+        receiveEach()
+
+        // When
+        registeredListener().onTransferEvent(
+            TransferEvent.Error(mockedRequestError("Invalid signature"))
+        )
+
+        // Then
+        assertEquals(TransferEventPartialState.Error(error = "error"), firstEvent())
+    }
+
+    @Test
+    fun `Given a shared remote request, When the session ends after its redirect, Then only the redirect is reported`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            approve(receiveEach(processedRequest()).single())
+            controller.sendRequestedDocuments()
+            val listener = registeredListener()
+
+            // When
+            listener.onTransferEvent(TransferEvent.Redirect(mockedRedirectUri))
+            listener.onTransferEvent(TransferEvent.Disconnected)
+
+            // Then
+            controller.mappedCallbackStateFlow().runFlowTest {
+                assertEquals(ResponseReceivedPartialState.Redirect(mockedRedirectUri), awaitItem())
+            }
+        }
+
+    /**
+     * 1. The user shared a remote request, and the loading screen follows its result.
+     * 2. Wallet Core reports every event that can end it.
+     *
+     * Expected result:
+     * Each event reaches the screen as its own state, with its link or its error.
+     */
+    @Test
+    fun `Given a shared remote request, When its events arrive, Then the loading screen gets a state for each`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            mockKeyProtection(userAuthenticationRequired = false)
+            approve(receiveEach(processedRequest()).single())
+            controller.sendRequestedDocuments()
+            val listener = registeredListener()
+            val intent = mock<Intent>()
+
+            controller.observeSentDocumentsRequest().runFlowTest {
+                val beforeResult = awaitItem()
+
+                // When
+                val states = listOf(
+                    TransferEvent.Redirect(mockedRedirectUri),
+                    TransferEvent.Rejected(redirectUri = mockedRedirectUri),
+                    TransferEvent.IntentToSend(intent),
+                    TransferEvent.Error(IllegalStateException("not sent")),
+                    TransferEvent.ResponseSent,
+                ).map { event ->
+                    listener.onTransferEvent(event)
+                    awaitItem()
+                }
+
+                // Then
+                assertEquals(WalletCorePartialState.RequestIsReadyToBeSent, beforeResult)
+                assertEquals(
+                    listOf(
+                        WalletCorePartialState.Redirect(mockedRedirectUri),
+                        WalletCorePartialState.Rejected(redirectUri = mockedRedirectUri),
+                        WalletCorePartialState.IntentToSend(intent),
+                        WalletCorePartialState.Failure(error = "not sent"),
+                        WalletCorePartialState.Success,
+                    ),
+                    states,
+                )
+            }
+        }
+
+    @Test
+    fun `Given a proximity send that failed, When the loading screen follows it, Then the state says so`() =
+        runBlocking {
+            // Given
+            mockKeyProtection(userAuthenticationRequired = false)
+            approve(receiveEach(processedRequest()).single())
+            controller.sendRequestedDocuments()
+
+            controller.observeSentDocumentsRequest().runFlowTest {
+                val beforeResult = awaitItem()
+
+                // When
+                registeredListener().onTransferEvent(
+                    TransferEvent.Error(IllegalStateException("not sent"))
+                )
+
+                // Then
+                assertEquals(WalletCorePartialState.RequestIsReadyToBeSent, beforeResult)
+                assertEquals(
+                    WalletCorePartialState.Failure(
+                        error = "not sent",
+                        isProximitySendFailure = true,
+                    ),
+                    awaitItem(),
+                )
+            }
+        }
+
+    @Test
+    fun `Given a key that cannot be unlocked, When the loading screen follows the request, Then it fails`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            mockKeyProtection(userAuthenticationRequired = true)
+            approve(receiveEach(processedRequest()).single())
+
+            // Then
+            controller.observeSentDocumentsRequest().runFlowTest {
+                assertEquals(WalletCorePartialState.Failure("Document not found"), awaitItem())
+            }
+        }
+
     @Test
     fun `Given an OpenID4VP request, When it is opened, Then a proximity session is stopped first and it is in progress`() {
         // Given
@@ -1402,6 +1558,10 @@ class TestWalletCorePresentationController {
         return listener.firstValue
     }
 
+    private fun firstEvent(): TransferEventPartialState = runBlocking {
+        withTimeout(EVENT_TIMEOUT) { controller.events.first() }
+    }
+
     private suspend fun awaitNoRemotePresentation() = withTimeout(EVENT_TIMEOUT) {
         while (remotePresentationStatus.isInProgress) delay(10.milliseconds)
     }
@@ -1417,6 +1577,22 @@ class TestWalletCorePresentationController {
     )
 
     private val mockedRedirectUri = URI("https://verifier.example/result")
+
+    private val mockedUntrustedVerifierError = mockedRequestError("Untrusted x5c")
+
+    /**
+     * The error the OpenID4VP library raises for a request object it refuses. Wallet Core does not
+     * pass the library's types on to the app, so the error is built by name.
+     */
+    private fun mockedRequestError(cause: String): Throwable {
+        val error = Class.forName("$OPENID4VP_PACKAGE.RequestValidationError\$InvalidJarJwt")
+            .getConstructor(String::class.java)
+            .newInstance(cause)
+        return Class.forName("$OPENID4VP_PACKAGE.AuthorizationRequestException")
+            .constructors
+            .single()
+            .newInstance(error) as Throwable
+    }
 
     private val mockedNotSentFailure = SendRequestedDocumentsPartialState.Failure(
         error = "error",
@@ -1642,5 +1818,7 @@ class TestWalletCorePresentationController {
 
     private companion object {
         val EVENT_TIMEOUT = 10.seconds
+
+        const val OPENID4VP_PACKAGE = "eu.europa.ec.eudi.openid4vp"
     }
 }

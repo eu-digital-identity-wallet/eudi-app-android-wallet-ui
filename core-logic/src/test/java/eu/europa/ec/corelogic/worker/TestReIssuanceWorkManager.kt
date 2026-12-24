@@ -54,6 +54,8 @@ import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.atLeast
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
@@ -63,9 +65,15 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
+import org.multipaz.credential.SecureAreaBoundCredential
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.toJavaInstant
 
 @RunWith(RobolectricTestRunner::class)
 class TestReIssuanceWorkManager {
@@ -389,6 +397,131 @@ class TestReIssuanceWorkManager {
             verifyReplacedDocumentIsAnnounced()
         }
 
+    /**
+     * 1. Two documents are at the limit their policy sets and one is just above it.
+     * 2. Two others have no limit: one is still valid and the other one has expired.
+     *
+     * Expected result:
+     * Those at their limit and the expired one are re-issued.
+     */
+    @Test
+    fun `Given policies with a lifetime limit, When the worker runs, Then the documents at the limit are re-issued`() =
+        coroutineRule.runTest {
+            // Given
+            val limit = 2.days
+            val documents = listOf(
+                mockedDocument("limited-due", CredentialPolicy.LimitedTime(limit), limit - 1.hours),
+                mockedDocument("limited", CredentialPolicy.LimitedTime(limit), limit + 1.hours),
+                mockedDocument(
+                    documentId = "rotating-due",
+                    policy = CredentialPolicy.RotatingBatch(
+                        numberOfCredentials = 3,
+                        reissueTriggerLifetimeLeft = limit,
+                    ),
+                    lifetimeLeft = limit - 1.hours,
+                ),
+                mockedDocument("no-limit", CredentialPolicy.LimitedTime(), 1.hours),
+                mockedDocument("expired", CredentialPolicy.RotatingBatch(), lifetimeLeft = null),
+            )
+
+            // When
+            val reIssued = runWorkerWith(documents)
+
+            // Then
+            assertEquals(listOf("limited-due", "rotating-due", "expired"), reIssued)
+        }
+
+    /**
+     * 1. The policy asks for new copies once two unused ones are left.
+     * 2. One document has three valid copies, one has two, and one has two among expired copies and
+     *    copies that are not valid yet.
+     * 3. Two others have no limit: one has a valid copy left and the other one an expired copy.
+     *
+     * Expected result:
+     * Only valid copies count, so the second, the third and the last document are re-issued.
+     */
+    @Test
+    fun `Given copies that are used once, When the worker runs, Then the documents with few valid ones are re-issued`() =
+        coroutineRule.runTest {
+            // Given
+            val valid = mockedCredential(validFrom = -1.days, validUntil = 1.days)
+            val expired = mockedCredential(validFrom = -2.days, validUntil = -1.days)
+            val notYetValid = mockedCredential(validFrom = 1.days, validUntil = 2.days)
+            val policy =
+                CredentialPolicy.OnceOnly(numberOfCredentials = 5, reissueTriggerUnused = 2)
+            val documents = listOf(
+                mockedDocument("three-left", policy, listOf(valid, valid, valid)),
+                mockedDocument("two-left", policy, listOf(valid, valid)),
+                mockedDocument("few-valid", policy, listOf(valid, expired, valid, notYetValid)),
+                mockedDocument("no-limit", CredentialPolicy.OnceOnly(), listOf(valid)),
+                mockedDocument("none-valid", CredentialPolicy.OnceOnly(), listOf(expired)),
+            )
+
+            // When
+            val reIssued = runWorkerWith(documents)
+
+            // Then
+            assertEquals(listOf("two-left", "few-valid", "none-valid"), reIssued)
+        }
+
+    @Test
+    fun `Given a deferred replacement, When the worker ends, Then only the documents list is told`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(walletCoreDocumentsController.getDocumentById(dueDocument.id))
+                .thenReturn(dueDocument)
+
+            // When
+            runWorkerWith(
+                documents = listOf(dueDocument),
+                outcome = IssueDocumentsPartialState.DeferredSuccess(
+                    deferredDocuments = mapOf(
+                        "replacement" to mockedDeferredDocumentData.formatType,
+                    ),
+                ),
+            )
+
+            // Then
+            assertEquals(
+                listOf(CoreActions.RE_ISSUANCE_WORK_REFRESH_ACTION),
+                shadowOf(RuntimeEnvironment.getApplication()).broadcastIntents.map { it.action },
+            )
+        }
+
+    @Test
+    fun `Given no document is due, When the worker ends, Then no screen is told and the old failures go`() =
+        coroutineRule.runTest {
+            // Given
+            val document = mockedDocument("valid", CredentialPolicy.LimitedTime(1.days), 30.days)
+
+            // When
+            runWorkerWith(listOf(document))
+
+            // Then
+            assertTrue(shadowOf(RuntimeEnvironment.getApplication()).broadcastIntents.isEmpty())
+            verify(failedReIssuedDocumentDao).deleteAll()
+            verify(failedReIssuedDocumentDao, never()).storeAll(any())
+        }
+
+    /** Runs the worker once on [documents] and returns the IDs of those it re-issues. */
+    private suspend fun runWorkerWith(
+        documents: List<IssuedDocument>,
+        outcome: IssueDocumentsPartialState = IssueDocumentsPartialState.Failure("error"),
+    ): List<String> {
+        whenever(walletCoreDocumentsController.getAllIssuedDocuments()).thenReturn(documents)
+        whenever(walletCoreDocumentsController.isDocumentRevoked(any())).thenReturn(false)
+        whenever(deferredScheduleDao.hasPendingReplacement(any())).thenReturn(false)
+        whenever(walletCoreDocumentsController.reIssueDocument(any(), any(), any(), any()))
+            .thenReturn(flowOf(outcome))
+
+        assertEquals(ListenableWorker.Result.success(), runWorker())
+
+        return argumentCaptor<String>().apply {
+            verify(walletCoreDocumentsController, atLeast(0))
+                .reIssueDocument(capture(), any(), any(), any())
+        }.allValues
+    }
+
     /** A document that fails, one that is replaced, and a last one whose lookup runs [onLast]. */
     private suspend fun givenFailedAndReplacedDocumentsBefore(onLast: () -> Boolean) {
         val replaced = dueDocument("replaced")
@@ -446,6 +579,45 @@ class TestReIssuanceWorkManager {
         on { id } doReturn documentId
         on { credentialPolicy } doReturn CredentialPolicy.OnceOnly()
         on { getCredentials() } doReturn emptyList()
+    }
+
+    /** A document whose copy is valid for [lifetimeLeft], or no longer valid if it is `null`. */
+    private suspend fun mockedDocument(
+        documentId: String,
+        policy: CredentialPolicy,
+        lifetimeLeft: Duration?,
+    ): IssuedDocument {
+        val validUntil = lifetimeLeft
+            ?.let { Result.success((Clock.System.now() + it).toJavaInstant()) }
+            ?: Result.failure(IllegalStateException("No valid credential found"))
+        val document: IssuedDocument = mock {
+            on { id } doReturn documentId
+            on { credentialPolicy } doReturn policy
+        }
+        whenever(document.getValidUntil()).thenReturn(validUntil)
+        return document
+    }
+
+    private fun mockedDocument(
+        documentId: String,
+        policy: CredentialPolicy.OnceOnly,
+        credentials: List<SecureAreaBoundCredential>,
+    ): IssuedDocument = mock {
+        on { id } doReturn documentId
+        on { credentialPolicy } doReturn policy
+        on { getCredentials() } doReturn credentials
+    }
+
+    /** A copy with its validity counted from now. */
+    private fun mockedCredential(
+        validFrom: Duration,
+        validUntil: Duration,
+    ): SecureAreaBoundCredential {
+        val now = Clock.System.now()
+        val credential: SecureAreaBoundCredential = mock()
+        whenever(credential.validFrom).thenReturn(now + validFrom)
+        whenever(credential.validUntil).thenReturn(now + validUntil)
+        return credential
     }
 
     private suspend fun runWorker(): ListenableWorker.Result {
