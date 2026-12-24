@@ -16,8 +16,6 @@
 
 package eu.europa.ec.commonfeature.interactor
 
-import android.content.Context
-import android.net.Uri
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.validator.Form
 import eu.europa.ec.businesslogic.validator.FormValidationResult
@@ -95,25 +93,4 @@ class TestQrScanInteractor {
             assertEquals(expectedResult, result)
             verify(formValidator).validateForm(form)
         }
-
-    // Case: launchRqesSdk behaviour
-    // The function is a single-line delegation to the EudiRQESUi Kotlin object singleton
-    // (an instance method on a singleton, not a Java static), so Mockito's mockStatic
-    // cannot intercept the call. We exercise the line for coverage and tolerate any
-    // throwable from the un-initialized SDK.
-    /**
-     * Expected: the SDK throws because setup() has not been called in the unit-test context.
-     */
-    @Test
-    fun `Given the uninitialized EudiRQESUi singleton, When launchRqesSdk is called, Then any throwable from the SDK is tolerated`() {
-        // Given
-        val context = mock(Context::class.java)
-        val uri = mock(Uri::class.java)
-
-        // Then
-        try {
-            interactor.launchRqesSdk(context = context, uri = uri)
-        } catch (_: Throwable) {
-        }
-    }
 }

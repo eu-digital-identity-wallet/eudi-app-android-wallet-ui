@@ -20,6 +20,13 @@ import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 
+private const val COMPOSABLE = "androidx.compose.runtime.Composable"
+
+/**
+ * Leaves what unit tests do not aim at out of the coverage report: generated code, dependency
+ * injection, navigation graphs and shared components ([excludedClasses], [excludedPackages]), and
+ * every Composable. The few tests that these have do not count in the report.
+ */
 fun Project.excludeFromKoverReport(
     excludedClasses: List<String>,
     excludedPackages: List<String>,
@@ -30,6 +37,7 @@ fun Project.excludeFromKoverReport(
                 excludes {
                     classes(excludedClasses)
                     packages(excludedPackages)
+                    annotatedBy(COMPOSABLE)
                 }
             }
         }

@@ -66,9 +66,7 @@ const val mockedMdocPidNameSpace = "eu.europa.ec.eudi.pid.1"
 const val mockedMdocMdlDocType = "org.iso.18013.5.1.mDL"
 const val mockedMdocMdlNameSpace = "org.iso.18013.5.1"
 const val mockedMdocPhotoIdDocType = "org.iso.23220.2.photoid.1"
-const val mockedMdocPhotoIdNameSpace = "org.iso.23220.photoid.1"
 const val mockedMdocAgeVerificationDocType = "eu.europa.ec.eudi.pseudonym.age_over_18.1"
-const val mockedMdocAgeVerificationNameSpace = "eu.europa.ec.eudi.pseudonym.age_over_18.1"
 const val mockedOldestPidId = "000000"
 const val mockedPidId = "000001"
 const val mockedMdlId = "000002"
@@ -86,11 +84,7 @@ const val mockedNonSelectableClaims = false
 const val mockedNotifyOnAuthenticationFailure = false
 const val mockedUserFirstName = "JAN"
 const val mockedUserBase64Portrait = "SE"
-const val mockedNoUserFistNameFound = ""
-const val mockedNoUserBase64PortraitFound = ""
-const val mockedNoExpirationDateFound = ""
 const val mockedFormattedExpirationDate = "13 May 2030"
-const val mockedDocumentHasExpired = false
 const val mockedVerifierName = "EUDIW Verifier"
 const val mockedIssuerName = "EUDIW Issuer"
 const val mockedDocumentSuccessCollapsedSupportingText = "View details"
@@ -926,17 +920,6 @@ suspend fun getMockedOldestPidWithBasicFields() = getMockedPidWithBasicFields().
     createdAt = Instant.parse(mockedOldestDocumentCreationDate)
 )
 
-suspend fun getMockedEmptyPid() = getMockedFullPid().copy(
-    data = MsoMdocData(
-        format = mockedMdocPidFormat,
-        issuerMetadata = null,
-        nameSpacedData = createMockedNamespaceData(
-            mockedMdocPidNameSpace,
-            emptyMap()
-        )
-    )
-)
-
 suspend fun getMockedFullMdl() = mockIssuedDocument(
     format = mockedMdocMdlFormat,
     id = mockedMdlId,
@@ -1004,31 +987,6 @@ suspend fun mockedMdlWithDrivingPrivileges(): IssuedDocument {
     whenever(data.claims).thenReturn(claims)
     return getMockedMdlWithBasicFields().copy(data = data)
 }
-
-suspend fun getMockedMdlWithNoExpirationDate(): IssuedDocument = getMockedFullMdl().copy(
-    data = MsoMdocData(
-        format = mockedMdocMdlFormat,
-        issuerMetadata = null,
-        nameSpacedData = createMockedNamespaceData(
-            mockedMdocMdlNameSpace,
-            mockedMdocMdlFields
-                .minus("expiry_date"),
-        )
-    )
-)
-
-suspend fun getMockedMdlWithNoUserNameAndNoUserImage(): IssuedDocument = getMockedFullMdl().copy(
-    data = MsoMdocData(
-        format = mockedMdocMdlFormat,
-        issuerMetadata = null,
-        nameSpacedData = createMockedNamespaceData(
-            mockedMdocMdlNameSpace,
-            mockedMdocMdlFields
-                .minus("given_name")
-                .minus("portrait")
-        )
-    )
-)
 
 suspend fun getMockedFullDocuments(): List<IssuedDocument> = listOf(
     getMockedFullPid(), getMockedFullMdl()
