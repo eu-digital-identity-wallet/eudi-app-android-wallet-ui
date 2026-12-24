@@ -95,6 +95,13 @@ open class EudiComponentActivity : FragmentActivity() {
         /** The shortest wait between two idle checks. */
         val MIN_IDLE_CHECK_INTERVAL = 1.seconds
 
+        /** The screens that listen for a presentation link while they are in front. */
+        val PRESENTATION_LINK_SCREENS = listOf(
+            IssuanceScreens.AddDocument,
+            IssuanceScreens.DocumentOffer,
+            DashboardScreens.DocumentDetails,
+        )
+
         /** Whether a host activity has started its navigation in this process. */
         @Volatile
         var navigationStartedInProcess: Boolean = false
@@ -298,22 +305,14 @@ open class EudiComponentActivity : FragmentActivity() {
     }
 
     /**
-     * Opens or keeps the link or Digital Credential API request in [intent]. One that arrives during
-     * a factory reset is dropped: the documents it would use are being deleted, and opening it would
+     * Opens or keeps the link or Digital Credential API request in [intent], as
+     * [getIncomingLinkAction] and [getIncomingRequestAction] decide. One that arrives during a
+     * factory reset is dropped: the documents it would use are being deleted, and opening it would
      * take the user away from the reset screen.
      *
-     * A link that starts no wallet flow ([DeepLinkType.EXTERNAL]) is dropped too. The manifest admits
-     * none, so it can only come from an app that addressed the wallet directly, and keeping it would
-     * let that app have the wallet open any link once the user logs in.
-     *
-     * A presentation link goes to the add-document, offer or document-details screen only while
-     * that screen is in front, because only then does the screen listen for it. With any other
-     * screen in front the wallet returns to the dashboard and opens the newest link there, as iOS
-     * does.
-     *
-     * A Digital Credential API request is declined while the setting is off. When the request itself
-     * brought the wallet up ([coldBoot], or a task restored after its process ended, which
-     * [walletWasShown] false marks), the activity also finishes, so the wallet does not stay in front.
+     * @param coldBoot Whether [intent] started the activity.
+     * @param walletWasShown False only in a task restored after its process ended, where the wallet
+     * was not on screen; a cold boot is told by [coldBoot].
      */
     private fun handleDeepLink(
         intent: Intent?,
@@ -325,58 +324,66 @@ open class EudiComponentActivity : FragmentActivity() {
             return
         }
         val deepLink = hasDeepLink(intent?.data)
-        if (deepLink != null && shouldDropIncomingLink(deepLink.type)) {
-            this.intent = Intent()
-            return
+        val isLoggedInWithDocuments = routerHost.userIsLoggedInWithDocuments()
+        val action = if (deepLink != null) {
+            getIncomingLinkAction(
+                type = deepLink.type,
+                coldBoot = coldBoot,
+                isLoggedInWithDocuments = isLoggedInWithDocuments,
+                isLoggedInWithNoDocuments = routerHost.userIsLoggedInWithNoDocuments(),
+                isPresentationScreenInFront = isLoggedInWithDocuments &&
+                        PRESENTATION_LINK_SCREENS.any(routerHost::isScreenInForeground),
+            )
+        } else {
+            when (hasIntentAction(intent)?.type) {
+                IntentType.DC_API -> getIncomingRequestAction(
+                    isDCAPIEnabled = viewModel.isDCAPIEnabled(),
+                    coldBoot = coldBoot,
+                    walletWasShown = walletWasShown,
+                    isLoggedInWithDocuments = isLoggedInWithDocuments,
+                )
+
+                null -> return
+            }
         }
-        deepLink?.let {
-            if (it.type == DeepLinkType.ISSUANCE && !coldBoot) {
-                val link = it.link
+        this.intent = Intent()
+        runIncomingIntentAction(action, intent, deepLink)
+    }
+
+    private fun runIncomingIntentAction(
+        action: IncomingIntentAction,
+        intent: Intent?,
+        deepLink: DeepLinkAction?,
+    ) {
+        when (action) {
+            IncomingIntentAction.DROP -> Unit
+
+            IncomingIntentAction.FINISH -> finish()
+
+            IncomingIntentAction.RESUME_ISSUANCE -> deepLink?.let { link ->
                 runWhenNavigationReady {
-                    handleDeepLinkAction(
-                        routerHost.getNavController(),
-                        link
-                    )
+                    handleDeepLinkAction(routerHost.getNavController(), link)
                 }
-            } else if (
-                it.type == DeepLinkType.CREDENTIAL_OFFER
-                && !routerHost.userIsLoggedInWithDocuments()
-                && routerHost.userIsLoggedInWithNoDocuments()
-            ) {
-                cacheIntent(intent)
-                routerHost.popToIssuanceOnboardingScreen()
-            } else if (it.type == DeepLinkType.OPENID4VP
-                && routerHost.userIsLoggedInWithDocuments()
-                && (routerHost.isScreenInForeground(IssuanceScreens.AddDocument)
-                        || routerHost.isScreenInForeground(IssuanceScreens.DocumentOffer)
-                        || routerHost.isScreenInForeground(DashboardScreens.DocumentDetails))
-            ) {
+            }
+
+            IncomingIntentAction.HAND_TO_SCREEN_IN_FRONT -> deepLink?.let { link ->
                 handleDeepLinkAction(
                     routerHost.getNavController(),
-                    DeepLinkAction(it.link, DeepLinkType.DYNAMIC_PRESENTATION)
+                    link.copy(type = DeepLinkType.DYNAMIC_PRESENTATION)
                 )
-            } else if (it.type != DeepLinkType.ISSUANCE) {
+            }
+
+            IncomingIntentAction.OPEN_ON_ADD_DOCUMENT -> {
                 cacheIntent(intent)
-                if (routerHost.userIsLoggedInWithDocuments()) {
-                    routerHost.popToDashboardScreen()
-                }
+                routerHost.popToIssuanceOnboardingScreen()
             }
-            this.intent = Intent()
-        } ?: hasIntentAction(intent)?.let {
-            when (it.type) {
-                IntentType.DC_API -> {
-                    if (!viewModel.isDCAPIEnabled()) {
-                        this.intent = Intent()
-                        if (shouldFinishOnDeclinedRequest(coldBoot, walletWasShown)) finish()
-                        return
-                    }
-                    cacheIntent(it.intent)
-                    if (routerHost.userIsLoggedInWithDocuments()) {
-                        routerHost.popToDashboardScreen()
-                    }
-                }
+
+            IncomingIntentAction.OPEN_ON_DASHBOARD -> {
+                cacheIntent(intent)
+                routerHost.popToDashboardScreen()
             }
-            this.intent = Intent()
+
+            IncomingIntentAction.KEEP -> cacheIntent(intent)
         }
     }
 }

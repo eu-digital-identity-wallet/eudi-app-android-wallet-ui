@@ -41,20 +41,61 @@ internal fun shouldOpenLaunchIntent(savedInstanceState: Bundle?): Boolean =
     savedInstanceState == null
 
 /**
- * Whether an incoming link of [type] is dropped. A link that starts no wallet flow
- * ([DeepLinkType.EXTERNAL]) passes none of the manifest's filters, so it can only come from an app
- * that addressed the wallet directly; keeping it would let that app have the wallet open any link
- * once the user logs in.
+ * What happens to an incoming link of [type].
+ *
+ * A link that starts no wallet flow ([DeepLinkType.EXTERNAL]) passes none of the manifest's
+ * filters, so it can only come from an app that addressed the wallet directly. It is dropped:
+ * keeping it would let that app have the wallet open any link once the user logs in.
+ *
+ * The link that ends an issuer's sign-in resumes its issuance, which on a [coldBoot] no longer
+ * exists.
+ *
+ * A presentation link goes to the screen in front only when that one listens for it
+ * ([isPresentationScreenInFront]). With any other screen in front the wallet returns to the
+ * dashboard and opens the newest link there, as iOS does.
  */
-internal fun shouldDropIncomingLink(type: DeepLinkType): Boolean = type == DeepLinkType.EXTERNAL
+internal fun getIncomingLinkAction(
+    type: DeepLinkType,
+    coldBoot: Boolean,
+    isLoggedInWithDocuments: Boolean,
+    isLoggedInWithNoDocuments: Boolean,
+    isPresentationScreenInFront: Boolean,
+): IncomingIntentAction = when {
+    type == DeepLinkType.EXTERNAL -> IncomingIntentAction.DROP
+
+    type == DeepLinkType.ISSUANCE ->
+        if (coldBoot) IncomingIntentAction.DROP else IncomingIntentAction.RESUME_ISSUANCE
+
+    isLoggedInWithDocuments ->
+        if (type == DeepLinkType.OPENID4VP && isPresentationScreenInFront) {
+            IncomingIntentAction.HAND_TO_SCREEN_IN_FRONT
+        } else {
+            IncomingIntentAction.OPEN_ON_DASHBOARD
+        }
+
+    type == DeepLinkType.CREDENTIAL_OFFER && isLoggedInWithNoDocuments ->
+        IncomingIntentAction.OPEN_ON_ADD_DOCUMENT
+
+    else -> IncomingIntentAction.KEEP
+}
 
 /**
- * Whether declining a Digital Credential API request also finishes the activity. It does when the
- * request itself brought the wallet up: on a [coldBoot], or in a task restored after its process
- * ended, where the wallet was not [walletWasShown]. A wallet already open stays as it was.
+ * What happens to an incoming Digital Credential API request. It is declined while the setting is
+ * off ([isDCAPIEnabled]). When the request itself brought the wallet up, on a [coldBoot] or in a
+ * task restored after its process ended, where the wallet was not [walletWasShown], the activity
+ * also finishes, so that the wallet does not stay in front. A wallet already open stays as it was.
  */
-internal fun shouldFinishOnDeclinedRequest(coldBoot: Boolean, walletWasShown: Boolean): Boolean =
-    coldBoot || !walletWasShown
+internal fun getIncomingRequestAction(
+    isDCAPIEnabled: Boolean,
+    coldBoot: Boolean,
+    walletWasShown: Boolean,
+    isLoggedInWithDocuments: Boolean,
+): IncomingIntentAction = when {
+    !isDCAPIEnabled && (coldBoot || !walletWasShown) -> IncomingIntentAction.FINISH
+    !isDCAPIEnabled -> IncomingIntentAction.DROP
+    isLoggedInWithDocuments -> IncomingIntentAction.OPEN_ON_DASHBOARD
+    else -> IncomingIntentAction.KEEP
+}
 
 /**
  * What the host activity records once a screen has used the link the task was started with: the task

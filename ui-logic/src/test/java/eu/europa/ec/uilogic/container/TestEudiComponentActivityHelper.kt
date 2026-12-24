@@ -208,26 +208,159 @@ class TestEudiComponentActivityHelper {
     }
 
     @Test
-    fun `Given incoming links, When one starts no wallet flow, Then only that one is dropped`() {
+    fun `Given links of every type, When the wallet is not past login, Then those that start a flow are kept`() {
         // When
-        val dropped = DeepLinkType.entries.filter(::shouldDropIncomingLink)
+        val actions = linkActions()
 
         // Then
-        assertEquals(listOf(DeepLinkType.EXTERNAL), dropped)
+        assertEquals(
+            mapOf(
+                DeepLinkType.OPENID4VP to IncomingIntentAction.KEEP,
+                DeepLinkType.CREDENTIAL_OFFER to IncomingIntentAction.KEEP,
+                DeepLinkType.ISSUANCE to IncomingIntentAction.RESUME_ISSUANCE,
+                DeepLinkType.EXTERNAL to IncomingIntentAction.DROP,
+                DeepLinkType.RQES to IncomingIntentAction.KEEP,
+                DeepLinkType.RQES_DOC_RETRIEVAL to IncomingIntentAction.KEEP,
+            ),
+            actions,
+        )
     }
 
     @Test
-    fun `Given a declined request, When it brought the wallet up, Then the activity finishes, and otherwise not`() {
+    fun `Given links of every type, When the dashboard is open, Then it opens those that start a flow`() {
         // When
-        val coldBoot = shouldFinishOnDeclinedRequest(coldBoot = true, walletWasShown = true)
-        val notShown = shouldFinishOnDeclinedRequest(coldBoot = false, walletWasShown = false)
-        val warmShown = shouldFinishOnDeclinedRequest(coldBoot = false, walletWasShown = true)
+        val actions = linkActions(isLoggedInWithDocuments = true)
 
         // Then
-        assertTrue(coldBoot)
-        assertTrue(notShown)
-        assertFalse(warmShown)
+        assertEquals(
+            mapOf(
+                DeepLinkType.OPENID4VP to IncomingIntentAction.OPEN_ON_DASHBOARD,
+                DeepLinkType.CREDENTIAL_OFFER to IncomingIntentAction.OPEN_ON_DASHBOARD,
+                DeepLinkType.ISSUANCE to IncomingIntentAction.RESUME_ISSUANCE,
+                DeepLinkType.EXTERNAL to IncomingIntentAction.DROP,
+                DeepLinkType.RQES to IncomingIntentAction.OPEN_ON_DASHBOARD,
+                DeepLinkType.RQES_DOC_RETRIEVAL to IncomingIntentAction.OPEN_ON_DASHBOARD,
+            ),
+            actions,
+        )
     }
+
+    @Test
+    fun `Given a screen that listens for presentation links, When it is in front, Then only those links go to it`() {
+        // When
+        val actions = linkActions(
+            isLoggedInWithDocuments = true,
+            isPresentationScreenInFront = true,
+        )
+
+        // Then
+        assertEquals(
+            mapOf(
+                DeepLinkType.OPENID4VP to IncomingIntentAction.HAND_TO_SCREEN_IN_FRONT,
+                DeepLinkType.CREDENTIAL_OFFER to IncomingIntentAction.OPEN_ON_DASHBOARD,
+                DeepLinkType.ISSUANCE to IncomingIntentAction.RESUME_ISSUANCE,
+                DeepLinkType.EXTERNAL to IncomingIntentAction.DROP,
+                DeepLinkType.RQES to IncomingIntentAction.OPEN_ON_DASHBOARD,
+                DeepLinkType.RQES_DOC_RETRIEVAL to IncomingIntentAction.OPEN_ON_DASHBOARD,
+            ),
+            actions,
+        )
+    }
+
+    @Test
+    fun `Given a wallet without documents, When an offer arrives, Then the add-document screen opens it`() {
+        // When
+        val actions = linkActions(isLoggedInWithNoDocuments = true)
+        val withDocuments = linkActions(
+            isLoggedInWithDocuments = true,
+            isLoggedInWithNoDocuments = true,
+        )
+
+        // Then
+        assertEquals(
+            mapOf(
+                DeepLinkType.OPENID4VP to IncomingIntentAction.KEEP,
+                DeepLinkType.CREDENTIAL_OFFER to IncomingIntentAction.OPEN_ON_ADD_DOCUMENT,
+                DeepLinkType.ISSUANCE to IncomingIntentAction.RESUME_ISSUANCE,
+                DeepLinkType.EXTERNAL to IncomingIntentAction.DROP,
+                DeepLinkType.RQES to IncomingIntentAction.KEEP,
+                DeepLinkType.RQES_DOC_RETRIEVAL to IncomingIntentAction.KEEP,
+            ),
+            actions,
+        )
+        assertEquals(
+            IncomingIntentAction.OPEN_ON_DASHBOARD,
+            withDocuments[DeepLinkType.CREDENTIAL_OFFER],
+        )
+    }
+
+    @Test
+    fun `Given a link that started the wallet, When it ends a sign-in, Then it is dropped and the others stay`() {
+        // When
+        val actions = linkActions(coldBoot = true)
+
+        // Then
+        assertEquals(
+            linkActions() + (DeepLinkType.ISSUANCE to IncomingIntentAction.DROP),
+            actions,
+        )
+    }
+
+    @Test
+    fun `Given the Digital Credential API is off, When a request arrives, Then the activity it brought up finishes`() {
+        // When
+        val coldBoot = requestAction(isDCAPIEnabled = false, coldBoot = true)
+        val notShown = requestAction(isDCAPIEnabled = false, walletWasShown = false)
+        val warmShown = requestAction(isDCAPIEnabled = false, isLoggedInWithDocuments = true)
+
+        // Then
+        assertEquals(IncomingIntentAction.FINISH, coldBoot)
+        assertEquals(IncomingIntentAction.FINISH, notShown)
+        assertEquals(IncomingIntentAction.DROP, warmShown)
+    }
+
+    @Test
+    fun `Given the Digital Credential API is on, When a request arrives, Then it is kept until the dashboard opens it`() {
+        // When
+        val coldBoot = requestAction(coldBoot = true)
+        val notShown = requestAction(walletWasShown = false)
+        val withDocuments = requestAction(isLoggedInWithDocuments = true)
+
+        // Then
+        assertEquals(IncomingIntentAction.KEEP, coldBoot)
+        assertEquals(IncomingIntentAction.KEEP, notShown)
+        assertEquals(IncomingIntentAction.OPEN_ON_DASHBOARD, withDocuments)
+    }
+
+    /** What happens to a link of each type an incoming link can have. */
+    private fun linkActions(
+        coldBoot: Boolean = false,
+        isLoggedInWithDocuments: Boolean = false,
+        isLoggedInWithNoDocuments: Boolean = false,
+        isPresentationScreenInFront: Boolean = false,
+    ): Map<DeepLinkType, IncomingIntentAction> = DeepLinkType.entries
+        .minus(DeepLinkType.DYNAMIC_PRESENTATION)
+        .associateWith { type ->
+            getIncomingLinkAction(
+                type = type,
+                coldBoot = coldBoot,
+                isLoggedInWithDocuments = isLoggedInWithDocuments,
+                isLoggedInWithNoDocuments = isLoggedInWithNoDocuments,
+                isPresentationScreenInFront = isPresentationScreenInFront,
+            )
+        }
+
+    private fun requestAction(
+        isDCAPIEnabled: Boolean = true,
+        coldBoot: Boolean = false,
+        walletWasShown: Boolean = true,
+        isLoggedInWithDocuments: Boolean = false,
+    ): IncomingIntentAction = getIncomingRequestAction(
+        isDCAPIEnabled = isDCAPIEnabled,
+        coldBoot = coldBoot,
+        walletWasShown = walletWasShown,
+        isLoggedInWithDocuments = isLoggedInWithDocuments,
+    )
 
     private companion object {
         const val LINK =
