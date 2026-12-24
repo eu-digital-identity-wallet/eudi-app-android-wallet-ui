@@ -97,6 +97,7 @@ import eu.europa.ec.uilogic.component.wrap.WrapIcon
 import eu.europa.ec.uilogic.component.wrap.WrapModalBottomSheet
 import eu.europa.ec.uilogic.component.wrap.WrapSelectableCard
 import eu.europa.ec.uilogic.component.wrap.WrapText
+import eu.europa.ec.uilogic.component.wrap.hide
 import eu.europa.ec.uilogic.component.wrap.rememberWrapModalBottomSheetState
 import eu.europa.ec.uilogic.extension.applyTestTag
 import eu.europa.ec.uilogic.extension.finish
@@ -108,7 +109,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -325,15 +325,9 @@ private fun Content(
                 is Effect.Navigation -> onNavigationRequested(effect)
 
                 is Effect.CloseBottomSheet -> {
-                    coroutineScope.launch {
-                        modalBottomSheetState.hide()
-                    }.invokeOnCompletion {
-                        if (!modalBottomSheetState.isVisible) {
-                            onEventSend(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
-                            onEventSend(Event.BottomSheet.FinishedClosing)
-                        } else {
-                            onEventSend(Event.BottomSheet.UpdateBottomSheetState(isOpen = true))
-                        }
+                    modalBottomSheetState.hide(coroutineScope) {
+                        onEventSend(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+                        onEventSend(Event.BottomSheet.FinishedClosing)
                     }
                 }
 
