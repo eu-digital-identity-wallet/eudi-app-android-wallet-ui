@@ -17,10 +17,13 @@
 package eu.europa.ec.corelogic.controller
 
 import android.content.Intent
+import android.security.keystore.KeyInfo
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.ReaderAuthenticationEnforcement
 import eu.europa.ec.corelogic.config.WalletCoreConfig
+import eu.europa.ec.corelogic.model.ClaimPathDomain
+import eu.europa.ec.corelogic.model.ClaimPathSegment
 import eu.europa.ec.corelogic.model.PresentationSelectionDomain
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
 import eu.europa.ec.eudi.iso18013.transfer.response.Request
@@ -29,6 +32,8 @@ import eu.europa.ec.eudi.iso18013.transfer.response.Response
 import eu.europa.ec.eudi.iso18013.transfer.response.ResponseResult
 import eu.europa.ec.eudi.wallet.EudiWallet
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
+import eu.europa.ec.eudi.wallet.document.IssuedDocument
+import eu.europa.ec.eudi.wallet.document.KeyProtectionState
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -43,6 +48,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -63,19 +69,35 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.multipaz.claim.MdocClaim
 import org.multipaz.credential.Credential
+import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.crypto.SignatureVerificationException
 import org.multipaz.crypto.X509CertChain
 import org.multipaz.document.Document
+import org.multipaz.openid.dcql.DcqlCredentialQuery
+import org.multipaz.presentment.CredentialMatchSource
 import org.multipaz.presentment.CredentialMatchSourceIso18013
+import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
 import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
 import org.multipaz.presentment.CredentialSelection
 import org.multipaz.request.Iso18013RequesterIdentity
 import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.request.Requester
 import org.multipaz.request.RequesterIdentity
+import org.multipaz.securearea.AndroidKeystoreKeyUnlockData
+import org.multipaz.securearea.AndroidKeystoreSecureArea
+import org.multipaz.securearea.KeyUnlockData
 import org.multipaz.trustmanagement.TrustMetadata
 import org.robolectric.RobolectricTestRunner
 import java.net.URI
+import java.security.Key
+import java.security.KeyFactorySpi
+import java.security.KeyPairGenerator
+import java.security.KeyStoreSpi
+import java.security.PrivateKey
+import java.security.Provider
+import java.security.PublicKey
+import java.security.Security
+import java.security.spec.KeySpec
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -109,6 +131,8 @@ class TestWalletCorePresentationController {
 
     private lateinit var closeable: AutoCloseable
 
+    private val androidKeyStoreProvider = FakeAndroidKeyStoreProvider(mockedKeyStore())
+
     @Before
     fun before() {
         closeable = MockitoAnnotations.openMocks(this)
@@ -130,10 +154,12 @@ class TestWalletCorePresentationController {
             walletCore = eudiWallet,
         )
         controller.setConfig(PresentationControllerConfig.Ble(initiator = "initiator"))
+        Security.addProvider(androidKeyStoreProvider)
     }
 
     @After
     fun after() {
+        Security.removeProvider(androidKeyStoreProvider.name)
         controller.stopPresentation()
         closeable.close()
     }
@@ -341,7 +367,8 @@ class TestWalletCorePresentationController {
         runBlocking {
             // Given
             approve(receiveEach(processedRequest()).single())
-            val conflictingMatches = listOf(mockedMatch(), mockedMatch(claimName = "given_name"))
+            val conflictingMatches =
+                listOf(mockedMatch(), mockedMatch(claimNames = listOf("given_name")))
             receiveNext(processedRequest(matches = conflictingMatches))
 
             // When
@@ -421,6 +448,228 @@ class TestWalletCorePresentationController {
             assertEquals(SendRequestedDocumentsPartialState.Failure(error = "failed"), failed)
             assertEquals(SendRequestedDocumentsPartialState.RequestSent, sent)
             verify(eudiWallet).sendResponse(any())
+        }
+
+    @Test
+    fun `Given the user kept one of two claims, When the documents are sent, Then only that claim is sent`() =
+        runBlocking {
+            // Given
+            val match = mockedMatch(claimNames = listOf("family_name", "birth_date"))
+            val request = processedRequest(matches = listOf(match))
+            val familyName = listOf(ClaimPathSegment.Key("family_name"))
+            approve(receiveEach(request).single()) { claim -> claim.segments == familyName }
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(SendRequestedDocumentsPartialState.RequestSent, sent)
+            val sentMatch = sentSelection(request).matches.single()
+            assertEquals(
+                listOf("family_name"),
+                sentMatch.claims.keys.map { (it as MdocRequestedClaim).dataElementName },
+            )
+            assertSame(match.source, sentMatch.source)
+            assertSame(match.transactionData, sentMatch.transactionData)
+        }
+
+    @Test
+    fun `Given a request for two documents, When the user keeps one, Then only that document is sent`() =
+        runBlocking {
+            // Given
+            val request = processedRequest(
+                matches = listOf(
+                    mockedMatch(documentId = "first", credentialId = "firstCredential"),
+                    mockedMatch(documentId = "second", credentialId = "secondCredential"),
+                ),
+            )
+            approve(receiveEach(request).single())
+            controller.updateRequestedDocuments(
+                controller.disclosedDocuments?.filter { it.documentId == "second" }
+            )
+
+            // When
+            controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(
+                listOf("second"),
+                sentSelection(request).matches.map { it.credential.document.identifier },
+            )
+        }
+
+    @Test
+    fun `Given a choice the request does not contain, When the documents are sent, Then nothing is sent`() =
+        runBlocking {
+            // Given
+            val request = processedRequest()
+            approve(receiveEach(request).single())
+            controller.updateRequestedDocuments(
+                controller.disclosedDocuments?.map { it.copy(credentialId = "other") }
+            )
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(
+                SendRequestedDocumentsPartialState.Failure(
+                    error = "No stored match for selection (documentId=document, " +
+                            "credentialId=other, queryId=null)",
+                ),
+                sent,
+            )
+            verify(request, never()).generateResponse(any(), any())
+            verify(eudiWallet, never()).sendResponse(any())
+        }
+
+    @Test
+    fun `Given one credential that answers two queries, When the documents are sent, Then each query gets its own claims`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            val request = processedRequest(
+                matches = listOf(
+                    mockedMatch(claimNames = listOf("family_name"), source = mockedQuery("name")),
+                    mockedMatch(claimNames = listOf("birth_date"), source = mockedQuery("birth")),
+                ),
+            )
+            approve(receiveEach(request).single())
+
+            // When
+            controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(
+                mapOf("name" to listOf("family_name"), "birth" to listOf("birth_date")),
+                sentSelection(request).matches.associate { match ->
+                    (match.source as CredentialMatchSourceOpenID4VP).credentialQuery.id to
+                            match.claims.keys.map { (it as MdocRequestedClaim).dataElementName }
+                },
+            )
+        }
+
+    @Test
+    fun `Given the same match in two combinations, When the request arrives, Then it reaches consent`() {
+        // Given
+        val combinations = List(2) { CredentialSelection(matches = listOf(mockedMatch())) }
+        val request = processedRequest()
+        whenever(request.presentmentSelections).thenReturn(combinations)
+
+        // When
+        val state = receiveEach(request).single()
+
+        // Then
+        assertTrue("state was $state", state is TransferEventPartialState.RequestReceived)
+    }
+
+    @Test
+    fun `Given keys that need no authentication, When the key unlock is checked, Then the request is ready to be sent`() =
+        runBlocking {
+            // Given
+            mockKeyProtection(userAuthenticationRequired = false)
+            approve(receiveEach(processedRequest()).single())
+
+            // When
+            val states = controller.checkForKeyUnlock().toList()
+
+            // Then
+            assertEquals(listOf(CheckKeyUnlockPartialState.RequestIsReadyToBeSent), states)
+        }
+
+    @Test
+    fun `Given one credential that answers two queries, When the key unlock is checked, Then the user is asked once`() =
+        runBlocking {
+            // Given
+            controller.setConfig(remoteConfig)
+            mockKeyProtection(userAuthenticationRequired = true)
+            mockStoredKey(documentId = "document", keyAlias = "key")
+            val request = processedRequest(
+                matches = listOf(
+                    mockedMatch(source = mockedQuery("first")),
+                    mockedMatch(source = mockedQuery("second")),
+                ),
+            )
+            approve(receiveEach(request).single())
+
+            // When
+            val state = controller.checkForKeyUnlock().toList().single()
+
+            // Then
+            val prompt = (state as CheckKeyUnlockPartialState.UserAuthenticationRequired)
+                .authenticationData
+                .single()
+            prompt.onAuthenticationSuccess()
+            controller.sendRequestedDocuments()
+            assertEquals(mapOf("credential" to "key"), sentKeyAliases(request))
+        }
+
+    @Test
+    fun `Given two credentials, When the user authenticates for each, Then each one is sent with its own unlock data`() =
+        runBlocking {
+            // Given
+            mockKeyProtection(userAuthenticationRequired = true)
+            mockStoredKey(documentId = "first", keyAlias = "firstKey")
+            mockStoredKey(documentId = "second", keyAlias = "secondKey")
+            val request = processedRequest(
+                matches = listOf(
+                    mockedMatch(documentId = "first", credentialId = "firstCredential"),
+                    mockedMatch(documentId = "second", credentialId = "secondCredential"),
+                ),
+            )
+            approve(receiveEach(request).single())
+            val state = controller.checkForKeyUnlock().toList().single()
+
+            // When
+            (state as CheckKeyUnlockPartialState.UserAuthenticationRequired)
+                .authenticationData
+                .forEach { it.onAuthenticationSuccess() }
+            controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(
+                mapOf("firstCredential" to "firstKey", "secondCredential" to "secondKey"),
+                sentKeyAliases(request),
+            )
+        }
+
+    @Test
+    fun `Given an authentication for an earlier attempt, When the key unlock is checked again, Then its unlock data is not used`() =
+        runBlocking {
+            // Given
+            mockKeyProtection(userAuthenticationRequired = true)
+            mockStoredKey(documentId = "document", keyAlias = "key")
+            val request = processedRequest()
+            approve(receiveEach(request).single())
+            val state = controller.checkForKeyUnlock().toList().single()
+            (state as CheckKeyUnlockPartialState.UserAuthenticationRequired)
+                .authenticationData
+                .single()
+                .onAuthenticationSuccess()
+
+            // When
+            controller.checkForKeyUnlock().toList()
+            controller.sendRequestedDocuments()
+
+            // Then
+            assertTrue(sentKeyAliases(request).isEmpty())
+        }
+
+    @Test
+    fun `Given a document that is no longer in the wallet, When the key unlock is checked, Then it fails`() =
+        runBlocking {
+            // Given
+            mockKeyProtection(userAuthenticationRequired = true)
+            approve(receiveEach(processedRequest()).single())
+
+            // When
+            val states = controller.checkForKeyUnlock().toList()
+
+            // Then
+            assertEquals(
+                listOf(CheckKeyUnlockPartialState.Failure(error = "Document not found")),
+                states,
+            )
         }
 
     @Test
@@ -1220,8 +1469,14 @@ class TestWalletCorePresentationController {
         )
     }
 
-    /** Approves everything [received] asks for, as the request screen does when it shows it. */
-    private fun approve(received: TransferEventPartialState) {
+    /**
+     * Approves the claims of [received] that [isKept] keeps; everything it asks for by default, as
+     * the request screen does when it shows it.
+     */
+    private fun approve(
+        received: TransferEventPartialState,
+        isKept: (ClaimPathDomain) -> Boolean = { true },
+    ) {
         val matches = (received as TransferEventPartialState.RequestReceived)
             .combinationsDomain
             .single()
@@ -1234,32 +1489,86 @@ class TestWalletCorePresentationController {
                     documentId = match.documentId,
                     credentialId = match.credentialId,
                     queryId = match.queryId,
-                    selectedClaims = match.requestedClaims.toSet(),
+                    selectedClaims = match.requestedClaims.filter(isKept).toSet(),
                 )
             }
         )
     }
 
-    /** The same document each time, so that only the request tells two approvals apart. */
+    /** What the controller handed to [request] as the user's choice. */
+    private suspend fun sentSelection(
+        request: RequestProcessor.ProcessedRequest.Success,
+    ): CredentialSelection {
+        val selection = argumentCaptor<CredentialSelection>()
+        verify(request).generateResponse(selection.capture(), any())
+        return selection.firstValue
+    }
+
+    /** The key that the unlock data handed to [request] opens, by credential. */
+    private suspend fun sentKeyAliases(
+        request: RequestProcessor.ProcessedRequest.Success,
+    ): Map<String, String> {
+        val keyUnlockData = argumentCaptor<Map<String, KeyUnlockData>>()
+        verify(request).generateResponse(any(), keyUnlockData.capture())
+        return keyUnlockData.firstValue.mapValues { (_, unlockData) ->
+            (unlockData as AndroidKeystoreKeyUnlockData).alias
+        }
+    }
+
+    /** Stores a document whose current credential is bound to [keyAlias] of the Keystore. */
+    private suspend fun mockStoredKey(documentId: String, keyAlias: String) {
+        val mockedSecureArea = mock<AndroidKeystoreSecureArea>()
+        val mockedCredential = mock<SecureAreaBoundCredential> {
+            on { secureArea } doReturn mockedSecureArea
+            on { alias } doReturn keyAlias
+        }
+        val mockedDocument = mock<IssuedDocument>()
+        whenever(mockedDocument.findCredential(anyOrNull())).thenReturn(mockedCredential)
+        whenever(eudiWallet.getDocumentById(documentId)).thenReturn(mockedDocument)
+    }
+
+    private fun mockKeyProtection(userAuthenticationRequired: Boolean) {
+        whenever(eudiWallet.keyProtectionState).thenReturn(
+            KeyProtectionState(
+                userAuthenticationRequired = userAuthenticationRequired,
+                useStrongBox = false,
+            )
+        )
+    }
+
+    private fun mockedKeyStore(): KeyStoreSpi {
+        val key = KeyPairGenerator.getInstance("EC").generateKeyPair().private
+        return mock { on { engineGetKey(any(), anyOrNull()) } doReturn key }
+    }
+
+    private fun mockedQuery(id: String) = CredentialMatchSourceOpenID4VP(
+        credentialQuery = mock<DcqlCredentialQuery> { on { this.id } doReturn id }
+    )
+
+    /** The same document by default, so that only the request tells two approvals apart. */
     private fun mockedMatch(
-        claimName: String = "family_name",
+        claimNames: List<String> = listOf("family_name"),
+        documentId: String = "document",
+        credentialId: String = "credential",
+        source: CredentialMatchSource = CredentialMatchSourceIso18013(docRequest = mock()),
     ): CredentialPresentmentSetOptionMemberMatch {
-        val mockedDocument = mock<Document> { on { identifier } doReturn "document" }
+        val mockedDocument = mock<Document> { on { identifier } doReturn documentId }
         val mockedCredential = mock<Credential> {
             on { document } doReturn mockedDocument
-            on { identifier } doReturn "credential"
+            on { identifier } doReturn credentialId
         }
-        val requestedClaim = MdocRequestedClaim(
-            docType = "eu.europa.ec.eudi.pid.1",
-            namespaceName = "eu.europa.ec.eudi.pid.1",
-            dataElementName = claimName,
-            intentToRetain = false,
-        )
 
         return CredentialPresentmentSetOptionMemberMatch(
             credential = mockedCredential,
-            claims = mapOf(requestedClaim to mock<MdocClaim>()),
-            source = CredentialMatchSourceIso18013(docRequest = mock()),
+            claims = claimNames.associate { claimName ->
+                MdocRequestedClaim(
+                    docType = "eu.europa.ec.eudi.pid.1",
+                    namespaceName = "eu.europa.ec.eudi.pid.1",
+                    dataElementName = claimName,
+                    intentToRetain = false,
+                ) to mock<MdocClaim>()
+            },
+            source = source,
             transactionData = emptyList(),
             transactionUserInput = emptyMap(),
         )
@@ -1293,6 +1602,42 @@ class TestWalletCorePresentationController {
         whenever(request.getOrThrow()).thenReturn(request)
 
         return request
+    }
+
+    /**
+     * The Android Keystore, which does not exist under Robolectric, as far as reading a signing key
+     * needs it: [keyStore] holds the key, which the user unlocks for a period of time.
+     */
+    private class FakeAndroidKeyStoreProvider(
+        private val keyStore: KeyStoreSpi,
+    ) : Provider("AndroidKeyStore", 1.0, "Test") {
+
+        override fun getService(type: String, algorithm: String): Service? = when (type) {
+            "KeyStore" -> service(type, algorithm, keyStore)
+            "KeyFactory" -> service(type, algorithm, FakeKeyFactory())
+            else -> null
+        }
+
+        private fun service(type: String, algorithm: String, instance: Any) =
+            object : Service(this, type, algorithm, instance.javaClass.name, null, null) {
+                override fun newInstance(constructorParameter: Any?): Any = instance
+
+                override fun supportsParameter(parameter: Any?): Boolean = true
+            }
+    }
+
+    private class FakeKeyFactory : KeyFactorySpi() {
+
+        override fun <T : KeySpec> engineGetKeySpec(key: Key, keySpec: Class<T>): T? =
+            keySpec.cast(
+                mock<KeyInfo> { on { userAuthenticationValidityDurationSeconds } doReturn 30 }
+            )
+
+        override fun engineGeneratePublic(keySpec: KeySpec): PublicKey? = null
+
+        override fun engineGeneratePrivate(keySpec: KeySpec): PrivateKey? = null
+
+        override fun engineTranslateKey(key: Key): Key = key
     }
 
     private companion object {
