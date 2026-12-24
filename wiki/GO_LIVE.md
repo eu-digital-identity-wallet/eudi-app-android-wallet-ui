@@ -556,8 +556,9 @@ belong in the history of your wallet.
   requests from an unknown sender.
 * Decide which browsers may name the website that asks (`withPrivilegedAllowlist`).
 * Decide what Android may learn about the documents (`withRegisteredData`). The reference build gives Android
-  every attribute with its value. `TYPES_ONLY` gives it none. According to Wallet Core, the specifications of
-  Implementing Regulation (EU) 2026/1731 ask for `TYPES_ONLY`.
+  their types, but not the user's attributes (`TYPES_ONLY`). According to Wallet Core, this follows the
+  specifications of Implementing Regulation (EU) 2026/1731. `TYPES_AND_ATTRIBUTES` gives Android every attribute
+  with its value.
 * Keep the user's switch in Settings.
 * Test every Android version and browser you support.
 
