@@ -17,9 +17,14 @@
 package eu.europa.ec.uilogic.container
 
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ProcessLifecycleOwner
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.clearInvocations
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.robolectric.Robolectric
@@ -41,5 +46,26 @@ class TestSessionLockHelper {
 
         // Then
         verify(sessionController).onCoveredByOtherScreen()
+    }
+
+    /** No activity of the wallet takes part, because Android may have destroyed it by then. */
+    @Test
+    fun `Given the observers are registered, When the app goes to the background and returns, Then the session is told both times`() {
+        // Given
+        registerSessionLockObservers(RuntimeEnvironment.getApplication(), sessionController)
+        val appLifecycle = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+        appLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        clearInvocations(sessionController)
+
+        // When
+        appLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        appLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+
+        // Then
+        inOrder(sessionController) {
+            verify(sessionController).onBackground()
+            verify(sessionController).onForeground()
+        }
+        appLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
     }
 }

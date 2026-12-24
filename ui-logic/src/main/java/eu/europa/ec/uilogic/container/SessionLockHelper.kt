@@ -25,10 +25,12 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
 
 /**
- * Records, for the session lock, when the whole app goes to the background, and when another
- * screen of the app covers the wallet's own. Call it once, from `Application.onCreate`.
+ * Records, for the session lock, when the whole app goes to the background and returns, and when
+ * another screen of the app covers the wallet's own. Call it once, from `Application.onCreate`.
  * `ProcessLifecycleOwner` reports the stop about 700 ms after the last activity stops, by which
- * time that activity may already be destroyed, so the observer must not belong to an activity.
+ * time that activity may already be destroyed, so the observer must not belong to an activity. For
+ * the same reason the lock on return is applied here too: Android may have destroyed the wallet's
+ * activity below the screen that covers it.
  */
 fun registerSessionLockObservers(
     application: Application,
@@ -36,6 +38,10 @@ fun registerSessionLockObservers(
 ) {
     ProcessLifecycleOwner.get().lifecycle.addObserver(
         object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                sessionController.onForeground()
+            }
+
             override fun onStop(owner: LifecycleOwner) {
                 sessionController.onBackground()
             }
@@ -46,14 +52,19 @@ fun registerSessionLockObservers(
 
 /**
  * Tells [sessionController] when an activity other than the wallet's own, such as the RQES SDK's
- * signing screens, comes to the front. The wallet's activity reports its own return.
+ * signing screens, comes to the front. The wallet's activity reports its own return. If the wallet
+ * has locked while such a screen covered it, for example when the user returns from the recent apps
+ * after a long time, the screen is closed, so that the user sees the login.
  */
 internal class OtherScreenObserver(
     private val sessionController: SessionController,
 ) : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityResumed(activity: Activity) {
-        if (activity !is EudiComponentActivity) {
+        if (activity is EudiComponentActivity) return
+        if (sessionController.isCoveredByOtherScreen && !sessionController.isUnlocked) {
+            activity.finish()
+        } else {
             sessionController.onCoveredByOtherScreen()
         }
     }
