@@ -818,7 +818,7 @@ trust.
 
 Removing a document also deletes the app's records about it, except the transaction history. **Reset
 wallet** deletes the documents and their keys, the history, the PIN, the settings, the logs and the cached
-files.
+files. It also ends a signing that is still open.
 
 * Every store you add must be covered by both. Delete records about one document in
   `deleteLocalDocumentMetadata` (`WalletCoreDocumentsControllerImpl`), and everything else in
@@ -830,6 +830,9 @@ files.
   recognise the installation. Freed pages in Wallet Core's storage files also remain for a while. If this
   is not acceptable, tell users to clear the app's data in the Android settings, or delete these files in
   the reset.
+* The signing SDK keeps an open signing in memory until it ends, a new one starts, the wallet is reset or
+  the app restarts. Until then the answer that the signing service still owes can continue it, also after a
+  lock.
 * Say in the privacy notice how users can ask issuers, verifiers and the wallet provider to delete their
   data.
 
@@ -1091,6 +1094,7 @@ Test cases:
 | Screen | Screenshot, recording and recent-apps preview | No content is visible. |
 | Reset | **Reset wallet** | The wallet starts as new. No background work runs before the next login. |
 | Reset | Reset during a renewal | The reset waits. If the renewal takes too long, the reset fails and nothing is deleted. |
+| Reset | **Reset wallet** while the signing service is open in the browser, then approve there | No signing screen opens. The wallet stays as new. |
 | Reset | A reset that fails at a later step | An error is shown, background work continues, and a second reset can finish. |
 | Update | From your last release | Documents, history and settings are still there. |
 

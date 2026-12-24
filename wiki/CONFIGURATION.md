@@ -745,7 +745,7 @@ What the wallet does with a link:
 * A link that arrives while the wallet is locked opens after login. The return from an issuer is the
   exception: if the wallet locks during the sign-in, the user starts the issuance again.
 * A return from a signing service is used only when its host and path match, and when it carries both
-  `code` and `state`.
+  `code` and `state`. The signing SDK uses only the one it waits for.
 * A link that arrives during **Reset wallet** is dropped.
 
 ### Add a scheme for credential offers

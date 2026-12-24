@@ -60,6 +60,7 @@ import eu.europa.ec.corelogic.worker.RevocationWorkManager
 import eu.europa.ec.corelogic.worker.WalletWorkScheduler
 import eu.europa.ec.corelogic.worker.WalletWorkSchedulerImpl
 import eu.europa.ec.eudi.rqes.core.RqesSigningLogger
+import eu.europa.ec.eudi.rqesui.infrastructure.EudiRQESUi
 import eu.europa.ec.eudi.wallet.EudiWallet
 import eu.europa.ec.eudi.wallet.dcapi.registration.DefaultDCAPIRegistration
 import eu.europa.ec.eudi.wallet.transactionLogging.DefaultTransactionLogManager
@@ -324,6 +325,7 @@ fun provideWalletCoreResetController(
     resetStatus = walletResetStatus,
     stopBackgroundWork = { walletWorkScheduler.stop() },
     scheduleBackgroundWork = { walletWorkScheduler.schedule() },
+    endSigning = { EudiRQESUi.reset() },
     clearTransactionLogs = { walletCoreTransactionLogController.deleteAllTransactionLogs() },
     clearDatabase = {
         databaseEraser.clearAllTables()

@@ -120,6 +120,7 @@ class TestWalletCoreResetController {
                     "delete mdl",
                     "delete pid",
                     "clear registry",
+                    "end signing",
                     "clear history",
                     "clear database",
                     "clear prefs",
@@ -292,6 +293,7 @@ class TestWalletCoreResetController {
                     "stop work",
                     "hold registry",
                     "clear registry",
+                    "end signing",
                     "clear history",
                     "schedule work"
                 ), steps
@@ -373,6 +375,25 @@ class TestWalletCoreResetController {
         }
     }
 
+    /** The history stays, because the signing could still write its entry. */
+    @Test
+    fun `Given a signing that cannot be ended, When the wallet is reset, Then the history is not cleared and a failure is returned`() {
+        coroutineRule.runTest {
+            // Given
+            givenDocuments(emptyList(), mainPid = null)
+
+            // When
+            val result =
+                buildController(endSigning = { throw IllegalStateException("signing error") })
+                    .resetWallet()
+
+            // Then
+            assertEquals(ResetWalletPartialState.Failure(errorMessage = "error"), result)
+            assertFalse("clear history" in steps)
+            assertEquals("schedule work", steps.last())
+        }
+    }
+
     private fun givenDocuments(documents: List<Document>, mainPid: IssuedDocument?) {
         storedDocuments.clear()
         storedDocuments.addAll(documents)
@@ -390,6 +411,7 @@ class TestWalletCoreResetController {
 
     private fun buildController(
         stopBackgroundWork: suspend () -> Boolean = { steps.add("stop work"); true },
+        endSigning: () -> Unit = { steps.add("end signing") },
         clearTransactionLogs: suspend () -> Unit = { steps.add("clear history") },
         clearDatabase: () -> Unit = { steps.add("clear database") },
         deleteLogFiles: () -> Unit = { steps.add("delete logs") },
@@ -404,6 +426,7 @@ class TestWalletCoreResetController {
         resetStatus = resetStatus,
         stopBackgroundWork = stopBackgroundWork,
         scheduleBackgroundWork = scheduleBackgroundWork,
+        endSigning = endSigning,
         clearTransactionLogs = clearTransactionLogs,
         clearDatabase = clearDatabase,
         deleteLogFiles = deleteLogFiles,
