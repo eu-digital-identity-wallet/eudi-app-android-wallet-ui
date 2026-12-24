@@ -18,7 +18,9 @@ package eu.europa.ec.dashboardfeature.interactor
 
 import android.content.Context
 import android.net.Uri
+import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.dashboardfeature.ui.document_sign.model.DocumentSignButtonUi
+import eu.europa.ec.eudi.rqesui.domain.entities.error.EudiRQESUiError
 import eu.europa.ec.eudi.rqesui.infrastructure.DocumentUri
 import eu.europa.ec.eudi.rqesui.infrastructure.EudiRQESUi
 import eu.europa.ec.resourceslogic.R
@@ -28,19 +30,39 @@ import eu.europa.ec.uilogic.component.ListItemDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
 import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
 
+sealed class DocumentSignInteractorLaunchPartialState {
+    data object Success : DocumentSignInteractorLaunchPartialState()
+    data class Failure(val errorMessage: String) : DocumentSignInteractorLaunchPartialState()
+}
+
 interface DocumentSignInteractor {
-    fun launchRqesSdk(context: Context, uri: Uri)
+
+    /**
+     * Hands the chosen document to the signing SDK, which opens its own screens. The SDK refuses a
+     * document without a file name, and the app that offers the document may give none.
+     */
+    fun launchRqesSdk(context: Context, uri: Uri): DocumentSignInteractorLaunchPartialState
     fun getItemUi(): DocumentSignButtonUi
 }
 
 class DocumentSignInteractorImpl(
     private val resourceProvider: ResourceProvider,
+    private val logController: LogController,
 ) : DocumentSignInteractor {
 
-    override fun launchRqesSdk(context: Context, uri: Uri) {
+    override fun launchRqesSdk(
+        context: Context,
+        uri: Uri,
+    ): DocumentSignInteractorLaunchPartialState = try {
         EudiRQESUi.initiate(
             context = context,
             documentUri = DocumentUri(uri)
+        )
+        DocumentSignInteractorLaunchPartialState.Success
+    } catch (e: EudiRQESUiError) {
+        logController.e(javaClass.simpleName, e)
+        DocumentSignInteractorLaunchPartialState.Failure(
+            errorMessage = resourceProvider.getString(R.string.document_sign_open_failed)
         )
     }
 

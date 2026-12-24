@@ -21,6 +21,7 @@ import eu.europa.ec.corelogic.model.DocumentCategory
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.toDocumentCategory
 import eu.europa.ec.corelogic.provider.RegistrationCheckProvider
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIRegisteredData
 import eu.europa.ec.resourceslogic.provider.ResourceProviderImpl
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -60,18 +61,35 @@ class TestWalletCoreConfig {
             BuildConfig.HAIP_OPENID4VP_SCHEME,
             BuildConfig.EU_EAAP_OPENID4VP_SCHEME
         )
-        val registrationCheckProvider: RegistrationCheckProvider = mock {
-            on { isEnabled() } doReturn false
-        }
-        val walletCoreConfig = WalletCoreConfigImpl(
-            registrationCheckProvider = registrationCheckProvider,
-            resourceProvider = ResourceProviderImpl(RuntimeEnvironment.getApplication())
-        )
+        val walletCoreConfig = buildWalletCoreConfig()
 
         // When
         val accepted = walletCoreConfig.config.openId4VpConfig?.schemes.orEmpty().toSet()
 
         // Then
         assertEquals(registered, accepted)
+    }
+
+    /** Android is told the types of the documents, never what is in them. */
+    @Test
+    fun `Given the reference configuration, When documents are registered for the Digital Credential API, Then only their types are given to Android`() {
+        // Given
+        val walletCoreConfig = buildWalletCoreConfig()
+
+        // When
+        val registeredData = walletCoreConfig.config.dcapiConfig?.registeredData
+
+        // Then
+        assertEquals(DCAPIRegisteredData.TYPES_ONLY, registeredData)
+    }
+
+    private fun buildWalletCoreConfig(): WalletCoreConfig {
+        val registrationCheckProvider: RegistrationCheckProvider = mock {
+            on { isEnabled() } doReturn false
+        }
+        return WalletCoreConfigImpl(
+            registrationCheckProvider = registrationCheckProvider,
+            resourceProvider = ResourceProviderImpl(RuntimeEnvironment.getApplication())
+        )
     }
 }

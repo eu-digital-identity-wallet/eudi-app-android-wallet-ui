@@ -31,6 +31,7 @@ import eu.europa.ec.eudi.openid4vci.CredentialReusePolicies
 import eu.europa.ec.eudi.openid4vci.EudiReusePolicyType
 import eu.europa.ec.eudi.wallet.EudiWalletConfig
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIRegisteredData
 import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings.CredentialPolicy
 import eu.europa.ec.eudi.wallet.document.KeyProtectionPolicy
 import eu.europa.ec.eudi.wallet.issue.openid4vci.OpenId4VciManager
@@ -99,6 +100,7 @@ internal class WalletCoreConfigImpl(
                             DCAPIProtocol.ISO_MDOC,
                             DCAPIProtocol.OPENID4VP_V1_SIGNED,
                         )
+                        withRegisteredData(DCAPIRegisteredData.TYPES_ONLY)
                     }
 
                     configureEtsiTrust {

@@ -651,7 +651,6 @@ class TestTransactionHistoryInteractor {
                 // Then
                 assertEquals(TransactionHistoryInteractorPartialState.Loading, awaitItem())
                 assertTrue(awaitItem() is TransactionHistoryInteractorPartialState.Success)
-                cancelAndIgnoreRemainingEvents()
             }
             observationStopped.await()
             verify(resourceProvider, never()).genericErrorMessage()

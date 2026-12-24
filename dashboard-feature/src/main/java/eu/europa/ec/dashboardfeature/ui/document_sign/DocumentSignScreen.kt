@@ -16,6 +16,7 @@
 
 package eu.europa.ec.dashboardfeature.ui.document_sign
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -124,9 +125,11 @@ private fun Content(
         effectFlow.onEach { effect ->
             when (effect) {
                 is Effect.Navigation.Pop -> onNavigationRequested(effect)
-                is Effect.OpenDocumentSelection -> selectPdfLauncher.launch(
-                    effect.selection.toTypedArray()
-                )
+                is Effect.OpenDocumentSelection -> try {
+                    selectPdfLauncher.launch(effect.selection.toTypedArray())
+                } catch (_: ActivityNotFoundException) {
+                    onEventSend(Event.DocumentSelectionUnavailable)
+                }
             }
         }.collect()
     }
