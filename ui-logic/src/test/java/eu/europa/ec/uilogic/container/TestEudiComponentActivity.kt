@@ -18,6 +18,7 @@ package eu.europa.ec.uilogic.container
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import androidx.navigation.NavHostController
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
@@ -28,6 +29,9 @@ import eu.europa.ec.corelogic.controller.WalletResetStatus
 import eu.europa.ec.corelogic.provider.DCAPISettingProvider
 import eu.europa.ec.corelogic.util.CoreActions
 import eu.europa.ec.uilogic.config.ConfigUILogic
+import eu.europa.ec.uilogic.extension.cacheUri
+import eu.europa.ec.uilogic.extension.getPendingIntent
+import eu.europa.ec.uilogic.extension.getPendingUri
 import eu.europa.ec.uilogic.navigation.DashboardScreens
 import eu.europa.ec.uilogic.navigation.IssuanceScreens
 import eu.europa.ec.uilogic.navigation.RouterHost
@@ -106,6 +110,7 @@ class TestEudiComponentActivity {
         whenever(walletResetStatus.isResetting).thenReturn(isResetting)
         whenever(sessionController.isUnlocked).thenReturn(true)
         whenever(routerHost.isNavigationReady()).thenReturn(true)
+        whenever(configUILogic.issuanceScreenIdentifier).thenReturn(IssuanceScreens.AddDocument)
         val navController: NavHostController = mock {
             on { context } doReturn RuntimeEnvironment.getApplication()
         }
@@ -185,14 +190,12 @@ class TestEudiComponentActivity {
         // Given
         activityViewModel.onFlowStart()
         whenever(routerHost.userIsLoggedInWithNoDocuments()).thenReturn(true)
-        val offer =
-            Intent(Intent.ACTION_VIEW, Uri.parse("openid-credential-offer://?credential_offer=1"))
 
         // When
-        activity.newIntent(offer)
+        activity.newIntent(mockedOffer)
 
         // Then
-        assertSame(offer, activity.get().getCachedIntent())
+        assertSame(mockedOffer, activity.get().getCachedIntent())
         verify(routerHost).popToIssuanceOnboardingScreen()
     }
 
@@ -243,8 +246,8 @@ class TestEudiComponentActivity {
     }
 
     /**
-     * 1. The Digital Credential API is off, and a request reaches a task that Android restores after
-     * it had closed the wallet.
+     * 1. The Digital Credential API is off, and a request reaches a task that Android restores
+     * after it had closed the wallet.
      * 2. The first screen appears.
      *
      * Expected result:
@@ -281,6 +284,280 @@ class TestEudiComponentActivity {
         verify(routerHost, never()).popToDashboardScreen()
     }
 
+    /**
+     * 1. A request is open, and Android recreates the activity in the background, for example
+     * because the device changes to dark mode.
+     * 2. A new presentation link brings the wallet to the front, before its first screen appears.
+     *
+     * Expected result:
+     * The new request opens, not the older one that is on the restored screen.
+     */
+    @Test
+    fun `Given a recreated activity, When a link arrives before its first screen, Then the dashboard opens it`() {
+        // Given
+        recreateActivity()
+
+        // When
+        activity.newIntent(mockedPresentationIntent)
+        showRestoredScreen()
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        verify(routerHost).popToDashboardScreen()
+        assertSame(mockedPresentationIntent, activity.get().getCachedIntent())
+    }
+
+    /**
+     * 1. The dashboard is open, and Android recreates the activity in the background.
+     * 2. A link arrives before the first screen, and the dashboard opens it when it resumes.
+     *
+     * Expected result:
+     * The link opens once.
+     */
+    @Test
+    fun `Given a recreated activity on the dashboard, When the dashboard has opened the link, Then it does not open again`() {
+        // Given
+        recreateActivity()
+        activity.newIntent(mockedPresentationIntent)
+        showRestoredScreen()
+
+        // When
+        val dashboardIntent = activity.get().getPendingIntent()
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        assertSame(mockedPresentationIntent, dashboardIntent)
+        assertNull(activity.get().getCachedIntent())
+        verify(routerHost, never()).popToDashboardScreen()
+    }
+
+    /**
+     * 1. Document details, an offer or "Add document" is open, and Android recreates the activity
+     * in the background.
+     * 2. A presentation link arrives, and the restored screen resumes and asks for a kept link. It
+     * opens only a few kinds, and forgets the others.
+     *
+     * Expected result:
+     * The screen does not get the link when it resumes, but right after, as in an open wallet.
+     */
+    @Test
+    fun `Given a recreated activity on a listening screen, When a link arrives before it appears, Then the screen gets it once`() {
+        // Given
+        whenever(routerHost.isScreenInForeground(IssuanceScreens.AddDocument)).thenReturn(true)
+        recreateActivity()
+
+        // When
+        activity.newIntent(mockedPresentationIntent)
+        showRestoredScreen()
+        val screenUri = activity.get().getPendingUri()
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        assertNull(screenUri)
+        assertEquals(listOf(CoreActions.VCI_DYNAMIC_PRESENTATION), broadcastActions())
+        assertNull(activity.get().getCachedIntent())
+    }
+
+    @Test
+    fun `Given a recreated activity on a listening screen, When a website asks before it appears, Then the dashboard opens it`() {
+        // Given
+        runBlocking { whenever(dcapiSettingProvider.isEnabled()).thenReturn(true) }
+        whenever(routerHost.isScreenInForeground(DashboardScreens.DocumentDetails)).thenReturn(true)
+        recreateActivity()
+
+        // When
+        activity.newIntent(mockedCredentialRequest)
+        showRestoredScreen()
+        val screenUri = activity.get().getPendingUri()
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        assertNull(screenUri)
+        verify(routerHost).popToDashboardScreen()
+        assertSame(mockedCredentialRequest, activity.get().getCachedIntent())
+    }
+
+    @Test
+    fun `Given a recreated activity on add document, When an offer arrives before it appears, Then add document gets it once`() {
+        // Given
+        recreateActivity()
+        activity.newIntent(mockedOffer)
+        showRestoredScreenWithoutDocuments()
+        whenever(routerHost.isScreenInForeground(IssuanceScreens.AddDocument)).thenReturn(true)
+
+        // When
+        val screenUri = activity.get().getPendingUri()
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        assertEquals(mockedOffer.data, screenUri)
+        assertNull(activity.get().getCachedIntent())
+        verify(routerHost, never()).popToIssuanceOnboardingScreen()
+    }
+
+    /**
+     * 1. The wallet has no documents, an offer is open, and Android recreates the activity in the
+     * background.
+     * 2. A second offer arrives, and the restored offer resumes and asks for a kept link.
+     *
+     * Expected result:
+     * The first offer does not take the second one. "Add document" comes back and opens it.
+     */
+    @Test
+    fun `Given a recreated activity on an offer without documents, When another offer arrives before it appears, Then add document opens it`() {
+        // Given
+        recreateActivity()
+        activity.newIntent(mockedOffer)
+        showRestoredScreenWithoutDocuments()
+        whenever(routerHost.isScreenInForeground(IssuanceScreens.DocumentOffer)).thenReturn(true)
+
+        // When
+        val offerScreenUri = activity.get().getPendingUri()
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        assertNull(offerScreenUri)
+        verify(routerHost).popToIssuanceOnboardingScreen()
+        assertEquals(mockedOffer.data, activity.get().getPendingUri())
+    }
+
+    /**
+     * 1. Android recreates the activity, and the wallet has locked in the meantime.
+     * 2. A link arrives before the first screen, and the restored screens ask for a kept link.
+     *
+     * Expected result:
+     * The wallet goes to login first. The link opens only after that.
+     */
+    @Test
+    fun `Given a recreated and locked activity, When a link arrives before its first screen, Then it is kept until after login`() {
+        // Given
+        whenever(sessionController.isUnlocked).thenReturn(false)
+        recreateActivity()
+        activity.newIntent(mockedPresentationIntent)
+        whenever(routerHost.isNavigationReady()).thenReturn(true)
+
+        // When
+        val linksWhileLocked =
+            listOf(activity.get().getPendingUri(), activity.get().getPendingIntent())
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        assertEquals(listOf(null, null), linksWhileLocked)
+        verify(routerHost).requireLoginIfLocked()
+        verify(routerHost, never()).popToDashboardScreen()
+        whenever(sessionController.isUnlocked).thenReturn(true)
+        assertSame(mockedPresentationIntent, activity.get().getPendingIntent())
+    }
+
+    @Test
+    fun `Given a link that waits for the first screen, When a newer one arrives, Then only the newer one opens`() {
+        // Given
+        recreateActivity()
+        activity.newIntent(mockedLaunchIntent)
+
+        // When
+        activity.newIntent(mockedPresentationIntent)
+        showRestoredScreen()
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        verify(routerHost).popToDashboardScreen()
+        assertSame(mockedPresentationIntent, activity.get().getCachedIntent())
+    }
+
+    @Test
+    fun `Given a link that waits for the first screen, When Android recreates the activity again, Then the link still opens`() {
+        // Given
+        recreateActivity()
+        activity.newIntent(mockedPresentationIntent)
+
+        // When
+        recreateActivity()
+        showRestoredScreen()
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        verify(routerHost).popToDashboardScreen()
+        assertSame(mockedPresentationIntent, activity.get().getCachedIntent())
+    }
+
+    @Test
+    fun `Given a link that a screen kept for the next one, When that screen asks for it, Then it gets it once`() {
+        // Given
+        activityViewModel.onFlowStart()
+        whenever(routerHost.userIsLoggedInWithDocuments()).thenReturn(true)
+        activity.newIntent(mockedPresentationIntent)
+        activity.get().cacheUri(mockedRedirect)
+
+        // When
+        val uris = List(2) { activity.get().getPendingUri() }
+
+        // Then
+        assertEquals(listOf(mockedRedirect, null), uris)
+    }
+
+    @Test
+    fun `Given a recreated activity that has opened its link, When a screen keeps one for the next, Then that screen gets it`() {
+        // Given
+        recreateActivity()
+        activity.newIntent(mockedPresentationIntent)
+        showRestoredScreen()
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // When
+        activity.get().cacheUri(mockedRedirect)
+
+        // Then
+        assertEquals(mockedRedirect, activity.get().getPendingUri())
+    }
+
+    @Test
+    fun `Given a recreated activity, When no link arrived, Then its screen stays`() {
+        // Given
+        recreateActivity()
+        showRestoredScreen()
+
+        // When
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        verify(routerHost).requireLoginIfLocked()
+        verify(routerHost, never()).popToDashboardScreen()
+        assertNull(activity.get().getCachedIntent())
+    }
+
+    @Test
+    fun `Given a wallet that a link started, When its first screen appears, Then the link is kept for after login`() {
+        // When
+        activity.get().onFlowStarted(mockedLaunchIntent)
+
+        // Then
+        assertSame(mockedLaunchIntent, activity.get().getCachedIntent())
+        verify(routerHost).requireLoginIfLocked()
+    }
+
+    /**
+     * An activity that Android created again after its first screen had appeared. It has no
+     * navigation until [showRestoredScreen].
+     */
+    private fun recreateActivity() {
+        activityViewModel.onFlowStart()
+        activity.destroy()
+        whenever(routerHost.isNavigationReady()).thenReturn(false)
+        whenever(routerHost.userIsLoggedInWithDocuments()).thenReturn(false)
+        activity = Robolectric.buildActivity(EudiComponentActivity::class.java).create(Bundle())
+    }
+
+    private fun showRestoredScreen() {
+        whenever(routerHost.isNavigationReady()).thenReturn(true)
+        whenever(routerHost.userIsLoggedInWithDocuments()).thenReturn(true)
+    }
+
+    private fun showRestoredScreenWithoutDocuments() {
+        whenever(routerHost.isNavigationReady()).thenReturn(true)
+        whenever(routerHost.userIsLoggedInWithNoDocuments()).thenReturn(true)
+    }
+
     private fun broadcastActions(): List<String?> =
         shadowOf(RuntimeEnvironment.getApplication()).broadcastIntents.map { it.action }
 
@@ -290,6 +567,11 @@ class TestEudiComponentActivity {
 
     private val mockedPresentationIntent =
         Intent(Intent.ACTION_VIEW, Uri.parse("openid4vp://verifier.example?client_id=1"))
+
+    private val mockedOffer =
+        Intent(Intent.ACTION_VIEW, Uri.parse("openid-credential-offer://?credential_offer=1"))
+
+    private val mockedRedirect = Uri.parse("https://verifier.example/done")
 
     private val mockedCredentialRequest =
         Intent("androidx.credentials.registry.provider.action.GET_CREDENTIAL")

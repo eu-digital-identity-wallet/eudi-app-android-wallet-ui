@@ -17,6 +17,7 @@
 package eu.europa.ec.uilogic.container
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -165,6 +166,22 @@ open class EudiComponentActivity : FragmentActivity() {
      */
     internal fun getCachedIntent(): Intent? = viewModel.getCachedIntent()
 
+    /**
+     * Returns the kept link and forgets it, for a screen that opens only some links. Such a screen
+     * does not get an intent that arrived too early: [openEarlyIntent] decides where it opens. Only
+     * the first screen of a wallet without documents takes it, because the wallet is already there.
+     */
+    internal fun takeCachedUri(): Uri? =
+        if (viewModel.hasEarlyIntent && !isAddDocumentTheFirstScreen()) {
+            null
+        } else {
+            getCachedIntent()?.data.also { cacheIntent(null) }
+        }
+
+    private fun isAddDocumentTheFirstScreen(): Boolean =
+        routerHost.isScreenInForeground(configUILogic.issuanceScreenIdentifier)
+                && !routerHost.userIsLoggedInWithDocuments()
+
     @Composable
     protected fun Content(
         intent: Intent?,
@@ -181,14 +198,36 @@ open class EudiComponentActivity : FragmentActivity() {
                     builder(it)
                 }
                 LaunchedEffect(Unit) {
-                    navigationStartedInProcess = true
-                    viewModel.onFlowStart()
-                    routerHost.requireLoginIfLocked()
-                    if (opensItsLaunchIntent) {
-                        handleDeepLink(intent, coldBoot = true)
-                    }
+                    onFlowStarted(intent)
                 }
             }
+        }
+    }
+
+    /**
+     * Runs at the first composition, when the navigation controller exists. Sends a locked wallet
+     * to login, then opens the launch [intent], or the one that arrived before there was a screen.
+     */
+    internal fun onFlowStarted(intent: Intent?) {
+        navigationStartedInProcess = true
+        viewModel.onFlowStart()
+        routerHost.requireLoginIfLocked()
+        if (opensItsLaunchIntent) {
+            handleDeepLink(intent, coldBoot = true)
+        } else if (viewModel.hasEarlyIntent) {
+            openEarlyIntent()
+        }
+    }
+
+    /**
+     * Opens the intent that arrived too early, unless the screen in front has used it in the
+     * meantime. The dashboard and "Add document" do, because they resume before this runs.
+     */
+    private fun openEarlyIntent() {
+        viewModel.hasEarlyIntent = false
+        getCachedIntent()?.let { intent ->
+            cacheIntent(null)
+            handleDeepLink(intent)
         }
     }
 
@@ -262,6 +301,7 @@ open class EudiComponentActivity : FragmentActivity() {
         checkSessionOnForeground()
         checkSessionAfterCover()
         if (viewModel.hasFlowStarted()) {
+            viewModel.hasEarlyIntent = !routerHost.isNavigationReady()
             handleDeepLink(intent)
         } else {
             runPendingDeepLink(intent)
@@ -399,6 +439,12 @@ internal class EudiComponentActivityViewModel(
 
     private var flowStarted: Boolean = false
     private var pendingIntent: Intent? = null
+
+    /**
+     * Whether the kept intent arrived before the activity had a screen. Android had created the
+     * activity again in the background, for example because the device changed to dark mode.
+     */
+    var hasEarlyIntent: Boolean = false
 
     /** The launch intent the activity opened, and its record, until a screen uses it. */
     private var launchLinkToRecord: Pair<Intent, String>? = null
