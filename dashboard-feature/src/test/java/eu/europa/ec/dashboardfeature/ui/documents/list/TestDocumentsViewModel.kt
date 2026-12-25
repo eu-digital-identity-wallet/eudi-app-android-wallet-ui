@@ -622,6 +622,37 @@ class TestDocumentsViewModel {
             assertEquals(listOf(Effect.ShowBottomSheet, Effect.CloseBottomSheet), effects)
         }
 
+    /**
+     * 1. A document is deleted, and the documents cannot be read afterwards.
+     * 2. The user tries again.
+     *
+     * Expected result:
+     * The documents are loaded again. The deletion, which succeeded, is not repeated.
+     */
+    @Test
+    fun `Given a failed load after a deletion, When the user retries, Then nothing is deleted again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.deleteDocument(PENDING_ID))
+                .thenReturn(
+                    flowOf(DocumentInteractorDeleteDocumentPartialState.SingleDocumentDeleted)
+                )
+            whenever(interactor.getDocuments())
+                .thenReturn(flowOf(mockedLoadFailure), flowOf(mockedLoad))
+            openRemovalSheet(PENDING_ID)
+            viewModel.handleEvents(removeTapped(PENDING_ID))
+            runCurrent()
+
+            // When
+            viewModel.viewState.value.error?.onRetry?.invoke()
+            runCurrent()
+
+            // Then
+            verify(interactor, times(1)).deleteDocument(any())
+            verify(interactor, times(2)).getDocuments()
+            assertNull(viewModel.viewState.value.error)
+        }
+
     @Test
     fun `Given the last document, When it is deleted, Then the wallet starts again`() =
         coroutineRule.runTest {

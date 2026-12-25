@@ -183,11 +183,11 @@ class DocumentsViewModel(
             }
 
             is Event.GetDocuments,
-            is Event.DeferredDocumentStatusChanged -> getDocuments(Event.GetDocuments)
+            is Event.DeferredDocumentStatusChanged -> getDocuments()
 
             is Event.DeferredDocumentIssued -> {
                 closeRemovalSheetIfOpenFor(issuedDocumentId = event.documentId)
-                getDocuments(Event.GetDocuments)
+                getDocuments()
             }
 
             is Event.DeferredIssuanceHighlightShown ->
@@ -257,7 +257,7 @@ class DocumentsViewModel(
 
             is Event.BottomSheet.DeferredDocument.DeferredNotReadyYet.DocumentSelected -> {
                 if (event.documentId in viewState.value.unseenDeferredIssuanceIds) {
-                    getDocuments(Event.GetDocuments)
+                    getDocuments()
                     return
                 }
                 showBottomSheet(
@@ -325,9 +325,7 @@ class DocumentsViewModel(
      * refresh as pending. A successful load rebuilds the dynamic filter options while keeping
      * valid applied selections.
      */
-    private fun getDocuments(
-        event: Event,
-    ) {
+    private fun getDocuments() {
         if (viewState.value.isEditingFilters) {
             setState { copy(isRefreshPending = true) }
             return
@@ -352,7 +350,7 @@ class DocumentsViewModel(
                                 copy(
                                     isLoading = false,
                                     error = ContentErrorConfig(
-                                        onRetry = { setEvent(event) },
+                                        onRetry = { setEvent(Event.GetDocuments) },
                                         errorSubTitle = response.error,
                                         onCancel = {
                                             setState { copy(error = null) }
@@ -410,9 +408,7 @@ class DocumentsViewModel(
                     }
 
                     is DocumentInteractorDeleteDocumentPartialState.SingleDocumentDeleted -> {
-                        getDocuments(
-                            event = event,
-                        )
+                        getDocuments()
                     }
 
                     is DocumentInteractorDeleteDocumentPartialState.Failure -> {
@@ -603,7 +599,7 @@ class DocumentsViewModel(
                 shouldRevertFilterChanges = true,
             )
         }
-        if (refresh && needsRefresh) getDocuments(Event.GetDocuments)
+        if (refresh && needsRefresh) getDocuments()
     }
 
     private fun stopFetchDocuments() {
