@@ -84,6 +84,7 @@ fun WrapListItem(
     shape: Shape? = null,
     colors: CardColors? = null,
     collectionItemIndex: Int? = null,
+    isExpanded: Boolean? = null,
 ) {
     WrapCard(
         modifier = modifier,
@@ -105,6 +106,7 @@ fun WrapListItem(
                 ),
             clickableAreas = clickableAreas ?: listOf(ClickableArea.ENTIRE_ROW),
             collectionItemIndex = collectionItemIndex,
+            isExpanded = isExpanded,
         )
     }
 }
