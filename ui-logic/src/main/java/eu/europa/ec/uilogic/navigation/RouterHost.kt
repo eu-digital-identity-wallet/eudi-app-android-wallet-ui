@@ -16,10 +16,8 @@
 
 package eu.europa.ec.uilogic.navigation
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -36,7 +34,6 @@ import eu.europa.ec.uilogic.navigation.helper.requiresLogin
 
 interface RouterHost {
     fun getNavController(): NavHostController
-    fun getNavContext(): Context
 
     /**
      * True when the session is unlocked and the dashboard is on the back stack. The back stack
@@ -85,21 +82,18 @@ class RouterHostImpl(
 ) : RouterHost {
 
     private lateinit var navController: NavHostController
-    private lateinit var context: Context
 
     override fun getNavController(): NavHostController = navController
-    override fun getNavContext(): Context = context
 
     /** Binds the router to [navController]. [StartFlow] calls it when it composes; tests call it directly. */
-    internal fun attach(navController: NavHostController, context: Context) {
+    internal fun attach(navController: NavHostController) {
         this.navController = navController
-        this.context = context
     }
 
     @Composable
     override fun StartFlow(builder: NavGraphBuilder.(NavController) -> Unit) {
 
-        attach(navController = rememberNavController(), context = LocalContext.current)
+        attach(navController = rememberNavController())
 
         NavHost(
             navController = navController,

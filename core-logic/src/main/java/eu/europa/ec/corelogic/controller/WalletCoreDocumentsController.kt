@@ -89,7 +89,6 @@ import eu.europa.ec.storagelogic.dao.RevokedDocumentDao
 import eu.europa.ec.storagelogic.dao.StatusRefreshFailureDao
 import eu.europa.ec.storagelogic.model.Bookmark
 import eu.europa.ec.storagelogic.model.DeferredDocumentSchedule
-import eu.europa.ec.storagelogic.model.FailedReIssuedDocument
 import eu.europa.ec.storagelogic.model.IssuerTrust
 import eu.europa.ec.storagelogic.model.IssuerTrustVerdict
 import eu.europa.ec.storagelogic.model.RevocationStatus
@@ -382,10 +381,6 @@ interface WalletCoreDocumentsController {
     suspend fun deleteBookmark(bookmarkId: String)
 
     suspend fun isDocumentLowOnCredentials(document: IssuedDocument): Boolean
-
-    suspend fun storeFailedReIssuedDocument(documentId: DocumentId)
-
-    suspend fun deleteFailedReIssuedDocument(documentId: DocumentId)
 }
 
 class WalletCoreDocumentsControllerImpl(
@@ -1107,14 +1102,6 @@ class WalletCoreDocumentsControllerImpl(
 
     override suspend fun deleteBookmark(bookmarkId: DocumentId) =
         bookmarkDao.delete(bookmarkId)
-
-    override suspend fun storeFailedReIssuedDocument(documentId: DocumentId) {
-        failedReIssuedDocumentDao.store(FailedReIssuedDocument(documentId))
-    }
-
-    override suspend fun deleteFailedReIssuedDocument(documentId: DocumentId) {
-        failedReIssuedDocumentDao.delete(documentId)
-    }
 
     override suspend fun isDocumentLowOnCredentials(document: IssuedDocument): Boolean {
         val documentRemainingCredentials = document.credentialsCount()

@@ -81,7 +81,7 @@ class TestRouterHost {
                 composable(signing.screenRoute) {}
                 composable(login.screenRoute) {}
             }
-        routerHost.attach(navController = navController, context = context)
+        routerHost.attach(navController = navController)
     }
 
     @Test
