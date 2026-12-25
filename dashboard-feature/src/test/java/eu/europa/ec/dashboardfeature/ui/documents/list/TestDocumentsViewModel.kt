@@ -653,12 +653,7 @@ class TestDocumentsViewModel {
         coroutineRule.runTest {
             // Given
             whenever(interactor.getDocuments()).thenReturn(flowOf(mockedLoad))
-            whenever(interactor.deleteDocument(PENDING_ID)).thenReturn(
-                flow {
-                    delay(2.seconds)
-                    emit(DocumentInteractorDeleteDocumentPartialState.SingleDocumentDeleted)
-                }
-            )
+            whenever(interactor.deleteDocument(PENDING_ID)).thenReturn(delayedDeletion())
             openRemovalSheet(PENDING_ID)
             viewModel.handleEvents(removeTapped(PENDING_ID))
             runCurrent()
@@ -677,6 +672,74 @@ class TestDocumentsViewModel {
             // Then
             assertFalse(viewModel.viewState.value.isDeletingDocument)
             verify(interactor, times(2)).getDocuments()
+        }
+
+    @Test
+    fun `Given a deletion under way, When Remove is tapped again, Then the document is deleted once`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.deleteDocument(PENDING_ID)).thenReturn(delayedDeletion())
+            openRemovalSheet(PENDING_ID)
+            viewModel.handleEvents(removeTapped(PENDING_ID))
+            runCurrent()
+
+            // When
+            viewModel.handleEvents(removeTapped(PENDING_ID))
+            advanceTimeBy(3.seconds)
+
+            // Then
+            verify(interactor, times(1)).deleteDocument(any())
+            assertEquals(listOf(Effect.ShowBottomSheet, Effect.CloseBottomSheet), effects)
+        }
+
+    /**
+     * 1. The user deletes a document, and the deletion takes a moment.
+     * 2. The user leaves the list before it ends.
+     *
+     * Expected result:
+     * The deletion ends all the same, and the spinner is gone when the user comes back.
+     */
+    @Test
+    fun `Given a deletion under way, When the screen is left, Then the deletion still ends`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.deleteDocument(PENDING_ID)).thenReturn(delayedDeletion())
+            openRemovalSheet(PENDING_ID)
+            viewModel.handleEvents(removeTapped(PENDING_ID))
+            runCurrent()
+
+            // When
+            viewModel.handleEvents(Event.OnPause)
+            viewModel.handleEvents(Event.OnScreenDisposed)
+            advanceTimeBy(3.seconds)
+
+            // Then
+            assertFalse(viewModel.viewState.value.isDeletingDocument)
+        }
+
+    @Test
+    fun `Given Filters opened during a deletion, When it ends, Then the documents load once they close`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.deleteDocument(PENDING_ID)).thenReturn(delayedDeletion())
+            openRemovalSheet(PENDING_ID)
+            viewModel.handleEvents(removeTapped(PENDING_ID))
+            viewModel.handleEvents(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+            openFilters()
+
+            // When
+            advanceTimeBy(3.seconds)
+
+            // Then
+            assertFalse(viewModel.viewState.value.isDeletingDocument)
+            verify(interactor, never()).getDocuments()
+
+            // When
+            viewModel.handleEvents(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+            runCurrent()
+
+            // Then
+            verify(interactor, times(1)).getDocuments()
         }
 
     @Test
@@ -848,6 +911,11 @@ class TestDocumentsViewModel {
             delay(duration)
             emit(mockedLoad)
         }
+
+    private fun delayedDeletion(): Flow<DocumentInteractorDeleteDocumentPartialState> = flow {
+        delay(2.seconds)
+        emit(DocumentInteractorDeleteDocumentPartialState.SingleDocumentDeleted)
+    }
 
     private fun runCurrent() = coroutineRule.testScope.testScheduler.runCurrent()
 

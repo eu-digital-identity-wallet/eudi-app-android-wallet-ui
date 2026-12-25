@@ -267,7 +267,8 @@ class DocumentsViewModel(
             }
 
             is Event.BottomSheet.DeferredDocument.DeferredNotReadyYet.PrimaryButtonPressed -> {
-                if (event.documentId == documentIdToIgnoreRemoveTapsFor ||
+                if (viewState.value.isDeletingDocument ||
+                    event.documentId == documentIdToIgnoreRemoveTapsFor ||
                     event.documentId in viewState.value.unseenDeferredIssuanceIds
                 ) return
                 hideBottomSheet()
