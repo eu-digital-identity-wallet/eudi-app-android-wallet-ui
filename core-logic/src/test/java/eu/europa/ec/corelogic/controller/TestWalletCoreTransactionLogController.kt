@@ -51,6 +51,7 @@ import kotlinx.coroutines.test.runCurrent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -558,6 +559,106 @@ class TestWalletCoreTransactionLogController {
                 verify(transactionLogDao).delete(entry.transactionIdentifier)
                 verify(transactionLogDao).deleteAll()
             }
+        }
+
+    @Test
+    fun `Given a history nobody changed, When its revision is read again, Then it is the same`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(transactionLogDao.retrieveAll()).thenReturn(emptyList())
+            val revision = controller.getTransactionLogRevision()
+
+            // When
+            controller.getTransactionLogs()
+            controller.getTransactionLog(PRESENTATION_ID)
+
+            // Then
+            assertEquals(revision, controller.getTransactionLogRevision())
+        }
+
+    /** The caller of a deletion or an action reads the history again as soon as it has returned. */
+    @Test
+    fun `Given each change of the history, When it has ended, Then the revision is a new one`() =
+        coroutineRule.runTest {
+            // Given
+            storePresentation()
+            val request = processedRequest(registration = notBound)
+            val changes: List<suspend () -> Unit> = listOf(
+                { controller.log(loggedEntryFor(request)) },
+                { controller.onTransferEvent(TransferEvent.RequestReceived(request, mock())) },
+                {
+                    controller.recordPresentationAction(
+                        parentPresentationId = PRESENTATION_ID,
+                        entry = mockedReport,
+                        communicationMethod = CommunicationMethodDomain.Email,
+                    )
+                },
+                { controller.deleteTransactionLog(PRESENTATION_ID) },
+                { controller.deleteAllTransactionLogs() },
+            )
+
+            // When
+            val revisions = listOf(controller.getTransactionLogRevision()) + changes.map { change ->
+                change()
+                coroutineRule.testScope.advanceUntilIdle()
+                controller.getTransactionLogRevision()
+            }
+
+            // Then
+            assertEquals(revisions.size, revisions.toSet().size)
+        }
+
+    /** Otherwise the caller could take the old list for a current one. */
+    @Test
+    fun `Given a deletion, When its caller goes on, Then the revision is already a new one`() =
+        coroutineRule.runTest {
+            // Given
+            val revision = controller.getTransactionLogRevision()
+
+            // When
+            controller.deleteTransactionLog(PRESENTATION_ID)
+
+            // Then
+            assertNotEquals(revision, controller.getTransactionLogRevision())
+        }
+
+    /** It may have reached the database before it failed. */
+    @Test
+    fun `Given a write that fails, When it has ended, Then the revision is a new one`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(transactionLogDao.store(any())).thenThrow(IllegalStateException("Database"))
+            val revision = controller.getTransactionLogRevision()
+
+            // When
+            controller.log(loggedEntryFor(processedRequest(registration = null)))
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            assertNotEquals(revision, controller.getTransactionLogRevision())
+        }
+
+    @Test
+    fun `Given a slow write, When the revision is read, Then it changes only once the entry is stored`() =
+        coroutineRule.runTest {
+            // Given
+            val writeGate = CompletableDeferred<Unit>()
+            whenever(transactionLogDao.store(any())).doSuspendableAnswer { writeGate.await() }
+            val revision = controller.getTransactionLogRevision()
+
+            // When
+            controller.log(loggedEntryFor(processedRequest(registration = null)))
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            assertEquals(revision, controller.getTransactionLogRevision())
+
+            // When
+            writeGate.complete(Unit)
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            assertNotEquals(revision, controller.getTransactionLogRevision())
         }
 
     @Test

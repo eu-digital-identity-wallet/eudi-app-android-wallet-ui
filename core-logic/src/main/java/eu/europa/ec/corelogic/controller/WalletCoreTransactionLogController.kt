@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import eu.europa.ec.storagelogic.model.TransactionLog as TransactionStorage
 
@@ -65,6 +66,14 @@ import eu.europa.ec.storagelogic.model.TransactionLog as TransactionStorage
  */
 interface WalletCoreTransactionLogController : TransactionLogger, TransferEvent.Listener {
     suspend fun getTransactionLogs(): List<TransactionLogDomain>
+
+    /**
+     * Has a new value after every write and deletion, so a caller can tell whether the entries it
+     * holds are still the current ones. The caller reads it before the entries: a write in between
+     * then leads to another read, and never to an old list that passes for a current one.
+     */
+    fun getTransactionLogRevision(): String
+
     suspend fun getTransactionLog(id: String): TransactionLogDomain?
 
     /** Observes this presentation's deletion requests and reports, newest first. */
@@ -126,6 +135,9 @@ class WalletCoreTransactionLogControllerImpl(
      * [PendingPresentation.Ambiguous] when a second one was written first.
      */
     private val pendingPresentation = AtomicReference<PendingPresentation?>(null)
+
+    @Volatile
+    private var revision: String = UUID.randomUUID().toString()
 
     /** Recent presentation entry ids, so that a later write of an entry is not taken for a new one. */
     private val seenPresentationIds = ArrayDeque<String>()
@@ -246,6 +258,8 @@ class WalletCoreTransactionLogControllerImpl(
             }
         }
 
+    override fun getTransactionLogRevision(): String = revision
+
     override suspend fun getTransactionLog(id: String): TransactionLogDomain? =
         withContext(dispatcher) {
             val storedTransaction = transactionLogDao.retrieve(id) ?: return@withContext null
@@ -318,7 +332,9 @@ class WalletCoreTransactionLogControllerImpl(
     private suspend fun store(entry: TransactionEntry) {
         // An SDK write has no waiting caller; its failure must not stop subsequent writes.
         runCatching {
-            persist(entry = entry, parentPresentationId = null, communicationMethod = null)
+            renewRevisionAfter {
+                persist(entry = entry, parentPresentationId = null, communicationMethod = null)
+            }
         }.onFailure { error ->
             if (error is CancellationException) throw error
             logController.e(javaClass.simpleName, error)
@@ -328,11 +344,13 @@ class WalletCoreTransactionLogControllerImpl(
     private suspend fun storeRegistrationCheck(operation: StorageOperation.StoreRegistrationCheck) {
         val check = operation.check.toStoredRegistrationCheck() ?: return
         runCatching {
-            transactionLogDao.recordRegistrationCheck(
-                identifier = operation.id,
-                check = check,
-                failureReason = operation.check.toStoredRegistrationFailureReason(),
-            )
+            renewRevisionAfter {
+                transactionLogDao.recordRegistrationCheck(
+                    identifier = operation.id,
+                    check = check,
+                    failureReason = operation.check.toStoredRegistrationFailureReason(),
+                )
+            }
         }.onFailure { error ->
             if (error is CancellationException) throw error
             logController.e(javaClass.simpleName, error)
@@ -398,12 +416,20 @@ class WalletCoreTransactionLogControllerImpl(
     private fun TransactionEntry.isPresentationAction(): Boolean =
         this is TransactionEntry.DataDeletionRequest || this is TransactionEntry.DPAReport
 
+    /** A failed [change] renews the revision too, because it may have reached the database. */
+    private suspend fun <T> renewRevisionAfter(change: suspend () -> T): T =
+        try {
+            change()
+        } finally {
+            revision = UUID.randomUUID().toString()
+        }
+
     private suspend fun completeOperation(
         completion: CompletableDeferred<Boolean>,
         operation: suspend () -> Boolean,
     ) {
         try {
-            completion.complete(operation())
+            completion.complete(renewRevisionAfter(operation))
         } catch (error: CancellationException) {
             completion.cancel(error)
             throw error
