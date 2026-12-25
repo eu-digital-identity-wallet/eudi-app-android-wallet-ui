@@ -101,6 +101,23 @@ class TestWalletAttestationRepository {
             }
         }
 
+    /**
+     * Expected result:
+     * A `null` attestation counts as none. It is not returned as the text "null".
+     */
+    @Test
+    fun `Given a null attestation, When the wallet asks for one, Then the request fails`() =
+        coroutineRule.runTest {
+            // When
+            val walletAttestation =
+                getWalletAttestation(response = """{"walletInstanceAttestation":null}""")
+            val keyAttestation = getKeyAttestation(response = """{"keyAttestation":null}""")
+
+            // Then
+            assertTrue(walletAttestation.isFailure)
+            assertTrue(keyAttestation.isFailure)
+        }
+
     private suspend fun getWalletAttestation(
         response: String,
         status: HttpStatusCode = HttpStatusCode.OK,

@@ -26,6 +26,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.putJsonArray
@@ -67,7 +68,7 @@ class WalletAttestationRepositoryImpl(
             )
         }.bodyAsText()
             .let { Json.decodeFromString<JsonObject>(it) }
-            .let { it.jsonObject["walletInstanceAttestation"]?.jsonPrimitive?.content }
+            .let { it.jsonObject["walletInstanceAttestation"]?.jsonPrimitive?.contentOrNull }
             ?: throw IllegalStateException("No attestation response")
     }
 
@@ -90,7 +91,7 @@ class WalletAttestationRepositoryImpl(
             )
         }.bodyAsText()
             .let { Json.decodeFromString<JsonObject>(it) }
-            .let { it.jsonObject["keyAttestation"]?.jsonPrimitive?.content }
+            .let { it.jsonObject["keyAttestation"]?.jsonPrimitive?.contentOrNull }
             ?: throw IllegalStateException("No attestation response")
     }
 }
