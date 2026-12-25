@@ -16,7 +16,6 @@
 
 package eu.europa.ec.businesslogic.util
 
-import java.text.SimpleDateFormat
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -28,7 +27,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
-import java.util.Date
 
 private val isoDateFormatters = listOf(
     DateTimeFormatter.ISO_DATE,
@@ -150,50 +148,6 @@ fun LocalDateTime.startOfMonth(): LocalDateTime =
 
 fun LocalDateTime.endOfMonth(): LocalDateTime =
     this.with(TemporalAdjusters.lastDayOfMonth()).endOfDay()
-
-fun String.toInstantOrNull(
-    pattern: String = FULL_DATETIME_PATTERN,
-    selectedLanguage: String = LocaleUtils.PROJECT_DEFAULT_LOCALE,
-): Instant? = runCatching {
-    val formatter = DateTimeFormatter.ofPattern(
-        pattern,
-        LocaleUtils.getLocaleFromSelectedLanguage(selectedLanguage)
-    )
-    LocalDateTime.parse(this, formatter)
-        .atZone(ZoneId.systemDefault())
-        .toInstant()
-}.getOrNull()
-
-fun Instant.plusOneDay(): Instant {
-    return if (this == Instant.MAX) {
-        this
-    } else {
-        this.atZone(ZoneId.systemDefault())
-            .toLocalDate()
-            .plusDays(1)
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-    }
-}
-
-fun convertMillisToDate(
-    millis: Long,
-    selectedLanguage: String = LocaleUtils.PROJECT_DEFAULT_LOCALE,
-): String {
-    val formatter = SimpleDateFormat(
-        DAY_MONTH_YEAR_TEXT_FIELD_PATTERN,
-        LocaleUtils.getLocaleFromSelectedLanguage(selectedLanguage)
-    )
-    return formatter.format(Date(millis))
-}
-
-fun Long?.toDisplayedDate(): String {
-    return this?.let { dateValue ->
-        convertMillisToDate(dateValue).takeIf {
-            dateValue > Long.MIN_VALUE && dateValue < Long.MAX_VALUE
-        }
-    }.orEmpty()
-}
 
 fun convertLocalDateToFormattedString(
     localDate: LocalDate,

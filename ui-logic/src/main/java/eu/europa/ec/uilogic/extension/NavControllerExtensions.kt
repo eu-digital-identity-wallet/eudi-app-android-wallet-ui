@@ -18,7 +18,6 @@ package eu.europa.ec.uilogic.extension
 
 import androidx.navigation.NavController
 import androidx.navigation.NavOptionsBuilder
-import eu.europa.ec.uilogic.config.FlowCompletion
 import eu.europa.ec.uilogic.navigation.helper.INTENT_ACTION_KEY
 import eu.europa.ec.uilogic.navigation.helper.IntentAction
 
@@ -61,16 +60,6 @@ fun NavController.wasFlowSucceeded(): Boolean {
         ?.savedStateHandle
         ?.remove<Boolean>(FLOW_SUCCESS)
         ?: false
-}
-
-fun NavController.getFlowCompletion(): FlowCompletion {
-    return if (wasFlowCancelled()) {
-        FlowCompletion.CANCEL
-    } else if (wasFlowSucceeded()) {
-        FlowCompletion.SUCCESS
-    } else {
-        FlowCompletion.NONE
-    }
 }
 
 fun NavController.navigateWithIntentAction(
