@@ -165,6 +165,20 @@ class TestTransactionsViewModel {
             verify(interactor, times(1)).updateLists(mockedTransactions)
         }
 
+    @Test
+    fun `Given the first load still running, When the day changes, Then the history is read again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getTransactions()).thenReturn(MutableSharedFlow())
+            handle(Event.OnResume)
+
+            // When
+            handle(Event.OnDayChanged)
+
+            // Then
+            verify(interactor, times(2)).getTransactions()
+        }
+
     /** It is read again when the screen resumes, and an open Filters draft must not change. */
     @Test
     fun `Given a paused screen or open Filters, When the day changes, Then the history is not read`() =
@@ -188,6 +202,53 @@ class TestTransactionsViewModel {
 
             // Then
             verify(interactor, times(2)).getTransactions()
+        }
+
+    /**
+     * 1. A load of the history starts.
+     * 2. A second one starts, and ends before the first.
+     *
+     * Expected result:
+     * The history of the second load stays on the screen.
+     */
+    @Test
+    fun `Given a load still running, When a newer one ends before it, Then only the newer history is shown`() =
+        coroutineRule.runTest {
+            // Given
+            val older = MutableSharedFlow<TransactionInteractorGetTransactionsPartialState>()
+            whenever(interactor.getTransactions()).thenReturn(older)
+            handle(Event.OnResume)
+            val newer = MutableSharedFlow<TransactionInteractorGetTransactionsPartialState>()
+            whenever(interactor.getTransactions()).thenReturn(newer)
+            handle(Event.OnResume)
+
+            // When
+            newer.emit(loaded(LAST_DATE))
+            older.emit(loaded(FIRST_DATE))
+            runCurrent()
+
+            // Then
+            assertEquals(LAST_DATE, viewModel.viewState.value.datePickerLimits.startDate)
+            verify(interactor, times(1)).applyFilters()
+        }
+
+    /** The filters are prepared again after a pause, so a load from before it must not end it. */
+    @Test
+    fun `Given a load still running, When the screen pauses, Then its history is not shown`() =
+        coroutineRule.runTest {
+            // Given
+            val load = MutableSharedFlow<TransactionInteractorGetTransactionsPartialState>()
+            whenever(interactor.getTransactions()).thenReturn(load)
+            handle(Event.OnResume)
+
+            // When
+            handle(Event.OnPause)
+            load.emit(loaded(FIRST_DATE))
+            runCurrent()
+
+            // Then
+            verify(interactor, never()).applyFilters()
+            assertTrue(viewModel.viewState.value.isFromOnPause)
         }
 
     @Test
@@ -358,6 +419,12 @@ class TestTransactionsViewModel {
             assertTrue(viewModel.viewState.value.filterDateRangeSelectionUi.isEmpty)
             assertEquals(listOf<Effect>(Effect.CloseBottomSheet), effects)
         }
+
+    private fun loaded(startDate: LocalDate) =
+        TransactionInteractorGetTransactionsPartialState.Success(
+            allTransactions = mockedTransactions,
+            availableDates = startDate to LAST_DATE,
+        )
 
     private fun openFilters() {
         handle(Event.FiltersPressed)

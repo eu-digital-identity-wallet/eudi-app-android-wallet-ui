@@ -40,6 +40,7 @@ import eu.europa.ec.uilogic.mvi.ViewState
 import eu.europa.ec.uilogic.navigation.DashboardScreens
 import eu.europa.ec.uilogic.navigation.helper.generateComposableArguments
 import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -125,6 +126,9 @@ sealed class TransactionsBottomSheetContent {
 class TransactionsViewModel(
     private val interactor: TransactionsInteractor,
 ) : MviViewModel<Event, State, Effect>() {
+
+    private var fetchTransactionsJob: Job? = null
+
     override fun setInitialState(): State {
         return State(
             isLoading = true,
@@ -143,11 +147,13 @@ class TransactionsViewModel(
             }
 
             is Event.OnPause -> {
+                stopFetchTransactions()
                 setState { copy(isFromOnPause = true) }
             }
 
             is Event.OnDayChanged -> {
-                if (!viewState.value.isFromOnPause && !viewState.value.isBottomSheetOpen) {
+                val isShown = !viewState.value.isFromOnPause || fetchTransactionsJob?.isActive == true
+                if (isShown && !viewState.value.isBottomSheetOpen) {
                     getTransactions(Event.OnResume)
                 }
             }
@@ -402,7 +408,9 @@ class TransactionsViewModel(
         }
     }
 
+    /** Stops a load still running, so that its older list does not replace the newer one. */
     private fun getTransactions(event: Event) {
+        stopFetchTransactions()
         setState {
             copy(
                 isLoading = transactionsUi.isEmpty(),
@@ -410,7 +418,7 @@ class TransactionsViewModel(
             )
         }
 
-        viewModelScope.launch {
+        fetchTransactionsJob = viewModelScope.launch {
             interactor.getTransactions().collect { response ->
                 when (response) {
                     is TransactionInteractorGetTransactionsPartialState.Success -> {
@@ -453,6 +461,10 @@ class TransactionsViewModel(
                 }
             }
         }
+    }
+
+    private fun stopFetchTransactions() {
+        fetchTransactionsJob?.cancel()
     }
 
     private fun collectSearchAndFilterStateChanges() {
