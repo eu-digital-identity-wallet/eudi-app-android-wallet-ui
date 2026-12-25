@@ -16,7 +16,6 @@
 
 package eu.europa.ec.dashboardfeature.ui.documents.list
 
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -242,7 +241,7 @@ fun DocumentsScreen(
             effectFlow = viewModel.effect,
             onEventSend = { event -> viewModel.setEvent(event) },
             onNavigationRequested = { navigationEffect ->
-                handleNavigationEffect(navigationEffect, navHostController, context)
+                handleNavigationEffect(navigationEffect, navHostController)
             },
             scrollState = listScrollState,
             paddingValues = paddingValues,
@@ -323,10 +322,8 @@ private fun AddDocumentFab(
 private fun handleNavigationEffect(
     navigationEffect: Effect.Navigation,
     navController: NavController,
-    context: Context,
 ) {
     when (navigationEffect) {
-        is Effect.Navigation.Pop -> context.finish()
         is Effect.Navigation.SwitchScreen -> {
             navController.navigate(navigationEffect.screenRoute) {
                 popUpTo(navigationEffect.popUpToScreenRoute) {

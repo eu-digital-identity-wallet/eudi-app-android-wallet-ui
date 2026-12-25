@@ -561,6 +561,46 @@ class TestDocumentsViewModel {
             assertNull(viewModel.viewState.value.error)
         }
 
+    /** The list stays on screen, so the message must not close the wallet. */
+    @Test
+    fun `Given a failed load, When its message is closed, Then the list stays on screen`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getDocuments()).thenReturn(flowOf(mockedLoadFailure))
+            filterResults.emit(mockedApplyResult)
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+
+            // When
+            viewModel.viewState.value.error?.onCancel?.invoke()
+            runCurrent()
+
+            // Then
+            val state = viewModel.viewState.value
+            assertNull(state.error)
+            assertEquals(mockedApplyResult.documents, state.documentsUi)
+            assertFalse(state.showNoResultsFound)
+            assertEquals(emptyList<Effect>(), effects)
+            verify(interactor, times(1)).getDocuments()
+        }
+
+    @Test
+    fun `Given a failed first load, When its message is closed, Then the screen says that nothing was found`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getDocuments()).thenReturn(flowOf(mockedLoadFailure))
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+
+            // When
+            viewModel.viewState.value.error?.onCancel?.invoke()
+            runCurrent()
+
+            // Then
+            assertNull(viewModel.viewState.value.error)
+            assertTrue(viewModel.viewState.value.showNoResultsFound)
+        }
+
     @Test
     fun `Given Filters with a choice, When it is applied, Then the filters are used and the sheet closes`() =
         coroutineRule.runTest {

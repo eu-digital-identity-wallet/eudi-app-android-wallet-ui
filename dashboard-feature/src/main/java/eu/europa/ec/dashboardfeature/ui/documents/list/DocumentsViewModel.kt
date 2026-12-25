@@ -86,7 +86,6 @@ sealed class Event : ViewEvent {
     data class DeferredIssuanceHighlightShown(val documentId: String) : Event()
     data class DeferredDocumentStatusChanged(val documentId: String) : Event()
 
-    data object Pop : Event()
     data class GoToDocumentDetails(val docId: DocumentId) : Event()
     data class OnSearchQueryChanged(val query: String) : Event()
 
@@ -130,7 +129,6 @@ sealed class Event : ViewEvent {
 
 sealed class Effect : ViewSideEffect {
     sealed class Navigation : Effect() {
-        data object Pop : Navigation()
         data class SwitchScreen(
             val screenRoute: String,
             val popUpToScreenRoute: String = DashboardScreens.Dashboard.screenRoute,
@@ -199,8 +197,6 @@ class DocumentsViewModel(
                 stopFetchDocuments()
                 finishFiltering(refresh = false)
             }
-
-            is Event.Pop -> setEffect { Effect.Navigation.Pop }
 
             is Event.GoToDocumentDetails -> {
                 goToDocumentDetails(event.docId)
@@ -353,8 +349,12 @@ class DocumentsViewModel(
                                         onRetry = { setEvent(Event.GetDocuments) },
                                         errorSubTitle = response.error,
                                         onCancel = {
-                                            setState { copy(error = null) }
-                                            setEvent(Event.Pop)
+                                            setState {
+                                                copy(
+                                                    error = null,
+                                                    showNoResultsFound = documentsUi.isEmpty()
+                                                )
+                                            }
                                         }
                                     )
                                 )
