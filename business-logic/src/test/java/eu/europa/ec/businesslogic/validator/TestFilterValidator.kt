@@ -213,24 +213,6 @@ class TestFilterValidator {
         }
 
     @Test
-    fun `Given a selected filter to initialize, When updateList is called with applyFilters, Then FilterUpdateResult is emitted with correct result`() =
-        coroutineRule.runTest {
-            filterValidator.onFilterStateChange().runFlowTest {
-                // Given
-                filterValidator.initializeValidator(filtersWithSingleSelection, filterableList)
-
-                // When
-                filterValidator.updateLists(FilterableList(emptyList()))
-                filterValidator.applyFilters()
-
-                // Then
-                val emittedState = awaitItem()
-                assertTrue(emittedState is FilterValidatorPartialState.FilterListResult.FilterListEmptyResult)
-                assertEquals(emittedState.updatedFilters, filtersWithSingleSelection)
-            }
-        }
-
-    @Test
     fun `Given a selected filter, When updateFilters is called, Then FilterUpdateResult is emitted with correct result`() =
         coroutineRule.runTest {
             filterValidator.onFilterStateChange().runFlowTest {

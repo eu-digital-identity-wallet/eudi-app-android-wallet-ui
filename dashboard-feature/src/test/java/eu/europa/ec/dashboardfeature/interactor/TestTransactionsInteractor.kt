@@ -156,20 +156,6 @@ class TestTransactionsInteractor {
     }
     //endregion
 
-    //region updateLists
-    @Test
-    fun `Given a filterable list, When updateLists is called, Then filterValidator#updateLists is invoked with the same list`() {
-        // Given
-        val list = FilterableList(items = emptyList())
-
-        // When
-        interactor.updateLists(filterableList = list)
-
-        // Then
-        verify(filterValidator, times(1)).updateLists(list)
-    }
-    //endregion
-
     //region applySearch
 
     // Case 1:

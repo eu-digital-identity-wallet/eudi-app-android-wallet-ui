@@ -448,12 +448,7 @@ class TransactionsViewModel(
                 when (response) {
                     is TransactionInteractorGetTransactionsPartialState.Success -> {
 
-                        if (viewState.value.isFromOnPause) {
-                            interactor.initializeFilters(filterableList = response.allTransactions)
-                        } else {
-                            interactor.updateLists(filterableList = response.allTransactions)
-                        }
-
+                        interactor.initializeFilters(filterableList = response.allTransactions)
                         interactor.applyFilters()
 
                         setState {

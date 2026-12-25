@@ -129,7 +129,6 @@ interface TransactionsInteractor {
     fun onFilterStateChange(): Flow<TransactionInteractorFilterPartialState>
     fun updateSort(filterId: String)
     fun revertFilters()
-    fun updateLists(filterableList: FilterableList)
 }
 
 class TransactionsInteractorImpl(
@@ -145,9 +144,6 @@ class TransactionsInteractorImpl(
     private var lastRead: TransactionLogsRead? = null
 
     override fun revertFilters() = filterValidator.revertFilters()
-    override fun updateLists(filterableList: FilterableList) =
-        filterValidator.updateLists(filterableList)
-
     override fun initializeFilters(
         filterableList: FilterableList,
     ) = filterValidator.initializeValidator(

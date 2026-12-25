@@ -102,27 +102,19 @@ class TestTransactionsViewModel {
         }
     }
 
-    /**
-     * 1. The screen opens and loads the history.
-     * 2. It resumes without having been paused, then after a pause.
-     *
-     * Expected result:
-     * The filters are prepared at first and after a pause. In between, only the list is replaced.
-     */
+    /** A party that is new to the history has no filter yet, and its entries would stay hidden. */
     @Test
-    fun `Given the history, When the screen resumes again and after a pause, Then the filters are prepared after the pause only`() =
+    fun `Given the history on the screen, When it is read again, Then the filters are prepared for the new list`() =
         coroutineRule.runTest {
+            // Given
+            handle(Event.OnResume)
+
             // When
-            handle(Event.OnResume)
-            handle(Event.OnResume)
-            handle(Event.OnPause)
-            handle(Event.OnResume)
+            handle(Event.OnDayChanged)
 
             // Then
             inOrder(interactor) {
                 verify(interactor).initializeFilters(mockedTransactions)
-                verify(interactor).applyFilters()
-                verify(interactor).updateLists(mockedTransactions)
                 verify(interactor).applyFilters()
                 verify(interactor).initializeFilters(mockedTransactions)
                 verify(interactor).applyFilters()
@@ -152,7 +144,7 @@ class TestTransactionsViewModel {
         }
 
     @Test
-    fun `Given the history on the screen, When the day changes, Then it is read again and the filters stay`() =
+    fun `Given the history on the screen, When the day changes, Then it is read again`() =
         coroutineRule.runTest {
             // Given
             handle(Event.OnResume)
@@ -162,8 +154,6 @@ class TestTransactionsViewModel {
 
             // Then
             verify(interactor, times(2)).getTransactions()
-            verify(interactor, times(1)).initializeFilters(mockedTransactions)
-            verify(interactor, times(1)).updateLists(mockedTransactions)
         }
 
     @Test
@@ -349,7 +339,7 @@ class TestTransactionsViewModel {
             verify(interactor, times(1)).applyFilters()
         }
 
-    /** The filters are prepared again after a pause, so a load from before it must not end it. */
+    /** The history is read again when the screen resumes. */
     @Test
     fun `Given a load still running, When the screen pauses, Then its history is not shown`() =
         coroutineRule.runTest {
