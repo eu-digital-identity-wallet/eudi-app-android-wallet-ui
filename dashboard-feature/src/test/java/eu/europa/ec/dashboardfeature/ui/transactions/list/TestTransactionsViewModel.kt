@@ -151,6 +151,46 @@ class TestTransactionsViewModel {
         }
 
     @Test
+    fun `Given the history on the screen, When the day changes, Then it is read again and the filters stay`() =
+        coroutineRule.runTest {
+            // Given
+            handle(Event.OnResume)
+
+            // When
+            handle(Event.OnDayChanged)
+
+            // Then
+            verify(interactor, times(2)).getTransactions()
+            verify(interactor, times(1)).initializeFilters(mockedTransactions)
+            verify(interactor, times(1)).updateLists(mockedTransactions)
+        }
+
+    /** It is read again when the screen resumes, and an open Filters draft must not change. */
+    @Test
+    fun `Given a paused screen or open Filters, When the day changes, Then the history is not read`() =
+        coroutineRule.runTest {
+            // Given
+            handle(Event.OnResume)
+            handle(Event.OnPause)
+
+            // When
+            handle(Event.OnDayChanged)
+
+            // Then
+            verify(interactor, times(1)).getTransactions()
+
+            // Given
+            handle(Event.OnResume)
+            openFilters()
+
+            // When
+            handle(Event.OnDayChanged)
+
+            // Then
+            verify(interactor, times(2)).getTransactions()
+        }
+
+    @Test
     fun `Given a history that cannot be read, When the user retries, Then it is read again`() =
         coroutineRule.runTest {
             // Given

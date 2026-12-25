@@ -77,6 +77,9 @@ sealed class Event : ViewEvent {
     data object OnResume : Event()
     data object OnPause : Event()
 
+    /** The day may be another one now: at midnight, or after a change of the time or time zone. */
+    data object OnDayChanged : Event()
+
     data class OnSearchQueryChanged(val query: String) : Event()
     data class OnFilterSelectionChanged(val filterId: String, val groupId: String) : Event()
     data class OnFilterGroupExpansionChanged(val groupId: String) : Event()
@@ -141,6 +144,12 @@ class TransactionsViewModel(
 
             is Event.OnPause -> {
                 setState { copy(isFromOnPause = true) }
+            }
+
+            is Event.OnDayChanged -> {
+                if (!viewState.value.isFromOnPause && !viewState.value.isBottomSheetOpen) {
+                    getTransactions(Event.OnResume)
+                }
             }
 
             is Event.FiltersPressed -> {
