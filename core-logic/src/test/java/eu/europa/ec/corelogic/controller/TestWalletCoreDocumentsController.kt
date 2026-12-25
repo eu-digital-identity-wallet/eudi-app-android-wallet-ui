@@ -27,6 +27,7 @@ import eu.europa.ec.corelogic.model.DeferredDocumentDataDomain
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.IssuerRegistrationDomain
 import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.corelogic.model.RevokedDocumentDomain
 import eu.europa.ec.corelogic.model.ScopedDocumentDomain
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.corelogic.util.mockedDeferredConfig
@@ -283,6 +284,47 @@ class TestWalletCoreDocumentsController {
             assertFalse(controller.isDocumentSuspended("revoked"))
             assertFalse(controller.isDocumentSuspended("valid"))
         }
+
+    @Test
+    fun `Given blocked documents, When they are read at once, Then each one says whether it is suspended`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(revokedDocumentDao.retrieveAll()).thenReturn(
+                RevocationStatus.entries.map { status ->
+                    RevokedDocument(identifier = status.name, status = status)
+                }
+            )
+
+            // When
+            val revokedDocuments = controller.getRevokedDocuments()
+
+            // Then
+            assertEquals(
+                listOf(
+                    RevokedDocumentDomain(documentId = "INVALID", isSuspended = false),
+                    RevokedDocumentDomain(documentId = "SUSPENDED", isSuspended = true),
+                    RevokedDocumentDomain(documentId = "UNRECOGNISED", isSuspended = false),
+                ),
+                revokedDocuments
+            )
+        }
+
+    @Test
+    fun `Given the copies a document has left, When asked whether they run low, Then only the last copy of a once-only document does`() {
+        // Given
+        val onceOnly: IssuedDocument = mock {
+            on { credentialPolicy } doReturn CredentialPolicy.OnceOnly()
+        }
+        val rotatingBatch: IssuedDocument = mock {
+            on { credentialPolicy } doReturn CredentialPolicy.RotatingBatch()
+        }
+
+        // Then
+        assertTrue(controller.isDocumentLowOnCredentials(onceOnly, availableCredentials = 0))
+        assertTrue(controller.isDocumentLowOnCredentials(onceOnly, availableCredentials = 1))
+        assertFalse(controller.isDocumentLowOnCredentials(onceOnly, availableCredentials = 2))
+        assertFalse(controller.isDocumentLowOnCredentials(rotatingBatch, availableCredentials = 1))
+    }
 
     @Test
     fun `Given a stored document, When it is deleted, Then its own records go`() =

@@ -46,6 +46,7 @@ import eu.europa.ec.corelogic.model.FormatType
 import eu.europa.ec.corelogic.model.IssuerRegistrationDomain
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
 import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.corelogic.model.RevokedDocumentDomain
 import eu.europa.ec.corelogic.model.ScopedDocumentDomain
 import eu.europa.ec.corelogic.model.UntrustedIssuerReasonDomain
 import eu.europa.ec.corelogic.model.isBlockedForIssuance
@@ -354,6 +355,9 @@ interface WalletCoreDocumentsController {
      */
     suspend fun isDocumentSuspended(id: String): Boolean
 
+    /** Every document [isDocumentRevoked] is true for, read at once. */
+    suspend fun getRevokedDocuments(): List<RevokedDocumentDomain>
+
     /**
      * The issuer-trust outcome recorded when [documentId] was issued. Null means no verdict was
      * recorded, which is distinct from a recorded outcome that says no evaluation took place.
@@ -380,7 +384,17 @@ interface WalletCoreDocumentsController {
 
     suspend fun deleteBookmark(bookmarkId: String)
 
-    suspend fun isDocumentLowOnCredentials(document: IssuedDocument): Boolean
+    /**
+     * Whether [document] has one copy left, or none, to be presented. Only a document whose copies
+     * are used once can run low.
+     *
+     * @param document The document.
+     * @param availableCredentials The copies it has left, from [IssuedDocument.credentialsCount].
+     */
+    fun isDocumentLowOnCredentials(
+        document: IssuedDocument,
+        availableCredentials: Int,
+    ): Boolean
 }
 
 class WalletCoreDocumentsControllerImpl(
@@ -1103,12 +1117,12 @@ class WalletCoreDocumentsControllerImpl(
     override suspend fun deleteBookmark(bookmarkId: DocumentId) =
         bookmarkDao.delete(bookmarkId)
 
-    override suspend fun isDocumentLowOnCredentials(document: IssuedDocument): Boolean {
-        val documentRemainingCredentials = document.credentialsCount()
-
-        return document.credentialPolicy is CreateDocumentSettings.CredentialPolicy.OnceOnly
-                && documentRemainingCredentials <= 1
-    }
+    override fun isDocumentLowOnCredentials(
+        document: IssuedDocument,
+        availableCredentials: Int,
+    ): Boolean =
+        document.credentialPolicy is CreateDocumentSettings.CredentialPolicy.OnceOnly
+                && availableCredentials <= 1
 
     /**
      * Deletes what the app stores about [documentId] beside Wallet Core: its revocation record,
@@ -1248,6 +1262,14 @@ class WalletCoreDocumentsControllerImpl(
 
     override suspend fun isDocumentSuspended(id: String): Boolean =
         revokedDocumentDao.retrieve(id)?.status == RevocationStatus.SUSPENDED
+
+    override suspend fun getRevokedDocuments(): List<RevokedDocumentDomain> =
+        revokedDocumentDao.retrieveAll().map { revokedDocument ->
+            RevokedDocumentDomain(
+                documentId = revokedDocument.identifier,
+                isSuspended = revokedDocument.status == RevocationStatus.SUSPENDED,
+            )
+        }
 
     override suspend fun getIssuerTrustVerdict(documentId: DocumentId): IssuerTrustVerdictDomain? =
         issuerTrustDao.retrieve(documentId)?.verdict?.toIssuerTrustVerdictDomain()

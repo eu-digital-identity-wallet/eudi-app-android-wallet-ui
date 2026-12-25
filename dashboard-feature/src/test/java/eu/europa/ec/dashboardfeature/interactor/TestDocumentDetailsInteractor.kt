@@ -163,8 +163,7 @@ class TestDocumentDetailsInteractor {
      * Case 1:
      * 1. walletCoreDocumentsController.getDocumentById() returns a PID document.
      * 2. walletCoreDocumentsController.isDocumentBookmarked() returns false.
-     * 3. walletCoreDocumentsController.isDocumentLowOnCredentials() returns false.
-     * 4. prefKeys.getShowBatchIssuanceCounter() returns true.
+     * 3. prefKeys.getShowBatchIssuanceCounter() returns true.
      *
      * Case 1 Expected Result:
      * DocumentDetailsInteractorPartialState.Success state, with a PID document item and
@@ -174,7 +173,6 @@ class TestDocumentDetailsInteractor {
     fun `Given Case 1, When getDocumentDetails is called, Then Case 1 Expected Result is returned`() {
         coroutineRule.runTest {
             // Given
-            val mockedDocIsLowOnCredentials = false
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentDetailsStrings(
                 resourceProvider = resourceProvider,
@@ -183,7 +181,6 @@ class TestDocumentDetailsInteractor {
             val mockedPidWithBasicFields = getMockedPidWithBasicFields()
             mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
 
-            mockIsDocumentLowOnCredentialsCall(response = mockedDocIsLowOnCredentials)
             val documentCredentialsInfoUi = getMockedDocumentCredentialsInfoUi(
                 resourceProvider = resourceProvider,
             )
@@ -222,7 +219,6 @@ class TestDocumentDetailsInteractor {
 
             val mockedPidWithBasicFields = getMockedPidWithBasicFields()
             mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
-            mockIsDocumentLowOnCredentialsCall(response = false)
             mockRetrieveBookmarkCall(response = false)
             mockIsDocumentRevoked(isRevoked = false)
             mockHasStatusRefreshFailed(hasFailed = true)
@@ -255,7 +251,6 @@ class TestDocumentDetailsInteractor {
 
             val mockedPidWithBasicFields = getMockedPidWithBasicFields()
             mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
-            mockIsDocumentLowOnCredentialsCall(response = false)
             mockRetrieveBookmarkCall(response = false)
             mockIsDocumentRevoked(isRevoked = false)
             mockHasStatusRefreshFailed(hasFailed = false)
@@ -289,7 +284,6 @@ class TestDocumentDetailsInteractor {
 
             val mockedPidWithBasicFields = getMockedPidWithBasicFields()
             mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
-            mockIsDocumentLowOnCredentialsCall(response = false)
             mockRetrieveBookmarkCall(response = false)
             mockIsDocumentRevoked(isRevoked = false)
             mockHasStatusRefreshFailed(hasFailed = true)
@@ -318,7 +312,6 @@ class TestDocumentDetailsInteractor {
 
             val mockedPidWithBasicFields = getMockedPidWithBasicFields()
             mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
-            mockIsDocumentLowOnCredentialsCall(response = false)
             mockRetrieveBookmarkCall(response = false)
             mockIsDocumentRevoked(isRevoked = false)
             mockGetIssuerTrustVerdictCall(response = IssuerTrustVerdictDomain.TRUSTED)
@@ -346,19 +339,17 @@ class TestDocumentDetailsInteractor {
     /**
      * Case 2:
      * 1. walletCoreDocumentsController.getDocumentById() returns a PID document.
-     * 2. walletCoreDocumentsController.isDocumentBookmarked() returns false.
-     * 3. walletCoreDocumentsController.isDocumentLowOnCredentials() returns true.
-     * 4. prefKeys.getShowBatchIssuanceCounter() returns true.
+     * 2. walletCoreDocumentsController.isDocumentBookmarked() returns true.
+     * 3. prefKeys.getShowBatchIssuanceCounter() returns true.
      *
      * Case 2 Expected Result:
-     * DocumentDetailsInteractorPartialState.Success state, with
-     * a PID document item and document credentials info is returned.
+     * DocumentDetailsInteractorPartialState.Success state, with a PID document item and
+     * documentIsBookmarked is true and document credentials info is returned.
      */
     @Test
     fun `Given Case 2, When getDocumentDetails is called, Then Case 2 Expected Result is returned`() {
         coroutineRule.runTest {
             // Given
-            val mockedDocIsLowOnCredentials = true
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentDetailsStrings(
                 resourceProvider = resourceProvider,
@@ -367,59 +358,6 @@ class TestDocumentDetailsInteractor {
             val mockedPidWithBasicFields = getMockedPidWithBasicFields()
             mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
 
-            mockIsDocumentLowOnCredentialsCall(response = mockedDocIsLowOnCredentials)
-            val documentCredentialsInfoUi = getMockedDocumentCredentialsInfoUi(
-                resourceProvider = resourceProvider,
-            )
-
-            val issuerDetails = getMockedIssuerDetailsCardDataUi(
-                issuerTrustVerdict = IssuerTrustVerdictDomain.NOT_TRUSTED,
-            )
-
-            mockRetrieveBookmarkCall(response = false)
-            mockIsDocumentRevoked(isRevoked = false)
-
-            // When
-            interactor.getDocumentDetails(documentId = mockedPidId).runFlowTest {
-                // Then
-                assertEquals(
-                    DocumentDetailsInteractorPartialState.Success(
-                        issuerDetails = issuerDetails,
-                        documentDetailsUi = mockedBasicPidUi,
-                        documentIsBookmarked = false,
-                        documentCredentialsInfoUi = documentCredentialsInfoUi,
-                    ),
-                    awaitItem()
-                )
-            }
-        }
-    }
-
-    /**
-     * Case 3:
-     * 1. walletCoreDocumentsController.getDocumentById() returns a PID document.
-     * 2. walletCoreDocumentsController.isDocumentBookmarked() returns true.
-     * 3. walletCoreDocumentsController.isDocumentLowOnCredentials() returns false.
-     * 4. prefKeys.getShowBatchIssuanceCounter() returns true.
-     *
-     * Case 3 Expected Result:
-     * DocumentDetailsInteractorPartialState.Success state, with a PID document item and
-     * documentIsBookmarked is true and document credentials info is returned.
-     */
-    @Test
-    fun `Given Case 3, When getDocumentDetails is called, Then Case 3 Expected Result is returned`() {
-        coroutineRule.runTest {
-            // Given
-            val mockedDocIsLowOnCredentials = false
-            mockShowBatchIssuanceCounterPreference(response = true)
-            mockGetDocumentDetailsStrings(
-                resourceProvider = resourceProvider,
-            )
-
-            val mockedPidWithBasicFields = getMockedPidWithBasicFields()
-            mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
-
-            mockIsDocumentLowOnCredentialsCall(response = mockedDocIsLowOnCredentials)
             val documentCredentialsInfoUi = getMockedDocumentCredentialsInfoUi(
                 resourceProvider = resourceProvider,
             )
@@ -448,21 +386,19 @@ class TestDocumentDetailsInteractor {
     }
 
     /**
-     * Case 4:
+     * Case 3:
      * 1. walletCoreDocumentsController.getDocumentById() returns an mDL document.
      * 2. walletCoreDocumentsController.isDocumentBookmarked() returns false.
-     * 3. walletCoreDocumentsController.isDocumentLowOnCredentials() returns false.
-     * 4. prefKeys.getShowBatchIssuanceCounter() returns true.
+     * 3. prefKeys.getShowBatchIssuanceCounter() returns true.
      *
-     * Case 4 Expected Result:
+     * Case 3 Expected Result:
      * DocumentDetailsInteractorPartialState.Success state, with an mDL document item and
      * documentIsBookmarked is false and document credentials info is returned.
      */
     @Test
-    fun `Given Case 4, When getDocumentDetails is called, Then Case 4 Expected Result is returned`() {
+    fun `Given Case 3, When getDocumentDetails is called, Then Case 3 Expected Result is returned`() {
         coroutineRule.runTest {
             // Given
-            val mockedDocIsLowOnCredentials = false
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentDetailsStrings(
                 resourceProvider = resourceProvider,
@@ -471,7 +407,6 @@ class TestDocumentDetailsInteractor {
             val mockedMdlWithBasicFields = getMockedMdlWithBasicFields()
             mockGetDocumentByIdCall(response = mockedMdlWithBasicFields)
 
-            mockIsDocumentLowOnCredentialsCall(response = mockedDocIsLowOnCredentials)
             val documentCredentialsInfoUi = getMockedDocumentCredentialsInfoUi(
                 resourceProvider = resourceProvider,
             )
@@ -500,15 +435,15 @@ class TestDocumentDetailsInteractor {
     }
 
     /**
-     * Case 5:
+     * Case 4:
      * 1. walletCoreDocumentsController.getDocumentById() returns null.
      *
-     * Case 5 Expected Result:
+     * Case 4 Expected Result:
      * DocumentDetailsInteractorPartialState.Failed state,
      * with the generic error message.
      */
     @Test
-    fun `Given Case 5, When getDocumentDetails is called, Then Case 5 Expected Result is returned`() {
+    fun `Given Case 4, When getDocumentDetails is called, Then Case 4 Expected Result is returned`() {
         coroutineRule.runTest {
             // Given
             mockGetDocumentByIdCall(response = null)
@@ -527,24 +462,22 @@ class TestDocumentDetailsInteractor {
     }
 
     /**
-     * Case 6:
+     * Case 5:
      * 1. walletCoreDocumentsController.getDocumentById() returns a PID document, with:
      * no expiration date,
      * no image, and
      * no user name.
      * 2. walletCoreDocumentsController.isDocumentBookmarked() returns false.
-     * 3. walletCoreDocumentsController.isDocumentLowOnCredentials() returns false.
-     * 4. prefKeys.getShowBatchIssuanceCounter() returns true.
+     * 3. prefKeys.getShowBatchIssuanceCounter() returns true.
      *
-     * Case 6 Expected Result:
+     * Case 5 Expected Result:
      * DocumentDetailsInteractorPartialState.Success state, with a PID document item, with:
      * documentIsBookmarked is false and document credentials info is returned.
      */
     @Test
-    fun `Given Case 6, When getDocumentDetails is called, Then Case 6 Expected Result is returned`() {
+    fun `Given Case 5, When getDocumentDetails is called, Then Case 5 Expected Result is returned`() {
         coroutineRule.runTest {
             // Given
-            val mockedDocIsLowOnCredentials = false
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentDetailsStrings(
                 resourceProvider = resourceProvider,
@@ -566,7 +499,6 @@ class TestDocumentDetailsInteractor {
                 )
             )
 
-            mockIsDocumentLowOnCredentialsCall(response = mockedDocIsLowOnCredentials)
             val documentCredentialsInfoUi = getMockedDocumentCredentialsInfoUi(
                 resourceProvider = resourceProvider,
             )
@@ -604,15 +536,15 @@ class TestDocumentDetailsInteractor {
     }
 
     /**
-     * Case 7:
+     * Case 6:
      * 1. walletCoreDocumentsController.getDocumentById() throws an exception with a message.
      *
-     * Case 7 Expected Result:
+     * Case 6 Expected Result:
      * DocumentDetailsInteractorPartialState.Failed state,
      * with the exception's localized message.
      */
     @Test
-    fun `Given Case 7, When getDocumentDetails is called, Then Case 7 Expected Result is returned`() {
+    fun `Given Case 6, When getDocumentDetails is called, Then Case 6 Expected Result is returned`() {
         coroutineRule.runTest {
             // Given
             whenever(walletCoreDocumentsController.getDocumentById(mockedPidId))
@@ -632,15 +564,15 @@ class TestDocumentDetailsInteractor {
     }
 
     /**
-     * Case 8:
+     * Case 7:
      * 1. walletCoreDocumentsController.getDocumentById() throws an exception with no message.
      *
-     * Case 8 Expected Result:
+     * Case 7 Expected Result:
      * DocumentDetailsInteractorPartialState.Failed state,
      * with the generic error message.
      */
     @Test
-    fun `Given Case 8, When getDocumentDetails is called, Then Case 8 Expected Result is returned`() {
+    fun `Given Case 7, When getDocumentDetails is called, Then Case 7 Expected Result is returned`() {
         coroutineRule.runTest {
             // Given
             whenever(walletCoreDocumentsController.getDocumentById(mockedPidId))
@@ -660,11 +592,11 @@ class TestDocumentDetailsInteractor {
     }
 
     /**
-     * Case 9:
+     * Case 8:
      * 1. The stored document is available.
      * 2. Reading the image claim configuration fails during UI preparation.
      *
-     * Case 9 Expected Result:
+     * Case 8 Expected Result:
      * The interactor emits Failure with the exception's message.
      */
     @Test
@@ -689,19 +621,18 @@ class TestDocumentDetailsInteractor {
     }
 
     /**
-     * Case 10:
+     * Case 9:
      * prefKeys.getShowBatchIssuanceCounter() returns true.
      * isDocumentRevoked returns true → IssuerDetailsCardDataUi.documentState is Revoked.
      */
     @Test
-    fun `Given Case 10, When getDocumentDetails is called for a revoked document, Then DocumentState is Revoked`() {
+    fun `Given Case 9, When getDocumentDetails is called for a revoked document, Then DocumentState is Revoked`() {
         coroutineRule.runTest {
             // Given
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentDetailsStrings(resourceProvider = resourceProvider)
             val mockedPidWithBasicFields = getMockedPidWithBasicFields()
             mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
-            mockIsDocumentLowOnCredentialsCall(response = false)
             mockRetrieveBookmarkCall(response = false)
             mockIsDocumentRevoked(isRevoked = true)
 
@@ -719,10 +650,10 @@ class TestDocumentDetailsInteractor {
     }
 
     /**
-     * Case 11:
+     * Case 10:
      * prefKeys.getShowBatchIssuanceCounter() returns false.
      *
-     * Case 11 Expected Result:
+     * Case 10 Expected Result:
      * DocumentDetailsInteractorPartialState.Success state, with document credentials info hidden.
      */
     @Test
@@ -732,7 +663,6 @@ class TestDocumentDetailsInteractor {
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentDetailsStrings(resourceProvider = resourceProvider)
             mockGetDocumentByIdCall(response = getMockedPidWithBasicFields())
-            mockIsDocumentLowOnCredentialsCall(response = false)
             mockRetrieveBookmarkCall(response = false)
             mockIsDocumentRevoked(isRevoked = true, isSuspended = true)
 
@@ -757,7 +687,6 @@ class TestDocumentDetailsInteractor {
             mockGetDocumentDetailsStrings(resourceProvider = resourceProvider)
             val mockedPidWithBasicFields = getMockedPidWithBasicFields()
             mockGetDocumentByIdCall(response = mockedPidWithBasicFields)
-            mockIsDocumentLowOnCredentialsCall(response = false)
             mockRetrieveBookmarkCall(response = false)
             mockIsDocumentRevoked(isRevoked = false)
 
@@ -773,11 +702,11 @@ class TestDocumentDetailsInteractor {
     }
 
     /**
-     * Case 12:
+     * Case 11:
      * 1. The stored PID has English and Greek issuer, document and given-name labels.
      * 2. Its family-name label is available only in English.
      *
-     * Case 12 Expected Result:
+     * Case 11 Expected Result:
      * Each field selects its own display entry.
      */
     @Test
@@ -1906,11 +1835,6 @@ class TestDocumentDetailsInteractor {
 
     private suspend fun mockHasReIssuanceFailed(hasFailed: Boolean) {
         whenever(walletCoreDocumentsController.hasReIssuanceFailed(any())).thenReturn(hasFailed)
-    }
-
-    private suspend fun mockIsDocumentLowOnCredentialsCall(response: Boolean) {
-        whenever(walletCoreDocumentsController.isDocumentLowOnCredentials(any()))
-            .thenReturn(response)
     }
 
     private fun mockShowBatchIssuanceCounterPreference(response: Boolean) {
