@@ -310,8 +310,10 @@ class FilterValidatorImpl(
         applyFiltersNow()
     }
 
+    /** Sends nothing without a choice, or it would replace a list that is still on its way. */
     override fun revertFilters() {
         mutate {
+            if (snapshotFilters.isEmpty) return@mutate
             snapshotFilters = Filters.emptyFilters()
             emissionMutableFlow.emit(
                 FilterValidatorPartialState.FilterUpdateResult(

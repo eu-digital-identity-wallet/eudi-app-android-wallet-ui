@@ -312,6 +312,28 @@ class TestFilterValidator {
             }
         }
 
+    /** The sheet of the filters closes right after the reset. */
+    @Test
+    fun `Given filters that were just reset, When revertFilters is called, Then the reset list still arrives`() =
+        coroutineRule.runTest {
+            filterValidator.onFilterStateChange().runFlowTest {
+                // Given
+                filterValidator.initializeValidator(filtersWithMultipleSelection, filterableList)
+                filterValidator.updateFilter(multipleSelectionGroup.id, filterItemsMultiple[2].id)
+                filterValidator.applyFilters()
+                awaitItem()
+                filterValidator.resetFilters()
+
+                // When
+                filterValidator.revertFilters()
+
+                // Then
+                val state = awaitItem()
+                assertTrue(state is FilterValidatorPartialState.FilterListResult.FilterApplyResult)
+                assertEquals(filtersWithMultipleSelection, state.updatedFilters)
+            }
+        }
+
     @Test
     fun `Given a different sort order, When updateSortOrder is called, Then FilterUpdateResult is emitted`() =
         coroutineRule.runTest {
