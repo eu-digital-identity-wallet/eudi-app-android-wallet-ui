@@ -39,7 +39,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -235,7 +237,7 @@ enum class ClickableArea {
  *
  * This function provides a flexible way to display list items with customizable content,
  * including leading and trailing elements, main and supporting text, and optional image content.
- * It also supports hiding sensitive content by blurring it on devices with Android S and above.
+ * It also supports hiding sensitive content by blurring it.
  *
  * **Content Customization:**
  * - **Leading Content:** Can be an icon or a user image specified by [ListItemDataUi.leadingContentData].
@@ -245,9 +247,11 @@ enum class ClickableArea {
  * - **Overline Text:**  Displays text above the main content, specified by [ListItemDataUi.overlineText].
  *
  * **Sensitivity Handling:**
- * - If `hideSensitiveContent` is true and the device supports blurring (Android S and above), the content will be blurred.
- * - On devices that don't support blurring, sensitive content is either hidden or displayed as plain text
- *   depending on the content type (e.g., images are hidden, leading content is hidden, text is displayed).
+ * - If `hideSensitiveContent` is true, the leading and the main content are blurred, on every
+ *   Android version.
+ * - Accessibility services do not get the hidden content either: they read "Hidden" in place of the
+ *   main content and skip the leading content. The overline text, which names the content, is still
+ *   read.
  *
  * **Click Handling:**
  * - `onItemClick` is invoked when a clickable area of the item is clicked. It receives the [ListItemDataUi] object as a parameter.
@@ -298,6 +302,18 @@ fun ListItem(
         Modifier.blur(10.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
     } else if (hideSensitiveContent) {
         Modifier.cloudy(radius = 20)
+    } else {
+        Modifier
+    }
+
+    val hiddenContentDescription = stringResource(R.string.content_description_hidden_value)
+    val leadingContentVisibilityModifier = if (hideSensitiveContent) {
+        blurModifier.clearAndSetSemantics { }
+    } else {
+        Modifier
+    }
+    val mainContentVisibilityModifier = if (hideSensitiveContent) {
+        blurModifier.clearAndSetSemantics { contentDescription = hiddenContentDescription }
     } else {
         Modifier
     }
@@ -374,7 +390,7 @@ fun ListItem(
                             Modifier.size(safeLeadingContentDataSize.dp)
                         } ?: Modifier
                     )
-                    .then(blurModifier)
+                    .then(leadingContentVisibilityModifier)
 
                 when (safeLeadingContentData) {
                     is ListItemLeadingContentDataUi.Icon -> WrapIcon(
@@ -434,7 +450,7 @@ fun ListItem(
                             modifier = Modifier
                                 .wrapContentWidth()
                                 .padding(top = SPACING_SMALL.dp)
-                                .then(blurModifier),
+                                .then(mainContentVisibilityModifier),
                             base64Image = mainContentData.base64Image,
                             contentScale = ContentScale.Fit,
                         )
@@ -442,7 +458,7 @@ fun ListItem(
                         is ListItemMainContentDataUi.Text -> Text(
                             modifier = Modifier
                                 .weight(1f)
-                                .then(blurModifier),
+                                .then(mainContentVisibilityModifier),
                             text = mainContentData.text,
                             style = mainTextStyle,
                             overflow = textOverflow,

@@ -38,9 +38,11 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -66,7 +68,8 @@ import org.robolectric.annotation.GraphicsMode
  * a checkbox (a claim the user can leave out of a response), a radio button (a single-choice
  * filter) or a switch (a setting), and that touch on such a row works as before. The rows are
  * drawn through [WrapListItem], whose default clickable area is the entire row, as on those
- * screens; a row with a trailing icon checks that other rows stay plain clickable rows.
+ * screens; a row with a trailing icon checks that other rows stay plain clickable rows. Also tests
+ * what they read in a row whose content is blurred.
  *
  * Runs in Robolectric's native graphics mode, as the selectable card's test does: Compose works
  * out which nodes the accessibility node provider reports with `android.graphics.Region`, which
@@ -85,6 +88,9 @@ class TestListItem {
     private val claimValue = "Doe"
     private val radioButtonText = "Next 7 days"
     private val switchText = "Show batch issuance counter"
+    private val hiddenDescription = "Hidden"
+    private val anyContentDescription =
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
 
     /**
      * A checked checkbox row that takes the click is one checkbox node that holds the row's text,
@@ -466,6 +472,83 @@ class TestListItem {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
     }
 
+    /**
+     * A row whose value is blurred, as on the document details: the name of the value is still
+     * read, and "Hidden" in place of the value, which no accessibility service gets.
+     */
+    @Test
+    fun `Given a row with blurred text, When accessibility services read it, Then they read its name and Hidden`() {
+        // Given
+        setRow(item = createValueItem(), onItemClick = null, hideSensitiveContent = true)
+
+        // Then
+        composeRule.onNodeWithText(claimName).assertExists()
+        composeRule.onNodeWithContentDescription(hiddenDescription).assertExists()
+        composeRule.onAllNodes(hasText(claimValue), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /**
+     * The same row once the user shows the values: the value is read again.
+     */
+    @Test
+    fun `Given a row with shown text, When accessibility services read it, Then they read its name and value`() {
+        // Given
+        setRow(item = createValueItem(), onItemClick = null)
+
+        // Then
+        composeRule.onNodeWithText(claimName).assertExists()
+        composeRule.onNodeWithText(claimValue).assertExists()
+        composeRule.onAllNodes(hasContentDescription(hiddenDescription), useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
+    /**
+     * A row whose value is a blurred picture, as the portrait of a PID: it reads as a row with
+     * blurred text does, with no word about the picture.
+     */
+    @Test
+    fun `Given a row with a blurred leading picture, When accessibility services read it, Then they read its name and Hidden once`() {
+        // Given
+        setRow(
+            item = ListItemDataUi(
+                itemId = itemId,
+                overlineText = claimName,
+                mainContentData = ListItemMainContentDataUi.Text(text = ""),
+                leadingContentData = ListItemLeadingContentDataUi.UserImage(userBase64Image = ""),
+            ),
+            onItemClick = null,
+            hideSensitiveContent = true,
+        )
+
+        // Then
+        composeRule.onNodeWithText(claimName).assertExists()
+        composeRule.onNodeWithContentDescription(hiddenDescription).assertExists()
+        composeRule.onAllNodes(anyContentDescription, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    /**
+     * A row whose main content is a blurred picture, as the signature of a PID, reads "Hidden" in
+     * place of the picture.
+     */
+    @Test
+    fun `Given a row with a blurred main picture, When accessibility services read it, Then they read its name and Hidden`() {
+        // Given
+        setRow(
+            item = ListItemDataUi(
+                itemId = itemId,
+                overlineText = claimName,
+                mainContentData = ListItemMainContentDataUi.Image(base64Image = ""),
+            ),
+            onItemClick = null,
+            hideSensitiveContent = true,
+        )
+
+        // Then
+        composeRule.onNodeWithText(claimName).assertExists()
+        composeRule.onNodeWithContentDescription(hiddenDescription).assertExists()
+        composeRule.onAllNodes(anyContentDescription, useUnmergedTree = true).assertCountEquals(1)
+    }
+
     private fun setCheckboxRow(
         isChecked: Boolean,
         isEnabled: Boolean = true,
@@ -483,6 +566,7 @@ class TestListItem {
         item: ListItemDataUi,
         onItemClick: ((ListItemDataUi) -> Unit)? = {},
         clickableAreas: List<ClickableArea>? = null,
+        hideSensitiveContent: Boolean = false,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -490,11 +574,18 @@ class TestListItem {
                     item = item,
                     onItemClick = onItemClick,
                     throttleClicks = false,
+                    hideSensitiveContent = hideSensitiveContent,
                     clickableAreas = clickableAreas,
                 )
             }
         }
     }
+
+    private fun createValueItem(): ListItemDataUi = ListItemDataUi(
+        itemId = itemId,
+        overlineText = claimName,
+        mainContentData = ListItemMainContentDataUi.Text(text = claimValue),
+    )
 
     private fun createCheckboxItem(isChecked: Boolean, isEnabled: Boolean = true): ListItemDataUi =
         ListItemDataUi(
