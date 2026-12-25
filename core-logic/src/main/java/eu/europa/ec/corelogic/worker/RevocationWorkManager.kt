@@ -36,8 +36,12 @@ import eu.europa.ec.storagelogic.model.RevocationStatus
 import eu.europa.ec.storagelogic.model.RevokedDocument
 import eu.europa.ec.storagelogic.model.StatusRefreshFailure
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * [RevocationWorkManager] is a [CoroutineWorker] that checks the status of every issued document
@@ -120,7 +124,16 @@ class RevocationWorkManager(
         }
     }
 
+    /**
+     * Reads the status of every issued document and keeps each change as it goes. A run that is
+     * stopped still announces the changes it has kept, because the next one no longer sees them as
+     * new. It keeps nothing of the status it was reading: that may have failed because of the
+     * stop.
+     */
     private suspend fun checkStatuses(): Result {
+        val newlyBlockedDocuments = mutableListOf<IssuedDocument>()
+        val changedDocumentIds = mutableListOf<String>()
+
         try {
 
             val storedStatuses = revokedDocumentDao.retrieveAll()
@@ -128,52 +141,62 @@ class RevocationWorkManager(
             val previouslyFailedIds = statusRefreshFailureDao.retrieveAll()
                 .map { it.identifier }
                 .toSet()
-            val newlyBlockedDocuments = mutableListOf<IssuedDocument>()
-            val changedDocumentIds = mutableListOf<String>()
 
             walletCoreDocumentsController
                 .getAllIssuedDocuments()
                 .forEach { document ->
-                    walletCoreDocumentsController.resolveDocumentStatus(document).fold(
-                        onSuccess = { status ->
-                            if (document.id in previouslyFailedIds) {
-                                statusRefreshFailureDao.delete(document.id)
-                                changedDocumentIds.add(document.id)
-                            }
+                    val resolvedStatus =
+                        walletCoreDocumentsController.resolveDocumentStatus(document)
 
-                            val storedStatus = storedStatuses[document.id]
-                            when (val update = revocationUpdateFor(storedStatus, status)) {
-                                is RevocationUpdate.Keep -> Unit
+                    currentCoroutineContext().ensureActive()
 
-                                is RevocationUpdate.Clear -> {
-                                    revokedDocumentDao.delete(document.id)
+                    withContext(NonCancellable) {
+                        resolvedStatus.fold(
+                            onSuccess = { status ->
+                                if (document.id in previouslyFailedIds) {
+                                    statusRefreshFailureDao.delete(document.id)
                                     changedDocumentIds.add(document.id)
                                 }
 
-                                is RevocationUpdate.Record -> {
-                                    revokedDocumentDao.store(
-                                        RevokedDocument(
-                                            identifier = document.id,
-                                            status = update.status,
+                                val storedStatus = storedStatuses[document.id]
+                                when (val update = revocationUpdateFor(storedStatus, status)) {
+                                    is RevocationUpdate.Keep -> Unit
+
+                                    is RevocationUpdate.Clear -> {
+                                        revokedDocumentDao.delete(document.id)
+                                        changedDocumentIds.add(document.id)
+                                    }
+
+                                    is RevocationUpdate.Record -> {
+                                        revokedDocumentDao.store(
+                                            RevokedDocument(
+                                                identifier = document.id,
+                                                status = update.status,
+                                            )
                                         )
-                                    )
-                                    changedDocumentIds.add(document.id)
-                                    if (storedStatus == null) {
-                                        newlyBlockedDocuments.add(document)
+                                        changedDocumentIds.add(document.id)
+                                        if (storedStatus == null) {
+                                            newlyBlockedDocuments.add(document)
+                                        }
                                     }
                                 }
+                            },
+                            onFailure = { error ->
+                                if (error is CancellationException) throw error
+                                val recorded = recordRefreshFailure(document, error)
+                                if (recorded && document.id !in previouslyFailedIds) {
+                                    changedDocumentIds.add(document.id)
+                                }
                             }
-                        },
-                        onFailure = { error ->
-                            if (error is CancellationException) throw error
-                            val recorded = recordRefreshFailure(document, error)
-                            if (recorded && document.id !in previouslyFailedIds) {
-                                changedDocumentIds.add(document.id)
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
 
+            return Result.success()
+        } catch (e: IllegalArgumentException) {
+            logController.e(javaClass.simpleName, e)
+            return Result.failure()
+        } finally {
             if (newlyBlockedDocuments.isNotEmpty()) {
                 sendRevocationMessage(newlyBlockedDocuments)
             }
@@ -182,11 +205,6 @@ class RevocationWorkManager(
                 sendDetailsRefresh(changedDocumentIds.distinct())
                 notifyDocumentsList()
             }
-
-            return Result.success()
-        } catch (e: IllegalArgumentException) {
-            logController.e(javaClass.simpleName, e)
-            return Result.failure()
         }
     }
 

@@ -37,6 +37,10 @@ import eu.europa.ec.storagelogic.model.StatusRefreshFailure
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,6 +53,7 @@ import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -187,6 +192,7 @@ class TestRevocationWorkManager {
 
             // Then
             verify(revokedDocumentDao).delete(documentId)
+            assertEquals(refreshActions, broadcasts().map { it.action })
         }
     }
 
@@ -202,6 +208,7 @@ class TestRevocationWorkManager {
 
             // Then
             verify(revokedDocumentDao).delete(documentId)
+            assertEquals(refreshActions, broadcasts().map { it.action })
         }
     }
 
@@ -433,13 +440,7 @@ class TestRevocationWorkManager {
             runWorker()
 
             // Then
-            assertEquals(
-                listOf(
-                    CoreActions.REVOCATION_WORK_REFRESH_DETAILS_ACTION,
-                    CoreActions.REVOCATION_WORK_REFRESH_ACTION,
-                ),
-                broadcasts().map { it.action }
-            )
+            assertEquals(refreshActions, broadcasts().map { it.action })
         }
     }
 
@@ -483,6 +484,106 @@ class TestRevocationWorkManager {
             // Then
             assertTrue(thrown is CancellationException)
             verify(statusRefreshFailureDao, never()).store(any())
+        }
+    }
+
+    /**
+     * The status reader reports a stop in the middle of a request as a failed request, not as a
+     * cancellation.
+     */
+    @Test
+    fun `Given a status being read, When the run is stopped and the read fails, Then the failure is not recorded`() {
+        coroutineRule.runTest {
+            // Given
+            val reading = CompletableDeferred<Unit>()
+            givenStoredStatus(null)
+            whenever(walletCoreDocumentsController.hasStatusReference(document)).thenReturn(true)
+            whenever(walletCoreDocumentsController.resolveDocumentStatus(document))
+                .doSuspendableAnswer {
+                    reading.complete(Unit)
+                    try {
+                        awaitCancellation()
+                    } catch (_: CancellationException) {
+                        Result.failure(IllegalStateException("Invalid JWT signature"))
+                    }
+                }
+            val run = launch { runWorker() }
+            reading.await()
+
+            // When
+            run.cancelAndJoin()
+
+            // Then
+            verify(statusRefreshFailureDao, never()).store(any())
+            assertEquals(emptyList<String>(), broadcasts().map { it.action })
+        }
+    }
+
+    /**
+     * 1. The check records that the first document is revoked.
+     * 2. The run is stopped while the status of the second document is read.
+     *
+     * Expected result:
+     * The first document is announced. The next run finds its record and does not see it as new.
+     */
+    @Test
+    fun `Given a newly revoked document, When the run is stopped afterwards, Then the message is still sent`() {
+        coroutineRule.runTest {
+            // Given
+            val nextDocument: IssuedDocument = mock { on { id } doReturn "document-2" }
+            givenStoredStatus(null)
+            givenObservedStatus(Status.Invalid)
+            whenever(walletCoreDocumentsController.getAllIssuedDocuments())
+                .thenReturn(listOf(document, nextDocument))
+            whenever(walletCoreDocumentsController.resolveDocumentStatus(nextDocument))
+                .thenReturn(Result.failure(CancellationException("stopped")))
+
+            // When
+            val thrown = runCatching { runWorker() }.exceptionOrNull()
+
+            // Then
+            assertTrue(thrown is CancellationException)
+            verify(revokedDocumentDao)
+                .store(RevokedDocument(documentId, RevocationStatus.INVALID))
+            assertEquals(
+                listOf(CoreActions.REVOCATION_WORK_MESSAGE_ACTION) + refreshActions,
+                broadcasts().map { it.action }
+            )
+            assertEquals(listOf(documentId), detailsRefreshIds())
+        }
+    }
+
+    /**
+     * 1. The run is stopped while the record of a newly revoked document is written.
+     *
+     * Expected result:
+     * The record is kept and announced.
+     */
+    @Test
+    fun `Given a newly revoked document, When the run is stopped while it is recorded, Then the message is still sent`() {
+        coroutineRule.runTest {
+            // Given
+            val writing = CompletableDeferred<Unit>()
+            val written = CompletableDeferred<Unit>()
+            givenStoredStatus(null)
+            givenObservedStatus(Status.Invalid)
+            whenever(revokedDocumentDao.store(any())).doSuspendableAnswer {
+                writing.complete(Unit)
+                written.await()
+            }
+            val run = launch { runWorker() }
+            writing.await()
+
+            // When
+            run.cancel()
+            written.complete(Unit)
+            run.join()
+
+            // Then
+            assertEquals(
+                listOf(CoreActions.REVOCATION_WORK_MESSAGE_ACTION) + refreshActions,
+                broadcasts().map { it.action }
+            )
         }
     }
 
@@ -548,6 +649,11 @@ class TestRevocationWorkManager {
             assertEquals(ListenableWorker.Result.success(), runWorker())
         }
     }
+
+    private val refreshActions = listOf(
+        CoreActions.REVOCATION_WORK_REFRESH_DETAILS_ACTION,
+        CoreActions.REVOCATION_WORK_REFRESH_ACTION,
+    )
 
     private suspend fun givenStoredStatus(status: RevocationStatus?) {
         whenever(revokedDocumentDao.retrieveAll()).thenReturn(
