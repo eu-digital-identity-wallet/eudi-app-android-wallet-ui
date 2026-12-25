@@ -22,6 +22,7 @@ import eu.europa.ec.corelogic.config.DocumentIssuanceConfig
 import eu.europa.ec.corelogic.config.ReIssuanceRule
 import eu.europa.ec.corelogic.config.VciConfig
 import eu.europa.ec.corelogic.config.WalletCoreConfig
+import eu.europa.ec.corelogic.di.WalletCoreScope
 import eu.europa.ec.corelogic.extension.toIssuerRegistrationDomain
 import eu.europa.ec.corelogic.model.DeferredDocumentDataDomain
 import eu.europa.ec.corelogic.model.DocumentIdentifier
@@ -99,6 +100,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
@@ -113,6 +117,7 @@ import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.timeout
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -195,9 +200,6 @@ class TestWalletCoreDocumentsController {
     @Before
     fun before() {
         closeable = MockitoAnnotations.openMocks(this)
-        runBlocking {
-            whenever(prefKeys.getSessionId()).thenReturn("session")
-        }
         whenever(walletCoreConfig.deferredIssuanceConfig).thenReturn(mockedDeferredConfig)
         whenever(walletDocumentOperationController.state).thenReturn(
             MutableStateFlow(
@@ -235,7 +237,16 @@ class TestWalletCoreDocumentsController {
                 }
         }
         whenever(eudiWallet.getDocumentById("pid")).thenReturn(pid)
-        controller = WalletCoreDocumentsControllerImpl(
+        controller = createController(walletCore = eudiWallet)
+    }
+
+    @After
+    fun after() {
+        closeable.close()
+    }
+
+    private fun createController(walletCore: EudiWallet?): WalletCoreDocumentsController =
+        WalletCoreDocumentsControllerImpl(
             resourceProvider = resourceProvider,
             walletCoreConfig = walletCoreConfig,
             bookmarkDao = bookmarkDao,
@@ -249,14 +260,8 @@ class TestWalletCoreDocumentsController {
             walletDocumentOperationController = walletDocumentOperationController,
             logController = logController,
             dispatcher = coroutineRule.testDispatcher,
-            walletCore = eudiWallet,
+            walletCore = walletCore,
         )
-    }
-
-    @After
-    fun after() {
-        closeable.close()
-    }
 
     private fun implementation() = controller as WalletCoreDocumentsControllerImpl
 
@@ -325,6 +330,40 @@ class TestWalletCoreDocumentsController {
         assertFalse(controller.isDocumentLowOnCredentials(onceOnly, availableCredentials = 2))
         assertFalse(controller.isDocumentLowOnCredentials(rotatingBatch, availableCredentials = 1))
     }
+
+    /**
+     * 1. The app has no session yet, so the wallet cannot be opened.
+     * 2. The session exists. Documents are read twice more.
+     *
+     * Expected result:
+     * The first read fails. The second one reads the session and opens the wallet, which is then
+     * kept.
+     */
+    @Test
+    fun `Given a wallet that is not open, When it opens and is read again, Then the session is not read again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(prefKeys.getSessionId()).thenReturn("", "session")
+            whenever(eudiWallet.getDocuments()).thenReturn(listOf(pid))
+            startKoin {
+                modules(module { scope<WalletCoreScope> { scoped { eudiWallet } } })
+            }
+
+            try {
+                val controller = createController(walletCore = null)
+
+                // When
+                val failure = runCatching { controller.getAllStoredDocuments() }.exceptionOrNull()
+                val documents = List(2) { controller.getAllStoredDocuments() }
+
+                // Then
+                assertEquals("Missing SessionId", failure?.message)
+                assertEquals(listOf(listOf(pid), listOf(pid)), documents)
+                verify(prefKeys, times(2)).getSessionId()
+            } finally {
+                stopKoin()
+            }
+        }
 
     @Test
     fun `Given a stored document, When it is deleted, Then its own records go`() =

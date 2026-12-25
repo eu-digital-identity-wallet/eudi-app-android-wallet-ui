@@ -307,17 +307,18 @@ class WalletCorePresentationControllerImpl(
     private val eudiWallet: EudiWallet
         get() {
 
+            _eudiWallet?.let { return it }
+
             val sessionId = runBlocking(Dispatchers.IO) { prefKeys.getSessionId() }
 
             if (sessionId.isEmpty()) {
                 throw RuntimeException("Missing SessionId")
             }
 
-            return _eudiWallet
-                ?: getOrCreateKoinScope<WalletCoreScope>(sessionId).get<EudiWallet>()
-                    .also {
-                        _eudiWallet = it
-                    }
+            return getOrCreateKoinScope<WalletCoreScope>(sessionId).get<EudiWallet>()
+                .also {
+                    _eudiWallet = it
+                }
         }
 
     private val genericErrorMessage = resourceProvider.genericErrorMessage()
