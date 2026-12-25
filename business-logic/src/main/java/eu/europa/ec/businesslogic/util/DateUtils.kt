@@ -218,8 +218,9 @@ fun Instant.toLocalDate(zoneId: ZoneId = ZoneId.systemDefault()): LocalDate {
     return this.atZone(zoneId).toLocalDate()
 }
 
-fun utcMillisToLocalDate(utcMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): LocalDate {
-    return Instant.ofEpochMilli(utcMillis).atZone(zoneId).toLocalDate()
+/** The day that a date picker returned as [utcMillis], which is the start of that day in UTC. */
+fun utcMillisToLocalDate(utcMillis: Long): LocalDate {
+    return Instant.ofEpochMilli(utcMillis).toLocalDate(ZoneOffset.UTC)
 }
 
 fun localDateToUtcMillis(localDate: LocalDate): Long {

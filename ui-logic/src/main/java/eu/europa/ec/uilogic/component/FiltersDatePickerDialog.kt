@@ -25,10 +25,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import eu.europa.ec.businesslogic.util.utcMillisToLocalDate
 import eu.europa.ec.resourceslogic.R
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 
 enum class DatePickerDialogType {
     SelectStartDate, SelectEndDate
@@ -48,21 +47,12 @@ fun FiltersDatePickerDialog(
     onDateSelected: (Long?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val customSelectableDates = object : SelectableDates {
-        override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-            val date = Instant.ofEpochMilli(utcTimeMillis)
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate()
-
-            val min = datePickerDialogConfig.lowerLimit ?: LocalDate.MIN
-            val max = datePickerDialogConfig.upperLimit ?: LocalDate.MAX
-            return !date.isBefore(min) && !date.isAfter(max)
-        }
-    }
-
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = datePickerDialogConfig.selectedUtcDateMillis,
-        selectableDates = customSelectableDates
+        selectableDates = LimitedSelectableDates(
+            lowerLimit = datePickerDialogConfig.lowerLimit,
+            upperLimit = datePickerDialogConfig.upperLimit,
+        ),
     )
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -83,5 +73,20 @@ fun FiltersDatePickerDialog(
         }
     ) {
         DatePicker(state = datePickerState)
+    }
+}
+
+/** Offers the days from [lowerLimit] to [upperLimit]. A missing limit leaves its side open. */
+@OptIn(ExperimentalMaterial3Api::class)
+internal class LimitedSelectableDates(
+    private val lowerLimit: LocalDate?,
+    private val upperLimit: LocalDate?,
+) : SelectableDates {
+
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+        val date = utcMillisToLocalDate(utcTimeMillis)
+        val min = lowerLimit ?: LocalDate.MIN
+        val max = upperLimit ?: LocalDate.MAX
+        return !date.isBefore(min) && !date.isAfter(max)
     }
 }
