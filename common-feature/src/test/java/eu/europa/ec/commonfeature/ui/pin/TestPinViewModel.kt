@@ -65,6 +65,15 @@ class TestPinViewModel {
     @Before
     fun before() {
         whenever(resourceProvider.getString(any())).thenReturn("text")
+        whenever(interactor.maxFailedPinAttempts).thenReturn(MAX_ATTEMPTS)
+        whenever(
+            resourceProvider.getQuantityString(
+                eq(R.plurals.quick_pin_locked_out),
+                eq(MAX_ATTEMPTS),
+                eq(MAX_ATTEMPTS),
+                any()
+            )
+        ).thenAnswer { invocation -> "locked:${invocation.arguments.last()}" }
     }
 
     @Test
@@ -317,15 +326,6 @@ class TestPinViewModel {
     fun `Given a lockout on the change-PIN screen, When it starts, Then its message is the plural for the configured attempts`() =
         coroutineRule.runTest {
             // Given
-            whenever(interactor.maxFailedPinAttempts).thenReturn(MAX_ATTEMPTS)
-            whenever(
-                resourceProvider.getQuantityString(
-                    eq(R.plurals.quick_pin_locked_out),
-                    eq(MAX_ATTEMPTS),
-                    eq(MAX_ATTEMPTS),
-                    eq("00:30")
-                )
-            ).thenReturn(LOCKED_OUT)
             whenever(interactor.getPinLockoutState()).thenReturn(
                 PinLockoutState.Active(remaining = 30.seconds, total = 30.seconds),
                 PinLockoutState.Idle,
@@ -337,7 +337,7 @@ class TestPinViewModel {
             coroutineRule.testScope.runCurrent()
 
             // Then
-            assertEquals(LOCKED_OUT, viewModel.viewState.value.lockoutMessage)
+            assertEquals("locked:00:30", viewModel.viewState.value.lockoutMessage)
 
             coroutineRule.testScope.advanceUntilIdle()
         }
@@ -414,7 +414,6 @@ class TestPinViewModel {
         const val ENTER_LABEL = "Enter a PIN"
         const val NO_LOCK = "This device has no screen lock"
         const val LOCK_REQUIRED = "Set a screen lock"
-        const val LOCKED_OUT = "Locked out"
         const val NOT_SAVED = "The attempt could not be saved"
         const val MAX_ATTEMPTS = 3
     }

@@ -547,6 +547,28 @@ class TestBiometricViewModel {
         }
 
     @Test
+    fun `Given a lockout, When a biometric check succeeds, Then its countdown ends`() =
+        coroutineRule.runTest {
+            // Given
+            lockViewModelOut()
+            viewModel.handleEvents(click)
+
+            // When
+            completeAuthentication(BiometricsAuthenticate.Success)
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            assertFalse(viewModel.viewState.value.isLockedOut)
+
+            // When
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            assertNull(viewModel.viewState.value.lockoutMessage)
+            verify(interactor, times(1)).getPinLockoutState()
+        }
+
+    @Test
     @Suppress("UnusedFlow")
     fun `Given a lockout, When a PIN is entered, Then it is discarded`() = coroutineRule.runTest {
         // Given

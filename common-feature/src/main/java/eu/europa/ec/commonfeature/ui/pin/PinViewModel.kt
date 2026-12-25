@@ -17,7 +17,6 @@
 package eu.europa.ec.commonfeature.ui.pin
 
 import androidx.lifecycle.viewModelScope
-import eu.europa.ec.authenticationlogic.provider.PinLockoutState
 import eu.europa.ec.authenticationlogic.secure.SecurePin
 import eu.europa.ec.commonfeature.config.IssuanceFlowType
 import eu.europa.ec.commonfeature.config.IssuanceUiConfig
@@ -27,6 +26,7 @@ import eu.europa.ec.commonfeature.interactor.QuickPinInteractor
 import eu.europa.ec.commonfeature.interactor.QuickPinInteractorPinValidPartialState
 import eu.europa.ec.commonfeature.interactor.QuickPinInteractorSetPinPartialState
 import eu.europa.ec.commonfeature.model.PinFlow
+import eu.europa.ec.commonfeature.util.LockoutCountdown
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.AppIcons
@@ -44,7 +44,6 @@ import eu.europa.ec.uilogic.navigation.ModuleRoute
 import eu.europa.ec.uilogic.navigation.helper.generateComposableArguments
 import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.serializer.UiSerializer
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -144,7 +143,25 @@ class PinViewModel(
 ) : MviViewModel<Event, State, Effect>() {
 
     private var enteredPin: SecurePin? = null
-    private var lockoutTickJob: Job? = null
+
+    private val lockoutCountdown = LockoutCountdown(
+        scope = viewModelScope,
+        resourceProvider = resourceProvider,
+        maxFailedPinAttempts = interactor.maxFailedPinAttempts,
+        getPinLockoutState = interactor::getPinLockoutState,
+        onStart = { message ->
+            setState {
+                copy(
+                    isLockedOut = true,
+                    isLoading = false,
+                    quickPinError = null,
+                    lockoutMessage = message
+                )
+            }
+        },
+        onTick = { message -> setState { copy(lockoutMessage = message) } },
+        onEnd = { setState { copy(isLockedOut = false, lockoutMessage = null) } },
+    )
 
     override fun setInitialState(): State {
         val title: String
@@ -184,10 +201,7 @@ class PinViewModel(
             is Event.Init -> {
                 if (viewState.value.pinState != PinValidationState.VALIDATE) return
                 viewModelScope.launch {
-                    when (val lockoutState = interactor.getPinLockoutState()) {
-                        is PinLockoutState.Active -> startLockoutTick(lockoutState.remaining.inWholeMilliseconds)
-                        is PinLockoutState.Idle -> Unit
-                    }
+                    lockoutCountdown.startIfLockedOut()
                 }
             }
 
@@ -272,8 +286,6 @@ class PinViewModel(
 
     override fun onCleared() {
         clearPendingPin()
-        lockoutTickJob?.cancel()
-        lockoutTickJob = null
     }
 
     private fun validatePin(currentPin: SecurePin) {
@@ -296,11 +308,11 @@ class PinViewModel(
                     is QuickPinInteractorPinValidPartialState.LockedOut -> {
                         artificialDelay()
                         setState { copy(isLoading = false) }
-                        startLockoutTick(it.remaining.inWholeMilliseconds)
+                        lockoutCountdown.start(it.remaining)
                     }
 
                     is QuickPinInteractorPinValidPartialState.Success -> {
-                        stopLockoutTick()
+                        lockoutCountdown.stop()
                         setupEnterPhase()
                     }
                 }
@@ -444,68 +456,6 @@ class PinViewModel(
                 resetPin = false
             )
         }
-    }
-
-    /**
-     * Counts the lockout down on screen. When the count reaches zero the state is read again, as on
-     * iOS: that clears a lockout that has run its course, so a later restart does not begin it
-     * again, and a lockout that is still running, for example after a restart, goes on.
-     */
-    private fun startLockoutTick(initialRemainingMs: Long) {
-        lockoutTickJob?.cancel()
-        if (initialRemainingMs <= 0L) {
-            stopLockoutTick()
-            return
-        }
-        setState {
-            copy(
-                isLockedOut = true,
-                isLoading = false,
-                quickPinError = null,
-                lockoutMessage = buildLockoutMessage(initialRemainingMs)
-            )
-        }
-        lockoutTickJob = viewModelScope.launch {
-            var remaining = initialRemainingMs
-            while (remaining > 0L) {
-                delay(1_000L.milliseconds)
-                remaining -= 1_000L
-                if (remaining <= 0L) break
-                setState {
-                    copy(lockoutMessage = buildLockoutMessage(remaining))
-                }
-            }
-            when (val lockoutState = interactor.getPinLockoutState()) {
-                is PinLockoutState.Active ->
-                    startLockoutTick(lockoutState.remaining.inWholeMilliseconds)
-
-                is PinLockoutState.Idle -> stopLockoutTick()
-            }
-        }
-    }
-
-    private fun stopLockoutTick() {
-        lockoutTickJob?.cancel()
-        lockoutTickJob = null
-        setState {
-            copy(
-                isLockedOut = false,
-                lockoutMessage = null
-            )
-        }
-    }
-
-    private fun buildLockoutMessage(remainingMs: Long): String {
-        val totalSeconds = ((remainingMs + 999L) / 1000L).coerceAtLeast(0L)
-        val minutes = totalSeconds / 60L
-        val seconds = totalSeconds % 60L
-        val mmss = "%02d:%02d".format(minutes, seconds)
-        return resourceProvider.getQuantityString(
-            R.plurals.quick_pin_locked_out,
-            interactor.maxFailedPinAttempts,
-            interactor.maxFailedPinAttempts,
-            mmss
-        )
     }
 
     private fun calculateSubtitle(pinState: PinValidationState): String {

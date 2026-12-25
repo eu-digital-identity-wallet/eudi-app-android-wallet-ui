@@ -21,7 +21,6 @@ import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import eu.europa.ec.authenticationlogic.controller.authentication.BiometricsAuthenticate
 import eu.europa.ec.authenticationlogic.controller.authentication.BiometricsAvailability
-import eu.europa.ec.authenticationlogic.provider.PinLockoutState
 import eu.europa.ec.authenticationlogic.secure.SecurePin
 import eu.europa.ec.businesslogic.extension.toUri
 import eu.europa.ec.commonfeature.config.BiometricMode
@@ -29,7 +28,7 @@ import eu.europa.ec.commonfeature.config.BiometricUiConfig
 import eu.europa.ec.commonfeature.interactor.BiometricInteractor
 import eu.europa.ec.commonfeature.interactor.DeviceLockNotice
 import eu.europa.ec.commonfeature.interactor.QuickPinInteractorPinValidPartialState
-import eu.europa.ec.resourceslogic.R
+import eu.europa.ec.commonfeature.util.LockoutCountdown
 import eu.europa.ec.resourceslogic.provider.ResourceProvider
 import eu.europa.ec.uilogic.component.content.ContentErrorConfig
 import eu.europa.ec.uilogic.config.ConfigNavigation
@@ -43,10 +42,7 @@ import eu.europa.ec.uilogic.navigation.CommonScreens
 import eu.europa.ec.uilogic.navigation.helper.generateComposableArguments
 import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
 import eu.europa.ec.uilogic.serializer.UiSerializer
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 sealed class Event : ViewEvent {
     data class OnBiometricsClicked(
@@ -119,7 +115,24 @@ class BiometricViewModel(
     private val biometricUiConfig
         get() = viewState.value.config
 
-    private var lockoutTickJob: Job? = null
+    private val lockoutCountdown = LockoutCountdown(
+        scope = viewModelScope,
+        resourceProvider = resourceProvider,
+        maxFailedPinAttempts = biometricInteractor.maxFailedPinAttempts,
+        getPinLockoutState = biometricInteractor::getPinLockoutState,
+        onStart = { message ->
+            setState {
+                copy(
+                    isLockedOut = true,
+                    isLoading = false,
+                    quickPinError = null,
+                    lockoutMessage = message
+                )
+            }
+        },
+        onTick = { message -> setState { copy(lockoutMessage = message) } },
+        onEnd = { setState { copy(isLockedOut = false, lockoutMessage = null) } },
+    )
 
     private var isAuthenticating: Boolean = false
 
@@ -145,10 +158,7 @@ class BiometricViewModel(
                     setState {
                         copy(userBiometricsAreEnabled = userBiometricsAreEnabled)
                     }
-                    when (val lockoutState = biometricInteractor.getPinLockoutState()) {
-                        is PinLockoutState.Active -> startLockoutTick(lockoutState.remaining.inWholeMilliseconds)
-                        is PinLockoutState.Idle -> Unit
-                    }
+                    lockoutCountdown.startIfLockedOut()
                     if (
                         biometricUiConfig.shouldInitializeBiometricAuthOnCreate
                         && userBiometricsAreEnabled
@@ -240,11 +250,6 @@ class BiometricViewModel(
         }
     }
 
-    override fun onCleared() {
-        lockoutTickJob?.cancel()
-        lockoutTickJob = null
-    }
-
     /**
      * Shows at login, as setup does, whether the device lacks a screen lock, and blocks the PIN and
      * biometrics while the configuration requires one, so that a screen lock removed after setup is
@@ -290,11 +295,11 @@ class BiometricViewModel(
 
                         is QuickPinInteractorPinValidPartialState.LockedOut -> {
                             setState { copy(isLoading = false) }
-                            startLockoutTick(it.remaining.inWholeMilliseconds)
+                            lockoutCountdown.start(it.remaining)
                         }
 
                         is QuickPinInteractorPinValidPartialState.Success -> {
-                            stopLockoutTick()
+                            lockoutCountdown.stop()
                             authenticationSuccess()
                         }
                     }
@@ -316,7 +321,7 @@ class BiometricViewModel(
                     viewModelScope.launch {
                         try {
                             biometricInteractor.resetPinThrottle()
-                            stopLockoutTick()
+                            lockoutCountdown.stop()
                             authenticationSuccess()
                         } finally {
                             isAuthenticating = false
@@ -350,68 +355,6 @@ class BiometricViewModel(
         doNavigation(
             navigation = biometricUiConfig.onSuccessNavigation,
             flowSucceeded = true
-        )
-    }
-
-    /**
-     * Counts the lockout down on screen. When the count reaches zero the state is read again, as on
-     * iOS: that clears a lockout that has run its course, so a later restart does not begin it
-     * again, and a lockout that is still running, for example after a restart, goes on.
-     */
-    private fun startLockoutTick(initialRemainingMs: Long) {
-        lockoutTickJob?.cancel()
-        if (initialRemainingMs <= 0L) {
-            stopLockoutTick()
-            return
-        }
-        setState {
-            copy(
-                isLockedOut = true,
-                isLoading = false,
-                quickPinError = null,
-                lockoutMessage = buildLockoutMessage(initialRemainingMs)
-            )
-        }
-        lockoutTickJob = viewModelScope.launch {
-            var remaining = initialRemainingMs
-            while (remaining > 0L) {
-                delay(1_000L.milliseconds)
-                remaining -= 1_000L
-                if (remaining <= 0L) break
-                setState {
-                    copy(lockoutMessage = buildLockoutMessage(remaining))
-                }
-            }
-            when (val lockoutState = biometricInteractor.getPinLockoutState()) {
-                is PinLockoutState.Active ->
-                    startLockoutTick(lockoutState.remaining.inWholeMilliseconds)
-
-                is PinLockoutState.Idle -> stopLockoutTick()
-            }
-        }
-    }
-
-    private fun stopLockoutTick() {
-        lockoutTickJob?.cancel()
-        lockoutTickJob = null
-        setState {
-            copy(
-                isLockedOut = false,
-                lockoutMessage = null
-            )
-        }
-    }
-
-    private fun buildLockoutMessage(remainingMs: Long): String {
-        val totalSeconds = ((remainingMs + 999L) / 1000L).coerceAtLeast(0L)
-        val minutes = totalSeconds / 60L
-        val seconds = totalSeconds % 60L
-        val mmss = "%02d:%02d".format(minutes, seconds)
-        return resourceProvider.getQuantityString(
-            R.plurals.quick_pin_locked_out,
-            biometricInteractor.maxFailedPinAttempts,
-            biometricInteractor.maxFailedPinAttempts,
-            mmss
         )
     }
 
