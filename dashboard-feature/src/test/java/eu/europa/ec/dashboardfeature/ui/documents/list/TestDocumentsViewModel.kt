@@ -17,9 +17,12 @@
 package eu.europa.ec.dashboardfeature.ui.documents.list
 
 import androidx.lifecycle.ViewModelStore
+import eu.europa.ec.businesslogic.validator.model.FilterableAttributes
+import eu.europa.ec.businesslogic.validator.model.FilterableItem
 import eu.europa.ec.businesslogic.validator.model.FilterableList
 import eu.europa.ec.corelogic.model.DocumentCategory
 import eu.europa.ec.corelogic.model.DocumentIdentifier
+import eu.europa.ec.dashboardfeature.interactor.DocumentInteractorDeleteDocumentPartialState
 import eu.europa.ec.dashboardfeature.interactor.DocumentInteractorFilterPartialState
 import eu.europa.ec.dashboardfeature.interactor.DocumentInteractorGetDocumentsPartialState
 import eu.europa.ec.dashboardfeature.interactor.DocumentsInteractor
@@ -30,6 +33,8 @@ import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
 import eu.europa.ec.uilogic.component.ListItemDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
+import eu.europa.ec.uilogic.navigation.DashboardScreens
+import eu.europa.ec.uilogic.navigation.StartupScreens
 import eu.europa.ec.uilogic.serializer.UiSerializer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -38,12 +43,14 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -51,6 +58,7 @@ import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -336,19 +344,365 @@ class TestDocumentsViewModel {
             assertFalse(viewModel.viewState.value.isRefreshPending)
         }
 
+    /**
+     * The list is on screen and each of its triggers arrives in turn: a return to the tab or a
+     * finished background check, a deferred document that changed its status, and one that was
+     * issued.
+     *
+     * Expected result:
+     * Every one of them loads the documents again and applies the current filters to what was
+     * loaded.
+     */
+    @Test
+    fun `Given the list on screen, When any refresh arrives, Then the documents are loaded again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getDocuments()).thenReturn(flowOf(mockedLoad))
+
+            // When
+            refreshEvents.forEach { event ->
+                viewModel.handleEvents(event)
+                runCurrent()
+            }
+
+            // Then
+            verify(interactor, times(refreshEvents.size)).getDocuments()
+            inOrder(interactor) {
+                repeat(refreshEvents.size) {
+                    verify(interactor).initializeFilters(mockedLoad.allDocuments)
+                    verify(interactor).applyFilters()
+                }
+            }
+            assertFalse(viewModel.viewState.value.isLoading)
+        }
+
+    /**
+     * 1. Filters are open for editing.
+     * 2. Every refresh trigger arrives.
+     * 3. Filters close.
+     *
+     * Expected result:
+     * Nothing loads while the filters are edited, and the documents are loaded once when they
+     * close.
+     */
+    @Test
+    fun `Given Filters open, When every refresh arrives, Then documents load once on closing`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getDocuments()).thenReturn(flowOf(mockedLoad))
+            openFilters()
+
+            // When
+            refreshEvents.forEach { event -> viewModel.handleEvents(event) }
+            runCurrent()
+
+            // Then
+            verify(interactor, never()).getDocuments()
+            assertTrue(viewModel.viewState.value.isRefreshPending)
+
+            // When
+            viewModel.handleEvents(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+            runCurrent()
+
+            // Then
+            verify(interactor, times(1)).getDocuments()
+            verify(interactor).initializeFilters(mockedLoad.allDocuments)
+            assertFalse(viewModel.viewState.value.isRefreshPending)
+        }
+
+    /**
+     * 1. A load is under way.
+     * 2. Filters open, and the load would deliver its documents.
+     * 3. Filters close.
+     *
+     * Expected result:
+     * The first load is dropped, and the documents are loaded again when Filters close.
+     */
+    @Test
+    fun `Given a load under way, When Filters open and close, Then the documents are loaded again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getDocuments()).thenReturn(delayedLoad(1.seconds))
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+
+            // When
+            openFilters()
+            advanceTimeBy(2.seconds)
+            runCurrent()
+
+            // Then
+            verify(interactor, never()).initializeFilters(any())
+
+            // When
+            viewModel.handleEvents(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+            advanceTimeBy(2.seconds)
+            runCurrent()
+
+            // Then
+            verify(interactor, times(2)).getDocuments()
+            verify(interactor, times(1)).initializeFilters(any())
+        }
+
+    /**
+     * 1. A load is under way.
+     * 2. A second trigger arrives before it ends.
+     *
+     * Expected result:
+     * Only the later load is shown.
+     */
+    @Test
+    fun `Given a load under way, When a second refresh arrives, Then only the later load is shown`() =
+        coroutineRule.runTest {
+            // Given
+            val laterLoad = DocumentInteractorGetDocumentsPartialState.Success(
+                allDocuments = FilterableList(items = listOf(mockedFilterableDocument)),
+            )
+            whenever(interactor.getDocuments())
+                .thenReturn(delayedLoad(1.seconds), flowOf(laterLoad))
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+
+            // When
+            viewModel.handleEvents(Event.DeferredDocumentStatusChanged(PENDING_ID))
+            advanceTimeBy(2.seconds)
+            runCurrent()
+
+            // Then
+            verify(interactor).initializeFilters(laterLoad.allDocuments)
+            verify(interactor, never()).initializeFilters(mockedLoad.allDocuments)
+            verify(interactor, times(1)).applyFilters()
+        }
+
+    @Test
+    fun `Given a load under way, When the screen pauses and resumes, Then the documents are loaded again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getDocuments())
+                .thenReturn(delayedLoad(1.seconds), flowOf(mockedLoad))
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+
+            // When
+            viewModel.handleEvents(Event.OnPause)
+            advanceTimeBy(2.seconds)
+            runCurrent()
+
+            // Then
+            verify(interactor, never()).initializeFilters(any())
+
+            // When
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+
+            // Then
+            verify(interactor, times(1)).initializeFilters(mockedLoad.allDocuments)
+            assertFalse(viewModel.viewState.value.isLoading)
+        }
+
+    @Test
+    fun `Given documents on screen, When they are loaded again, Then they stay visible`() =
+        coroutineRule.runTest {
+            // Given
+            assertTrue(viewModel.viewState.value.isLoading)
+            filterResults.emit(mockedApplyResult)
+            whenever(interactor.getDocuments()).thenReturn(delayedLoad(1.seconds))
+
+            // When
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+
+            // Then
+            assertFalse(viewModel.viewState.value.isLoading)
+            assertEquals(mockedApplyResult.documents, viewModel.viewState.value.documentsUi)
+        }
+
+    @Test
+    fun `Given a search, When the documents are loaded again, Then the search stays`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getDocuments()).thenReturn(flowOf(mockedLoad))
+            viewModel.handleEvents(Event.OnSearchQueryChanged("pid"))
+
+            // When
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+
+            // Then
+            assertEquals("pid", viewModel.viewState.value.searchText)
+            verify(interactor, times(1)).applySearch("pid")
+        }
+
+    /**
+     * 1. The documents cannot be read.
+     * 2. The user tries again, and it works.
+     *
+     * Expected result:
+     * The error of the source is shown, and it goes with the second load.
+     */
+    @Test
+    fun `Given a failed load, When the user retries, Then the documents are loaded again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getDocuments())
+                .thenReturn(flowOf(mockedLoadFailure), flowOf(mockedLoad))
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+            val error = viewModel.viewState.value.error
+            assertEquals(mockedLoadFailure.error, error?.errorSubTitle)
+            assertFalse(viewModel.viewState.value.isLoading)
+
+            // When
+            error?.onRetry?.invoke()
+            runCurrent()
+
+            // Then
+            verify(interactor, times(2)).getDocuments()
+            assertNull(viewModel.viewState.value.error)
+        }
+
+    @Test
+    fun `Given Filters with a choice, When it is applied, Then the filters are used and the sheet closes`() =
+        coroutineRule.runTest {
+            // Given
+            openFilters()
+
+            // When
+            viewModel.handleEvents(Event.BottomSheet.Filters.Apply)
+            viewModel.handleEvents(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+            filterResults.emit(mockedApplyResult)
+            runCurrent()
+
+            // Then
+            verify(interactor).applyFilters()
+            verify(interactor, never()).revertFilters()
+            assertEquals(listOf(Effect.ShowBottomSheet, Effect.CloseBottomSheet), effects)
+            assertEquals(mockedApplyResult.documents, viewModel.viewState.value.documentsUi)
+            assertTrue(viewModel.viewState.value.isFilteringActive)
+        }
+
+    @Test
+    fun `Given Filters with a choice, When they are reset, Then the defaults are used and the sheet closes`() =
+        coroutineRule.runTest {
+            // Given
+            openFilters()
+
+            // When
+            viewModel.handleEvents(Event.BottomSheet.Filters.Reset)
+            viewModel.handleEvents(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+            filterResults.emit(mockedApplyResult.copy(allDefaultFiltersAreSelected = true))
+            runCurrent()
+
+            // Then
+            verify(interactor).resetFilters()
+            verify(interactor, never()).revertFilters()
+            assertEquals(listOf(Effect.ShowBottomSheet, Effect.CloseBottomSheet), effects)
+            assertEquals(mockedApplyResult.documents, viewModel.viewState.value.documentsUi)
+            assertFalse(viewModel.viewState.value.isFilteringActive)
+        }
+
+    @Test
+    fun `Given one of several documents, When it is deleted, Then the documents are loaded again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.deleteDocument(PENDING_ID))
+                .thenReturn(
+                    flowOf(DocumentInteractorDeleteDocumentPartialState.SingleDocumentDeleted)
+                )
+            whenever(interactor.getDocuments()).thenReturn(flowOf(mockedLoad))
+            openRemovalSheet(PENDING_ID)
+
+            // When
+            viewModel.handleEvents(removeTapped(PENDING_ID))
+            runCurrent()
+
+            // Then
+            verify(interactor).initializeFilters(mockedLoad.allDocuments)
+            assertFalse(viewModel.viewState.value.isLoading)
+            assertEquals(listOf(Effect.ShowBottomSheet, Effect.CloseBottomSheet), effects)
+        }
+
+    @Test
+    fun `Given the last document, When it is deleted, Then the wallet starts again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.deleteDocument(PENDING_ID))
+                .thenReturn(
+                    flowOf(DocumentInteractorDeleteDocumentPartialState.AllDocumentsDeleted)
+                )
+            openRemovalSheet(PENDING_ID)
+
+            // When
+            viewModel.handleEvents(removeTapped(PENDING_ID))
+            runCurrent()
+
+            // Then
+            assertEquals(
+                Effect.Navigation.SwitchScreen(
+                    screenRoute = StartupScreens.Splash.screenRoute,
+                    popUpToScreenRoute = DashboardScreens.Dashboard.screenRoute,
+                    inclusive = true,
+                ),
+                effects.last(),
+            )
+            verify(interactor, never()).getDocuments()
+        }
+
+    @Test
+    fun `Given a failed deletion, When the user retries, Then the document is deleted again`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.deleteDocument(PENDING_ID)).thenReturn(
+                flowOf(DocumentInteractorDeleteDocumentPartialState.Failure("not deleted"))
+            )
+            openRemovalSheet(PENDING_ID)
+            viewModel.handleEvents(removeTapped(PENDING_ID))
+            runCurrent()
+            val error = viewModel.viewState.value.error
+            assertEquals("not deleted", error?.errorSubTitle)
+
+            // When
+            error?.onRetry?.invoke()
+            runCurrent()
+
+            // Then
+            verify(interactor, times(2)).deleteDocument(PENDING_ID)
+            verify(interactor, never()).getDocuments()
+        }
+
+    private val refreshEvents = listOf(
+        Event.GetDocuments,
+        Event.DeferredDocumentStatusChanged(PENDING_ID),
+        Event.DeferredDocumentIssued(ISSUED_ID),
+    )
+
+    private val mockedDocument = DocumentUi(
+        documentIssuanceState = DocumentIssuanceStateUi.Issued,
+        uiData = ListItemDataUi(
+            itemId = "pid",
+            mainContentData = ListItemMainContentDataUi.Text("PID"),
+        ),
+        documentIdentifier = DocumentIdentifier.MdocPid,
+        documentCategory = DocumentCategory.Government,
+    )
+
+    private val mockedFilterableDocument = FilterableItem(
+        payload = mockedDocument,
+        attributes = object : FilterableAttributes {
+            override val searchTags = emptyList<String>()
+        },
+    )
+
+    private val mockedLoad = DocumentInteractorGetDocumentsPartialState.Success(
+        allDocuments = FilterableList(items = emptyList()),
+    )
+
+    private val mockedLoadFailure =
+        DocumentInteractorGetDocumentsPartialState.Failure(error = "not read")
+
     private val mockedApplyResult = DocumentInteractorFilterPartialState.FilterApplyResult(
         documents = listOf(
-            DocumentCategory.Government to listOf(
-                DocumentUi(
-                    documentIssuanceState = DocumentIssuanceStateUi.Issued,
-                    uiData = ListItemDataUi(
-                        itemId = "pid",
-                        mainContentData = ListItemMainContentDataUi.Text("PID"),
-                    ),
-                    documentIdentifier = DocumentIdentifier.MdocPid,
-                    documentCategory = DocumentCategory.Government,
-                )
-            )
+            DocumentCategory.Government to listOf(mockedDocument)
         ),
         filters = emptyList(),
         allDefaultFiltersAreSelected = false,
@@ -380,11 +734,7 @@ class TestDocumentsViewModel {
     private fun delayedLoad(duration: Duration): Flow<DocumentInteractorGetDocumentsPartialState> =
         flow {
             delay(duration)
-            emit(
-                DocumentInteractorGetDocumentsPartialState.Success(
-                    allDocuments = FilterableList(items = emptyList()),
-                )
-            )
+            emit(mockedLoad)
         }
 
     private fun runCurrent() = coroutineRule.testScope.testScheduler.runCurrent()
