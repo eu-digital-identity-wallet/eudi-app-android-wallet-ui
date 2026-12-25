@@ -20,6 +20,7 @@ import android.content.Context
 import androidx.credentials.registry.provider.ClearCredentialRegistryRequest
 import androidx.credentials.registry.provider.RegistryManager
 import eu.europa.ec.authenticationlogic.controller.session.SessionController
+import eu.europa.ec.businesslogic.config.ConfigLogic
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.businesslogic.extension.deleteContents
@@ -181,9 +182,11 @@ fun provideWalletCoreTrustMarkController(
 )
 
 fun provideWalletCoreConfig(
+    configLogic: ConfigLogic,
     registrationCheckProvider: RegistrationCheckProvider,
     resourceProvider: ResourceProvider,
 ): WalletCoreConfig = WalletCoreConfigImpl(
+    configLogic = configLogic,
     registrationCheckProvider = registrationCheckProvider,
     resourceProvider = resourceProvider,
 )

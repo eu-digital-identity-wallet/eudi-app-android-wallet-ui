@@ -16,6 +16,8 @@
 
 package eu.europa.ec.corelogic.config
 
+import eu.europa.ec.businesslogic.config.AppFlavor
+import eu.europa.ec.businesslogic.config.ConfigLogic
 import eu.europa.ec.corelogic.BuildConfig
 import eu.europa.ec.corelogic.extension.getX509CertificateFromRaw
 import eu.europa.ec.corelogic.extension.setEnforcement
@@ -52,11 +54,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 internal class WalletCoreConfigImpl(
+    private val configLogic: ConfigLogic,
     private val registrationCheckProvider: RegistrationCheckProvider,
     private val resourceProvider: ResourceProvider,
 ) : WalletCoreConfig {
-
-    private var _config: EudiWalletConfig? = null
 
     override val isRegistrationCheckEnabled: Boolean by lazy {
         runBlocking { registrationCheckProvider.isEnabled() }
@@ -65,120 +66,119 @@ internal class WalletCoreConfigImpl(
     override val readerAuthenticationEnforcement: ReaderAuthenticationEnforcement
         get() = ReaderAuthenticationEnforcement.ENFORCE_IF_PRESENT
 
-    override val config: EudiWalletConfig
-        get() {
-            if (_config == null) {
-                _config = EudiWalletConfig {
-                    configureLogging(
-                        level = if (BuildConfig.DEBUG) Logger.LEVEL_DEBUG else Logger.LEVEL_INFO
+    override val config: EudiWalletConfig by lazy {
+        EudiWalletConfig {
+            configureLogging(
+                level = if (BuildConfig.DEBUG) Logger.LEVEL_DEBUG else Logger.LEVEL_INFO
+            )
+            configureDocumentKeyCreation(
+                userAuthentication = KeyProtectionPolicy.Disabled,
+                strongBox = KeyProtectionPolicy.IfSupported,
+                userAuthenticationTimeout = 30.seconds
+            )
+            configureOpenId4Vp {
+                withClientIdSchemes(
+                    listOf(
+                        ClientIdScheme.X509SanDns,
+                        ClientIdScheme.X509Hash
                     )
-                    configureDocumentKeyCreation(
-                        userAuthentication = KeyProtectionPolicy.Disabled,
-                        strongBox = KeyProtectionPolicy.IfSupported,
-                        userAuthenticationTimeout = 30.seconds
+                )
+                withSchemes(openId4VpSchemes)
+                withFormats(
+                    Format.MsoMdoc.ES256, Format.SdJwtVc.ES256
+                )
+                withTransactionDataTypes(
+                    TransactionDataType.QES_APPROVAL,
+                    TransactionDataType.QES
+                )
+            }
+
+            configureDCAPI {
+                withEnabled(true)
+                withSupportedProtocols(
+                    DCAPIProtocol.ISO_MDOC,
+                    DCAPIProtocol.OPENID4VP_V1_SIGNED,
+                )
+                withRegisteredData(DCAPIRegisteredData.TYPES_ONLY)
+            }
+
+            configureEtsiTrust {
+                loteLocations(
+                    SupportedLists(
+                        pidProviders = Uri("https://trustedlist.serviceproviders.eudiw.dev/LOTE/json/PIDProviders.jwt"),
+                        wrpacProviders = Uri("https://trustedlist.serviceproviders.eudiw.dev/LOTE/json/WRPACProviders.jwt"),
+                        wrprcProviders = Uri("https://trustedlist.serviceproviders.eudiw.dev/LOTE/json/WRPRCProviders.jwt"),
+                        pubEaaProviders = Uri("https://trustedlist.serviceproviders.eudiw.dev/LOTE/json/PubEAAProviders.jwt"),
                     )
-                    configureOpenId4Vp {
-                        withClientIdSchemes(
-                            listOf(
-                                ClientIdScheme.X509SanDns,
-                                ClientIdScheme.X509Hash
+                )
+
+                classifications(
+                    AttestationClassifications(
+                        pids = AttestationIdentifierPredicate.any(
+                            identifiers = setOf(
+                                AttestationIdentifier.MDoc(
+                                    docType = DocumentIdentifier.MdocPid.formatType
+                                ),
+                                AttestationIdentifier.SDJwtVc(
+                                    vct = DocumentIdentifier.SdJwtPid.formatType
+                                ),
                             )
                         )
-                        withSchemes(openId4VpSchemes)
-                        withFormats(
-                            Format.MsoMdoc.ES256, Format.SdJwtVc.ES256
-                        )
-                        withTransactionDataTypes(
-                            TransactionDataType.QES_APPROVAL,
-                            TransactionDataType.QES
-                        )
-                    }
-
-                    configureDCAPI {
-                        withEnabled(true)
-                        withSupportedProtocols(
-                            DCAPIProtocol.ISO_MDOC,
-                            DCAPIProtocol.OPENID4VP_V1_SIGNED,
-                        )
-                        withRegisteredData(DCAPIRegisteredData.TYPES_ONLY)
-                    }
-
-                    configureEtsiTrust {
-                        loteLocations(
-                            SupportedLists(
-                                pidProviders = Uri("https://trustedlist.serviceproviders.eudiw.dev/LOTE/json/PIDProviders.jwt"),
-                                wrpacProviders = Uri("https://trustedlist.serviceproviders.eudiw.dev/LOTE/json/WRPACProviders.jwt"),
-                                wrprcProviders = Uri("https://trustedlist.serviceproviders.eudiw.dev/LOTE/json/WRPRCProviders.jwt"),
-                                pubEaaProviders = Uri("https://trustedlist.serviceproviders.eudiw.dev/LOTE/json/PubEAAProviders.jwt"),
-                            )
-                        )
-
-                        classifications(
-                            AttestationClassifications(
-                                pids = AttestationIdentifierPredicate.any(
-                                    identifiers = setOf(
-                                        AttestationIdentifier.MDoc(
-                                            docType = DocumentIdentifier.MdocPid.formatType
-                                        ),
-                                        AttestationIdentifier.SDJwtVc(
-                                            vct = DocumentIdentifier.SdJwtPid.formatType
-                                        ),
-                                    )
-                                )
-                            )
-                        )
-
-                        loteSignerTrustAnchors(
-                            resourceProvider.getX509CertificateFromRaw(R.raw.pidissuerca02_eu)
-                        )
-
-                        relaxCertificateProfiles()
-                        pkixRevocationPolicy(PkixRevocationPolicy.Disabled)
-                    }
-
-                    configureIssuerTrust {
-                        policy {
-                            default(TrustPolicy.Action.INFORM)
-                            forContext(VerificationContext.PID, TrustPolicy.Action.ENFORCE)
-                        }
-                        requireSignedMetadata()
-                        configureIssuerRegistrationPolicy(
-                            if (isRegistrationCheckEnabled) {
-                                IssuerRegistrationPolicy.Enabled
-                            } else {
-                                IssuerRegistrationPolicy.Disabled
-                            }
-                        )
-                    }
-
-                    configureDocumentStatusResolver {
-                        configureTrust {
-                            policy {
-                                default(TrustPolicy.Action.INFORM)
-                            }
-                        }
-                    }
-
-                    configureReaderAuthentication {
-                        setEnforcement(readerAuthenticationEnforcement)
-                    }
-
-                    configureWrpRegistrationPolicy(
-                        if (isRegistrationCheckEnabled) {
-                            WrpRegistrationPolicy.Enabled
-                        } else {
-                            WrpRegistrationPolicy.Disabled
-                        }
                     )
+                )
+
+                loteSignerTrustAnchors(
+                    resourceProvider.getX509CertificateFromRaw(R.raw.pidissuerca02_eu)
+                )
+
+                relaxCertificateProfiles()
+                pkixRevocationPolicy(PkixRevocationPolicy.Disabled)
+            }
+
+            configureIssuerTrust {
+                policy {
+                    default(TrustPolicy.Action.INFORM)
+                    forContext(VerificationContext.PID, TrustPolicy.Action.ENFORCE)
+                }
+                requireSignedMetadata()
+                configureIssuerRegistrationPolicy(
+                    if (isRegistrationCheckEnabled) {
+                        IssuerRegistrationPolicy.Enabled
+                    } else {
+                        IssuerRegistrationPolicy.Disabled
+                    }
+                )
+            }
+
+            configureDocumentStatusResolver {
+                configureTrust {
+                    policy {
+                        default(TrustPolicy.Action.INFORM)
+                    }
                 }
             }
-            return _config!!
+
+            configureReaderAuthentication {
+                setEnforcement(readerAuthenticationEnforcement)
+            }
+
+            configureWrpRegistrationPolicy(
+                if (isRegistrationCheckEnabled) {
+                    WrpRegistrationPolicy.Enabled
+                } else {
+                    WrpRegistrationPolicy.Disabled
+                }
+            )
         }
+    }
 
     override val issuersConfig: List<VciConfig>
         get() = listOf(
             VciConfig(
-                issuerUrl = "https://issuer.eudiw.dev",
+                issuerUrl = when (configLogic.appFlavor) {
+                    AppFlavor.DEV -> "https://ec.dev.issuer.eudiw.dev"
+                    AppFlavor.DEMO -> "https://issuer.eudiw.dev"
+                },
                 config = OpenId4VciManager.Config.Builder()
                     .withClientAuthenticationType(
                         OpenId4VciManager.ClientAuthenticationType.AttestationBased(
@@ -201,7 +201,10 @@ internal class WalletCoreConfigImpl(
                 order = 0
             ),
             VciConfig(
-                issuerUrl = "https://issuer-backend.eudiw.dev",
+                issuerUrl = when (configLogic.appFlavor) {
+                    AppFlavor.DEV -> "https://dev.issuer-backend.eudiw.dev"
+                    AppFlavor.DEMO -> "https://issuer-backend.eudiw.dev"
+                },
                 logoOrigins = listOf("https://eudiw.dev"),
                 config = OpenId4VciManager.Config.Builder()
                     .withClientAuthenticationType(
@@ -226,6 +229,12 @@ internal class WalletCoreConfigImpl(
             )
         )
 
+    private val pidBatchSize: Int
+        get() = when (configLogic.appFlavor) {
+            AppFlavor.DEV -> 60
+            AppFlavor.DEMO -> 10
+        }
+
     override val documentIssuanceConfig: DocumentIssuanceConfig
         get() = DocumentIssuanceConfig(
             defaultPolicy = CredentialPolicy.RotatingBatch(
@@ -234,11 +243,11 @@ internal class WalletCoreConfigImpl(
             ),
             documentSpecificPolicies = mapOf(
                 DocumentIdentifier.MdocPid to CredentialPolicy.OnceOnly(
-                    numberOfCredentials = 10,
+                    numberOfCredentials = pidBatchSize,
                     reissueTriggerUnused = 2
                 ),
                 DocumentIdentifier.SdJwtPid to CredentialPolicy.OnceOnly(
-                    numberOfCredentials = 10,
+                    numberOfCredentials = pidBatchSize,
                     reissueTriggerUnused = 2
                 ),
             ),
@@ -248,5 +257,8 @@ internal class WalletCoreConfigImpl(
         )
 
     override val walletProviderHost: String
-        get() = "https://wallet-provider.eudiw.dev"
+        get() = when (configLogic.appFlavor) {
+            AppFlavor.DEV -> "https://dev.wallet-provider.eudiw.dev"
+            AppFlavor.DEMO -> "https://wallet-provider.eudiw.dev"
+        }
 }

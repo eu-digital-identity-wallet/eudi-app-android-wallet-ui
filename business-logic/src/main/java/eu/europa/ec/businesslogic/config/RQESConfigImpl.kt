@@ -29,6 +29,7 @@ import java.net.URI
 
 class RQESConfigImpl(
     val context: Context,
+    private val appFlavor: AppFlavor,
     override val signingLogger: RqesSigningLogger,
 ) : EudiRQESUiConfig {
 
@@ -36,7 +37,10 @@ class RQESConfigImpl(
         get() = listOf(
             QtspData(
                 name = "Wallet-Centric",
-                endpoint = "https://walletcentric.signer.dev.eudiw.dev/csc/v2".toUriOrEmpty(),
+                endpoint = when (appFlavor) {
+                    AppFlavor.DEV -> "https://walletcentric.signer.dev.eudiw.dev/csc/v2"
+                    AppFlavor.DEMO -> "https://walletcentric.signer.eudiw.dev/csc/v2"
+                }.toUriOrEmpty(),
                 tsaUrl = "https://timestamp.sectigo.com/qualified",
                 clientId = "wallet-client",
                 clientSecret = "somesecret2",

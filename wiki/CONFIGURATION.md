@@ -36,10 +36,10 @@ certificates.
 
 | Class | Holds | File |
 |---|---|---|
-| `WalletCoreConfigImpl` | Issuers, Wallet Provider, trust, presentation, keys, issuance | `core-logic/src/<flavor>/java/eu/europa/ec/corelogic/config/WalletCoreConfigImpl.kt` |
-| `WalletCoreConfig` | The interface, with the defaults that both flavors share | `core-logic/src/main/java/eu/europa/ec/corelogic/config/WalletCoreConfig.kt` |
+| `WalletCoreConfigImpl` | Issuers, Wallet Provider, trust, presentation, keys, issuance | `core-logic/src/main/java/eu/europa/ec/corelogic/config/WalletCoreConfigImpl.kt` |
+| `WalletCoreConfig` | The interface, with its defaults | `core-logic/src/main/java/eu/europa/ec/corelogic/config/WalletCoreConfig.kt` |
 | `ConfigLogicImpl` | Flavor name, first document requirement, changelog link | `business-logic/src/<flavor>/java/eu/europa/ec/businesslogic/config/ConfigLogicImpl.kt` |
-| `RQESConfigImpl` | Signing services | `business-logic/src/<flavor>/java/eu/europa/ec/businesslogic/config/RQESConfigImpl.kt` |
+| `RQESConfigImpl` | Signing services | `business-logic/src/main/java/eu/europa/ec/businesslogic/config/RQESConfigImpl.kt` |
 | `AuthenticationConfigImpl` | PIN rules, PIN lockout, session lock | `authentication-logic/src/main/java/eu/europa/ec/authenticationlogic/config/AuthenticationConfig.kt` |
 | `ConfigUILogicImpl` | Screen lists, pictures of the holder, screen protection | `ui-logic/src/main/java/eu/europa/ec/uilogic/config/ConfigUILogicImpl.kt` |
 | `NetworkConfigImpl` | Timeouts and response size | `network-logic/src/main/java/eu/europa/ec/networklogic/config/NetworkConfig.kt` |
@@ -48,8 +48,19 @@ certificates.
 `<flavor>` is `dev` or `demo`. The two flavors differ in the issuer URLs, the Wallet Provider host,
 the PID batch size, the signing endpoint and the changelog link. Everything else is the same.
 
-To change a default of `WalletCoreConfig` for one flavor, override the property in that flavor's
-`WalletCoreConfigImpl`.
+`WalletCoreConfigImpl` and `RQESConfigImpl` serve both flavors. A value that differs is chosen by the
+flavor:
+
+```kotlin
+override val walletProviderHost: String
+    get() = when (configLogic.appFlavor) {
+        AppFlavor.DEV -> "https://dev.wallet-provider.eudiw.dev"
+        AppFlavor.DEMO -> "https://wallet-provider.eudiw.dev"
+    }
+```
+
+To change a default of `WalletCoreConfig`, override the property in `WalletCoreConfigImpl`, for one
+flavor in the same way.
 
 ## Issuers
 
@@ -1024,7 +1035,7 @@ request links and document identifiers. Do not send them.
 
 `trustMarkSource` in `WalletCoreConfig` supplies the Trust Mark that the wallet shows at its first
 start and under **About EUDI Wallet** in the side menu. Both flavors use the default, which points to
-a sample. Override it in your flavor:
+a sample. Override it in `WalletCoreConfigImpl`:
 
 ```kotlin
 override val trustMarkSource: TrustMarkSource

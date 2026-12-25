@@ -30,6 +30,7 @@ class ConfigLogicImpl(
     override val rqesConfig: EudiRQESUiConfig
         get() = RQESConfigImpl(
             context = context,
+            appFlavor = appFlavor,
             signingLogger = signingLogger,
         )
 
