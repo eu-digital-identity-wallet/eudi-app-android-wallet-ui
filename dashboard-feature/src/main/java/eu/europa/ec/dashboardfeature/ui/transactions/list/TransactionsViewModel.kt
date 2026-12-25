@@ -76,7 +76,6 @@ sealed class Event : ViewEvent {
     data object Init : Event()
     data object OnResume : Event()
     data object OnPause : Event()
-    data object Pop : Event()
 
     data class OnSearchQueryChanged(val query: String) : Event()
     data class OnFilterSelectionChanged(val filterId: String, val groupId: String) : Event()
@@ -103,7 +102,6 @@ sealed class Event : ViewEvent {
 
 sealed class Effect : ViewSideEffect {
     sealed class Navigation : Effect() {
-        data object Pop : Navigation()
         data class SwitchScreen(
             val screenRoute: String,
             val popUpToScreenRoute: String = DashboardScreens.Dashboard.screenRoute,
@@ -182,7 +180,6 @@ class TransactionsViewModel(
                 revertFilters(event.isOpen)
             }
 
-            is Event.Pop -> setEffect { Effect.Navigation.Pop }
             is Event.BottomSheet.Close -> {
                 hideBottomSheet()
             }
