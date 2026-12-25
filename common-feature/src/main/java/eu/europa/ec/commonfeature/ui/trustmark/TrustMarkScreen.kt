@@ -66,6 +66,7 @@ import eu.europa.ec.commonfeature.config.TrustMarkMode
 import eu.europa.ec.commonfeature.config.TrustMarkUiConfig
 import eu.europa.ec.commonfeature.ui.trustmark.model.TrustMarkParagraphUi
 import eu.europa.ec.commonfeature.ui.trustmark.model.TrustMarkUi
+import eu.europa.ec.commonfeature.util.TestTag
 import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.uilogic.component.AppIconAndText
 import eu.europa.ec.uilogic.component.AppIconAndTextDataUi
@@ -88,6 +89,7 @@ import eu.europa.ec.uilogic.component.wrap.WrapAsyncImage
 import eu.europa.ec.uilogic.component.wrap.WrapButton
 import eu.europa.ec.uilogic.component.wrap.WrapIcon
 import eu.europa.ec.uilogic.component.wrap.WrapTextButton
+import eu.europa.ec.uilogic.extension.applyTestTag
 import eu.europa.ec.uilogic.extension.finish
 import eu.europa.ec.uilogic.extension.tryOpenUrl
 import eu.europa.ec.uilogic.navigation.CommonScreens
@@ -509,7 +511,9 @@ private fun ContinueSection(
             )
         }
         WrapButton(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .applyTestTag(TestTag.TrustMarkScreen.CONTINUE_BUTTON)
+                .fillMaxWidth(),
             buttonConfig = ButtonConfig(
                 type = ButtonType.PRIMARY,
                 enabled = enabled,

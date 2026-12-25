@@ -18,8 +18,13 @@ package eu.europa.ec.commonfeature.util
 
 object TestTag {
 
+    object TrustMarkScreen {
+        const val CONTINUE_BUTTON = "trust_mark_screen_continue_button"
+    }
+
     object PinScreen {
         const val TITLE = "pin_screen_title"
+        const val INPUT_LABEL = "pin_screen_input_label"
     }
 
     object SuccessScreen {
