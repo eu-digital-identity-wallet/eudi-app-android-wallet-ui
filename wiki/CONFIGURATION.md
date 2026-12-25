@@ -547,6 +547,9 @@ These are the `demo` values. The `dev` flavor asks for 60 copies of the PID.
 | `reissueTriggerLifetimeLeft` | Renew when this much validity is left, or less. It must be shorter than the validity that the issuer gives, or the document is due again after every renewal. |
 | `backgroundInterval` | How often the wallet looks for documents to renew. Android runs periodic work at most every 15 minutes. |
 
+The "Documents" tab and the details of a document show how many of its copies are left. The "Batch
+issuance counter" switch in Settings hides the number; it is on by default.
+
 Renewal in the background never opens a browser. If the issuer asks the user to sign in again, the
 renewal fails, and the document's details say so. It also fails when the document keys need user
 authentication and the issuer asks for a signature from them, because the user cannot be asked in the
