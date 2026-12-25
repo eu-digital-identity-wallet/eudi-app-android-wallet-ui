@@ -308,7 +308,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentsBaseCalls(
                 documents = mockedFullDocuments,
-                mainPid = mockedFullDocuments[0],
             )
             mockGetDocumentsResourceStrings()
 
@@ -317,7 +316,6 @@ class TestDocumentsInteractor {
                 // Then
                 val state = awaitItem()
                 assertTrue(state is DocumentInteractorGetDocumentsPartialState.Success)
-                assertEquals(true, state.shouldAllowUserInteraction)
                 assertEquals(mockedFullDocuments.size, state.allDocuments.items.size)
             }
         }
@@ -330,7 +328,7 @@ class TestDocumentsInteractor {
             val issued = getMockedPidWithLocalizedMetadata()
             val pending = mockDeferredDocument(id = "pending", metadata = issued.issuerMetadata)
             mockShowBatchIssuanceCounterPreference(response = false)
-            mockGetDocumentsBaseCalls(documents = listOf(issued, pending), mainPid = issued)
+            mockGetDocumentsBaseCalls(documents = listOf(issued, pending))
             mockGetDocumentsResourceStrings()
             whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
 
@@ -367,7 +365,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentsBaseCalls(
                 documents = getMockedFullDocuments(),
-                mainPid = getMockedFullDocuments()[0],
                 documentIsRevoked = true,
                 documentIsSuspended = true,
             )
@@ -397,7 +394,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentsBaseCalls(
                 documents = mockedFullDocuments,
-                mainPid = mockedFullDocuments[0],
                 documentIsRevoked = true,
             )
             mockGetDocumentsResourceStrings()
@@ -422,7 +418,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentsBaseCalls(
                 documents = mockedFullDocuments,
-                mainPid = mockedFullDocuments[0],
                 documentLowOnCredentials = true,
             )
             mockGetDocumentsResourceStrings()
@@ -447,7 +442,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = false)
             mockGetDocumentsBaseCalls(
                 documents = mockedFullDocuments,
-                mainPid = mockedFullDocuments[0],
             )
             mockGetDocumentsResourceStrings()
 
@@ -464,11 +458,10 @@ class TestDocumentsInteractor {
     }
 
     @Test
-    fun `Given no main PID document, When getDocuments is called, Then shouldAllowUserInteraction is false`() {
+    fun `Given no documents, When getDocuments is called, Then an empty list is returned`() {
         coroutineRule.runTest {
             // Given
             mockShowBatchIssuanceCounterPreference(response = true)
-            whenever(walletCoreDocumentsController.getMainPidDocument()).thenReturn(null)
             whenever(walletCoreDocumentsController.getAllDocuments()).thenReturn(emptyList())
             whenever(walletCoreDocumentsController.getAllDocumentCategories())
                 .thenReturn(DocumentCategories(value = emptyMap()))
@@ -480,7 +473,6 @@ class TestDocumentsInteractor {
                 // Then
                 val state = awaitItem()
                 assertTrue(state is DocumentInteractorGetDocumentsPartialState.Success)
-                assertEquals(false, state.shouldAllowUserInteraction)
                 assertEquals(0, state.allDocuments.items.size)
             }
         }
@@ -491,7 +483,6 @@ class TestDocumentsInteractor {
         coroutineRule.runTest {
             // Given
             mockShowBatchIssuanceCounterPreference(response = true)
-            whenever(walletCoreDocumentsController.getMainPidDocument()).thenReturn(null)
             whenever(walletCoreDocumentsController.getAllDocuments())
                 .thenThrow(mockedExceptionWithMessage)
             whenever(walletCoreDocumentsController.getAllDocumentCategories())
@@ -517,7 +508,6 @@ class TestDocumentsInteractor {
         coroutineRule.runTest {
             // Given
             mockShowBatchIssuanceCounterPreference(response = true)
-            whenever(walletCoreDocumentsController.getMainPidDocument()).thenReturn(null)
             whenever(walletCoreDocumentsController.getAllDocuments())
                 .thenThrow(mockedExceptionWithNoMessage)
             whenever(walletCoreDocumentsController.getAllDocumentCategories())
@@ -786,7 +776,7 @@ class TestDocumentsInteractor {
                 ),
             )
             mockShowBatchIssuanceCounterPreference(response = false)
-            mockGetDocumentsBaseCalls(documents = listOf(issued, pending), mainPid = issued)
+            mockGetDocumentsBaseCalls(documents = listOf(issued, pending))
             mockGetDocumentsResourceStrings()
             val englishNames = mapOf(mockedIssuerIdentifier to "Issuer", otherIssuerId to "Other")
 
@@ -866,7 +856,7 @@ class TestDocumentsInteractor {
             whenever(pending.name).thenReturn("Pending")
             whenever(pending.format).thenReturn(mockedMdocPidFormat)
             mockShowBatchIssuanceCounterPreference(false)
-            mockGetDocumentsBaseCalls(listOf(failed, pending), mainPid = null)
+            mockGetDocumentsBaseCalls(listOf(failed, pending))
             mockGetDocumentsResourceStrings()
             whenever(deferredIssuanceScheduler.getFailedDocumentIds()).thenReturn(setOf(failedId))
 
@@ -897,8 +887,6 @@ class TestDocumentsInteractor {
             whenever(unsignedDoc.format).thenReturn(mockedMdocPidFormat)
             whenever(unsignedDoc.issuerMetadata).thenReturn(null)
 
-            whenever(walletCoreDocumentsController.getMainPidDocument())
-                .thenReturn(mockedFullDocuments[0])
             @Suppress("UNCHECKED_CAST")
             whenever(walletCoreDocumentsController.getAllDocuments())
                 .thenReturn(mockedFullDocuments + listOf(unsignedDoc) as List<Document>)
@@ -952,7 +940,6 @@ class TestDocumentsInteractor {
             )
             mockGetDocumentsBaseCalls(
                 documents = listOf(expiredPid),
-                mainPid = expiredPid,
             )
             mockGetDocumentsResourceStrings()
 
@@ -1223,7 +1210,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = false)
             mockGetDocumentsBaseCalls(
                 documents = listOf(blank, missing, unnamed),
-                mainPid = unnamed
             )
             mockGetDocumentsResourceStrings()
             whenever(resourceProvider.getString(R.string.documents_screen_filters_unknown_issuer))
@@ -1476,13 +1462,10 @@ class TestDocumentsInteractor {
 
     private suspend fun mockGetDocumentsBaseCalls(
         documents: List<Document>,
-        mainPid: IssuedDocument?,
         documentIsRevoked: Boolean = false,
         documentLowOnCredentials: Boolean = false,
         documentIsSuspended: Boolean = false,
     ) {
-        whenever(walletCoreDocumentsController.getMainPidDocument())
-            .thenReturn(mainPid)
         whenever(walletCoreDocumentsController.getAllDocuments())
             .thenReturn(documents)
         whenever(walletCoreDocumentsController.getAllDocumentCategories())

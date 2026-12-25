@@ -383,7 +383,6 @@ class TestDocumentsViewModel {
             emit(
                 DocumentInteractorGetDocumentsPartialState.Success(
                     allDocuments = FilterableList(items = emptyList()),
-                    shouldAllowUserInteraction = true,
                 )
             )
         }

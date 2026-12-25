@@ -68,7 +68,6 @@ data class State(
     val unseenDeferredIssuanceIds: Set<String> = emptySet(),
     val showNoResultsFound: Boolean = false,
     val searchText: String = "",
-    val allowUserInteraction: Boolean = true,
     val shouldRevertFilterChanges: Boolean = true,
     val isEditingFilters: Boolean = false,
     val isRefreshPending: Boolean = false,
@@ -369,7 +368,6 @@ class DocumentsViewModel(
                                 copy(
                                     isLoading = false,
                                     error = null,
-                                    allowUserInteraction = response.shouldAllowUserInteraction,
                                     isApplyingDocumentFilters = true,
                                 )
                             }

@@ -84,7 +84,6 @@ sealed class DocumentInteractorFilterPartialState {
 sealed class DocumentInteractorGetDocumentsPartialState {
     data class Success(
         val allDocuments: FilterableList,
-        val shouldAllowUserInteraction: Boolean,
     ) : DocumentInteractorGetDocumentsPartialState()
 
     data class Failure(val error: String) : DocumentInteractorGetDocumentsPartialState()
@@ -254,9 +253,6 @@ class DocumentsInteractorImpl(
      */
     override fun getDocuments(): Flow<DocumentInteractorGetDocumentsPartialState> =
         flow<DocumentInteractorGetDocumentsPartialState> {
-            val shouldAllowUserInteraction =
-                walletCoreDocumentsController.getMainPidDocument() != null
-
             val documentCategories = walletCoreDocumentsController.getAllDocumentCategories()
 
             val userLocale = resourceProvider.getLocale()
@@ -476,7 +472,6 @@ class DocumentsInteractorImpl(
             emit(
                 DocumentInteractorGetDocumentsPartialState.Success(
                     allDocuments = allDocuments,
-                    shouldAllowUserInteraction = shouldAllowUserInteraction,
                 )
             )
         }.safeAsync {
