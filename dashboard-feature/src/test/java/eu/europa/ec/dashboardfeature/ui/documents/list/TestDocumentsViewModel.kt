@@ -641,6 +641,44 @@ class TestDocumentsViewModel {
             assertFalse(viewModel.viewState.value.isFilteringActive)
         }
 
+    /**
+     * 1. The user deletes a document, and the deletion takes a moment.
+     * 2. Another refresh of the list arrives and ends before it.
+     *
+     * Expected result:
+     * The spinner stays until the document is deleted.
+     */
+    @Test
+    fun `Given a deletion under way, When the list is refreshed, Then the spinner stays until it ends`() =
+        coroutineRule.runTest {
+            // Given
+            whenever(interactor.getDocuments()).thenReturn(flowOf(mockedLoad))
+            whenever(interactor.deleteDocument(PENDING_ID)).thenReturn(
+                flow {
+                    delay(2.seconds)
+                    emit(DocumentInteractorDeleteDocumentPartialState.SingleDocumentDeleted)
+                }
+            )
+            openRemovalSheet(PENDING_ID)
+            viewModel.handleEvents(removeTapped(PENDING_ID))
+            runCurrent()
+
+            // When
+            viewModel.handleEvents(Event.GetDocuments)
+            runCurrent()
+
+            // Then
+            assertFalse(viewModel.viewState.value.isLoading)
+            assertTrue(viewModel.viewState.value.isDeletingDocument)
+
+            // When
+            advanceTimeBy(3.seconds)
+
+            // Then
+            assertFalse(viewModel.viewState.value.isDeletingDocument)
+            verify(interactor, times(2)).getDocuments()
+        }
+
     @Test
     fun `Given one of several documents, When it is deleted, Then the documents are loaded again`() =
         coroutineRule.runTest {
@@ -659,6 +697,7 @@ class TestDocumentsViewModel {
             // Then
             verify(interactor).initializeFilters(mockedLoad.allDocuments)
             assertFalse(viewModel.viewState.value.isLoading)
+            assertFalse(viewModel.viewState.value.isDeletingDocument)
             assertEquals(listOf(Effect.ShowBottomSheet, Effect.CloseBottomSheet), effects)
         }
 
@@ -716,6 +755,7 @@ class TestDocumentsViewModel {
                 ),
                 effects.last(),
             )
+            assertFalse(viewModel.viewState.value.isDeletingDocument)
             verify(interactor, never()).getDocuments()
         }
 
@@ -731,6 +771,7 @@ class TestDocumentsViewModel {
             runCurrent()
             val error = viewModel.viewState.value.error
             assertEquals("not deleted", error?.errorSubTitle)
+            assertFalse(viewModel.viewState.value.isDeletingDocument)
 
             // When
             error?.onRetry?.invoke()

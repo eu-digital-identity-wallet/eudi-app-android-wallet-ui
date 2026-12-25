@@ -52,6 +52,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
+ * @property isDeletingDocument Keeps the spinner while a document is deleted, also when a refresh
+ * of the list ends in the meantime.
  * @property isEditingFilters Protects the editable draft from the opening request through actual
  * closure.
  * @property isRefreshPending Coalesces document changes delayed by Filters into one reload.
@@ -60,6 +62,7 @@ import kotlinx.coroutines.launch
  */
 data class State(
     val isLoading: Boolean,
+    val isDeletingDocument: Boolean = false,
     val error: ContentErrorConfig? = null,
     val isBottomSheetOpen: Boolean = false,
     val sheetContent: DocumentsBottomSheetContent = Filters,
@@ -380,7 +383,7 @@ class DocumentsViewModel(
     private fun deleteDocument(event: Event, documentId: DocumentId) {
         setState {
             copy(
-                isLoading = true,
+                isDeletingDocument = true,
                 error = null
             )
         }
@@ -393,7 +396,7 @@ class DocumentsViewModel(
                     is DocumentInteractorDeleteDocumentPartialState.AllDocumentsDeleted -> {
                         setState {
                             copy(
-                                isLoading = false,
+                                isDeletingDocument = false,
                                 error = null
                             )
                         }
@@ -408,13 +411,14 @@ class DocumentsViewModel(
                     }
 
                     is DocumentInteractorDeleteDocumentPartialState.SingleDocumentDeleted -> {
+                        setState { copy(isDeletingDocument = false) }
                         getDocuments()
                     }
 
                     is DocumentInteractorDeleteDocumentPartialState.Failure -> {
                         setState {
                             copy(
-                                isLoading = false,
+                                isDeletingDocument = false,
                                 error = ContentErrorConfig(
                                     onRetry = { setEvent(event) },
                                     errorSubTitle = response.errorMessage,

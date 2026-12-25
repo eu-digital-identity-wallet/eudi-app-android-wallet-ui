@@ -154,7 +154,8 @@ fun DocumentsScreen(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val canShowHighlights = lifecycleState == Lifecycle.State.RESUMED &&
             LocalWindowInfo.current.isWindowFocused && !isDashboardCovered &&
-            !state.isEditingFilters && !state.isBottomSheetOpen && !state.isLoading
+            !state.isEditingFilters && !state.isBottomSheetOpen && !state.isLoading &&
+            !state.isDeletingDocument
 
     val isBottomSheetOpen = state.isBottomSheetOpen
     val scope = rememberCoroutineScope()
@@ -178,7 +179,7 @@ fun DocumentsScreen(
     }
 
     ContentScreen(
-        isLoading = state.isLoading,
+        isLoading = state.isLoading || state.isDeletingDocument,
         navigatableAction = ScreenNavigateAction.NONE,
         onBack = { context.finish() },
         contentErrorConfig = null,
