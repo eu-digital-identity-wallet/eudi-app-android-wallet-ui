@@ -111,10 +111,6 @@ enum class AppIconKey(
         resourceId = R.drawable.ic_touch_id,
         contentDescriptionId = R.string.content_description_touch_id_icon,
     ),
-    QR(
-        resourceId = R.drawable.ic_qr,
-        contentDescriptionId = R.string.content_description_qr_icon,
-    ),
     NFC(
         resourceId = R.drawable.ic_nfc,
         contentDescriptionId = R.string.content_description_nfc_icon,
@@ -126,10 +122,6 @@ enum class AppIconKey(
     Id(
         resourceId = R.drawable.ic_id,
         contentDescriptionId = R.string.content_description_id_icon,
-    ),
-    IdStroke(
-        resourceId = R.drawable.ic_id_stroke,
-        contentDescriptionId = R.string.content_description_id_stroke_icon,
     ),
     LogoIcon(
         resourceId = R.drawable.ic_logo_icon,
@@ -175,10 +167,6 @@ enum class AppIconKey(
         resourceId = R.drawable.ic_verified,
         contentDescriptionId = R.string.content_description_verified_icon,
     ),
-    Message(
-        resourceId = R.drawable.ic_message,
-        contentDescriptionId = R.string.content_description_message_icon,
-    ),
     ClockTimer(
         resourceId = R.drawable.ic_clock_timer,
         contentDescriptionId = R.string.content_description_clock_timer_icon,
@@ -223,10 +211,6 @@ enum class AppIconKey(
         resourceId = R.drawable.ic_bookmark_filled,
         contentDescriptionId = R.string.content_description_bookmark_filled_icon,
     ),
-    Certified(
-        resourceId = R.drawable.ic_certified,
-        contentDescriptionId = R.string.content_description_certified_icon,
-    ),
     Success(
         resourceId = R.drawable.ic_success,
         contentDescriptionId = R.string.content_description_success_icon,
@@ -234,10 +218,6 @@ enum class AppIconKey(
     Documents(
         resourceId = R.drawable.ic_documents,
         contentDescriptionId = R.string.content_description_documents_icon,
-    ),
-    Download(
-        resourceId = R.drawable.ic_download,
-        contentDescriptionId = R.string.content_description_download_icon,
     ),
     Filters(
         resourceId = R.drawable.ic_filters,
@@ -258,10 +238,6 @@ enum class AppIconKey(
     InProgress(
         resourceId = R.drawable.ic_in_progress,
         contentDescriptionId = R.string.content_description_in_progress_icon,
-    ),
-    Notifications(
-        resourceId = R.drawable.ic_notifications,
-        contentDescriptionId = R.string.content_description_notifications_icon,
     ),
     Transactions(
         resourceId = R.drawable.ic_transactions,
@@ -333,11 +309,9 @@ object AppIcons {
     val Delete: IconDataUi = IconDataUi(AppIconKey.Delete)
     val DeleteFilled: IconDataUi = IconDataUi(AppIconKey.DeleteFilled)
     val TouchId: IconDataUi = IconDataUi(AppIconKey.TouchId)
-    val QR: IconDataUi = IconDataUi(AppIconKey.QR)
     val NFC: IconDataUi = IconDataUi(AppIconKey.NFC)
     val User: IconDataUi = IconDataUi(AppIconKey.User)
     val Id: IconDataUi = IconDataUi(AppIconKey.Id)
-    val IdStroke: IconDataUi = IconDataUi(AppIconKey.IdStroke)
     val LogoIcon: IconDataUi = IconDataUi(AppIconKey.LogoIcon)
     val LogoIconAndText: IconDataUi = IconDataUi(AppIconKey.LogoIconAndText)
     val KeyboardArrowDown: IconDataUi = IconDataUi(AppIconKey.KeyboardArrowDown)
@@ -349,7 +323,6 @@ object AppIcons {
     val Sign: IconDataUi = IconDataUi(AppIconKey.Sign)
     val QrScanner: IconDataUi = IconDataUi(AppIconKey.QrScanner)
     val Verified: IconDataUi = IconDataUi(AppIconKey.Verified)
-    val Message: IconDataUi = IconDataUi(AppIconKey.Message)
     val ClockTimer: IconDataUi = IconDataUi(AppIconKey.ClockTimer)
     val OpenNew: IconDataUi = IconDataUi(AppIconKey.OpenNew)
     val KeyboardArrowRight: IconDataUi = IconDataUi(AppIconKey.KeyboardArrowRight)
@@ -361,16 +334,13 @@ object AppIcons {
     val AddDocumentFromQr: IconDataUi = IconDataUi(AppIconKey.AddDocumentFromQr)
     val Bookmark: IconDataUi = IconDataUi(AppIconKey.Bookmark)
     val BookmarkFilled: IconDataUi = IconDataUi(AppIconKey.BookmarkFilled)
-    val Certified: IconDataUi = IconDataUi(AppIconKey.Certified)
     val Success: IconDataUi = IconDataUi(AppIconKey.Success)
     val Documents: IconDataUi = IconDataUi(AppIconKey.Documents)
-    val Download: IconDataUi = IconDataUi(AppIconKey.Download)
     val Filters: IconDataUi = IconDataUi(AppIconKey.Filters)
     val Home: IconDataUi = IconDataUi(AppIconKey.Home)
     val Menu: IconDataUi = IconDataUi(AppIconKey.Menu)
     val Contract: IconDataUi = IconDataUi(AppIconKey.Contract)
     val InProgress: IconDataUi = IconDataUi(AppIconKey.InProgress)
-    val Notifications: IconDataUi = IconDataUi(AppIconKey.Notifications)
     val Transactions: IconDataUi = IconDataUi(AppIconKey.Transactions)
     val WalletActivated: IconDataUi = IconDataUi(AppIconKey.WalletActivated)
     val WalletSecured: IconDataUi = IconDataUi(AppIconKey.WalletSecured)
