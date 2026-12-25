@@ -472,7 +472,12 @@ class TransactionsViewModel(
                                     onRetry = { setEvent(event) },
                                     errorSubTitle = response.error,
                                     onCancel = {
-                                        setState { copy(error = null) }
+                                        setState {
+                                            copy(
+                                                error = null,
+                                                showNoResultsFound = transactionsUi.isEmpty()
+                                            )
+                                        }
                                     }
                                 )
                             )

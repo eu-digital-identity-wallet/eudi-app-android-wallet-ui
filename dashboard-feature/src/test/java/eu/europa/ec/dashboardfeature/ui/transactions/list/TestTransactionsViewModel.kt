@@ -381,6 +381,26 @@ class TestTransactionsViewModel {
 
             // Then
             assertNull(viewModel.viewState.value.error)
+            assertTrue(viewModel.viewState.value.showNoResultsFound)
+        }
+
+    @Test
+    fun `Given entries on the screen, When the message of a failed reload is closed, Then they stay`() =
+        coroutineRule.runTest {
+            // Given
+            handle(Event.OnResume)
+            emit(applyResult())
+            whenever(interactor.getTransactions()).thenReturn(
+                TransactionInteractorGetTransactionsPartialState.Failure("Database").toFlow()
+            )
+            handle(Event.OnResume)
+
+            // When
+            requireNotNull(viewModel.viewState.value.error).onCancel()
+
+            // Then
+            assertNull(viewModel.viewState.value.error)
+            assertFalse(viewModel.viewState.value.showNoResultsFound)
         }
 
     @Test
