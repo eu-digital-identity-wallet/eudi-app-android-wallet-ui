@@ -80,7 +80,7 @@
     <string name="content_description_error_filled_icon">Error</string>
     <string name="content_description_delete_icon">Delete</string>
     <string name="content_description_delete_filled_icon">Delete</string>
-    <string name="content_description_touch_id_icon">Touch id</string>
+    <string name="content_description_touch_id_icon">Biometrics</string>
     <string name="content_description_qr_icon">QR</string>
     <string name="content_description_qr_scanner_icon">QR Scanner</string>
     <string name="content_description_nfc_icon">NFC</string>
@@ -107,6 +107,8 @@
     <string name="content_description_present_document_cross_device_icon">Present document online</string>
     <string name="content_description_add_document_from_list_icon">Add document from list</string>
     <string name="content_description_add_document_from_qr_icon">Add document from QR</string>
+    <string name="content_description_sign_document_from_device_icon">Sign document from device</string>
+    <string name="content_description_sign_document_from_qr_icon">Sign document from QR</string>
 
     <string name="content_description_bookmark_icon">Bookmark</string>
     <string name="content_description_bookmark_filled_icon">Bookmark filled</string>
@@ -121,7 +123,7 @@
     <string name="content_description_wallet_activated_icon">Wallet activated</string>
     <string name="content_description_wallet_secured_icon">Wallet secured</string>
     <string name="content_description_info_icon">Info</string>
-    <string name="content_description_issuer_icon">Issuer</string>
+    <string name="content_description_id_cards_icon">ID cards</string>
     <string name="content_description_issuer_logo_icon">Issuer logo</string>
     <string name="content_description_menu_icon">Menu</string>
     <string name="content_description_signature_icon">Signature</string>
