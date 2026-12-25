@@ -435,7 +435,6 @@ class BiometricViewModel(
                     screenRoute = nav.screen.screenRoute,
                     inclusive = false,
                     indicateFlowCompletion = when (navigation.indicateFlowCompletion) {
-                        FlowCompletion.CANCEL -> if (!flowSucceeded) FlowCompletion.CANCEL else FlowCompletion.NONE
                         FlowCompletion.SUCCESS -> if (flowSucceeded) FlowCompletion.SUCCESS else FlowCompletion.NONE
                         FlowCompletion.NONE -> FlowCompletion.NONE
                     }

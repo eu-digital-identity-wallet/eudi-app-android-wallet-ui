@@ -75,7 +75,6 @@ import eu.europa.ec.uilogic.extension.cacheUri
 import eu.europa.ec.uilogic.extension.finish
 import eu.europa.ec.uilogic.extension.paddingFrom
 import eu.europa.ec.uilogic.extension.resetBackStack
-import eu.europa.ec.uilogic.extension.setBackStackFlowCancelled
 import eu.europa.ec.uilogic.extension.setBackStackFlowSuccess
 import eu.europa.ec.uilogic.navigation.CommonScreens
 import eu.europa.ec.uilogic.navigation.helper.handleDeepLinkAction
@@ -127,12 +126,6 @@ fun BiometricScreen(
 
                     is Effect.Navigation.PopBackStackUpTo -> {
                         when (navigationEffect.indicateFlowCompletion) {
-                            FlowCompletion.CANCEL -> {
-                                navController.setBackStackFlowCancelled(
-                                    navigationEffect.screenRoute
-                                )
-                            }
-
                             FlowCompletion.SUCCESS -> {
                                 navController.setBackStackFlowSuccess(
                                     navigationEffect.screenRoute

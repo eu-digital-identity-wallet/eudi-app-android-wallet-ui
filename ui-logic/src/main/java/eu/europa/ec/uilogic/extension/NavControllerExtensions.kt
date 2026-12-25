@@ -21,20 +21,10 @@ import androidx.navigation.NavOptionsBuilder
 import eu.europa.ec.uilogic.navigation.helper.INTENT_ACTION_KEY
 import eu.europa.ec.uilogic.navigation.helper.IntentAction
 
-private const val FLOW_CANCELLATION = "FLOW_CANCELLATION"
 private const val FLOW_SUCCESS = "FLOW_SUCCESS"
-
-fun NavController.setBackStackFlowCancelled(screenRouter: String) {
-    try {
-        getBackStackEntry(screenRouter).savedStateHandle.remove<Boolean>(FLOW_SUCCESS)
-        getBackStackEntry(screenRouter).savedStateHandle[FLOW_CANCELLATION] = true
-    } catch (_: Exception) {
-    }
-}
 
 fun NavController.setBackStackFlowSuccess(screenRouter: String) {
     try {
-        getBackStackEntry(screenRouter).savedStateHandle.remove<Boolean>(FLOW_CANCELLATION)
         getBackStackEntry(screenRouter).savedStateHandle[FLOW_SUCCESS] = true
     } catch (_: Exception) {
     }
@@ -42,17 +32,9 @@ fun NavController.setBackStackFlowSuccess(screenRouter: String) {
 
 fun NavController.resetBackStack(screenRouter: String) {
     try {
-        getBackStackEntry(screenRouter).savedStateHandle.remove<Boolean>(FLOW_CANCELLATION)
         getBackStackEntry(screenRouter).savedStateHandle.remove<Boolean>(FLOW_SUCCESS)
     } catch (_: Exception) {
     }
-}
-
-fun NavController.wasFlowCancelled(): Boolean {
-    return currentBackStackEntry
-        ?.savedStateHandle
-        ?.remove<Boolean>(FLOW_CANCELLATION)
-        ?: false
 }
 
 fun NavController.wasFlowSucceeded(): Boolean {

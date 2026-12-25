@@ -63,7 +63,6 @@ sealed interface NavigationType {
 
 @Serializable
 enum class FlowCompletion {
-    CANCEL,
     SUCCESS,
     NONE
 }
