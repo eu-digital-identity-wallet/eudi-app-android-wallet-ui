@@ -52,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.semantics.contentDataType
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.hintText
 import androidx.compose.ui.semantics.semantics
@@ -130,6 +132,7 @@ fun rememberSecurePinTextFieldState(
 /**
  * A field for a PIN or a code that shows one box per digit and never the digits. Accessibility
  * services get a dot for each digit too, where [BasicSecureTextField] alone gives them the digits.
+ * Autofill services do not see the field, so a password manager cannot offer to save a PIN.
  *
  * @param hintText What the user types here, for screen readers. It is not shown.
  */
@@ -213,6 +216,7 @@ fun WrapSecurePinTextField(
                             editableText = AnnotatedString(
                                 text = TYPED_DIGIT_MASK.repeat(state.currentLength)
                             )
+                            contentDataType = ContentDataType.None
                         },
                     inputTransformation = inputTransformation,
                     textStyle = LocalTextStyle.current.copy(color = Color.Transparent),

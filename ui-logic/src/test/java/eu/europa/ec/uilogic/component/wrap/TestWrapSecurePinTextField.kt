@@ -17,6 +17,7 @@
 package eu.europa.ec.uilogic.component.wrap
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -75,6 +76,21 @@ class TestWrapSecurePinTextField {
             SemanticsMatcher.expectValue(
                 key = SemanticsProperties.EditableText,
                 expectedValue = AnnotatedString(text = "\u2022\u2022\u2022")
+            )
+        )
+    }
+
+    /** Android offers the last typed value for saving, also when the app has cleared the field. */
+    @Test
+    fun `Given the field, When autofill services look for fields, Then it is not one of them`() {
+        // Given
+        setField()
+
+        // Then
+        field().assert(
+            SemanticsMatcher.expectValue(
+                key = SemanticsProperties.ContentDataType,
+                expectedValue = ContentDataType.None
             )
         )
     }
