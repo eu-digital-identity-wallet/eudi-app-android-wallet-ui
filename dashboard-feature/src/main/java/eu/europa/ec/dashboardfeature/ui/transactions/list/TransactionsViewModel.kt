@@ -450,6 +450,7 @@ class TransactionsViewModel(
                     is TransactionInteractorGetTransactionsPartialState.Success -> {
 
                         interactor.initializeFilters(filterableList = response.allTransactions)
+                        removeFullDateRange()
                         interactor.applyFilters()
 
                         setState {
@@ -490,6 +491,25 @@ class TransactionsViewModel(
 
     private fun stopFetchTransactions() {
         fetchTransactionsJob?.cancel()
+    }
+
+    /**
+     * Dates that cover the whole history are no choice of the user. Kept as one, they would hide
+     * the entries of later days.
+     */
+    private fun removeFullDateRange() {
+        val isFullDateRange = with(viewState.value) {
+            !filterDateRangeSelectionUi.isEmpty && filterDateRangeSelectionUi == datePickerLimits
+        }
+        if (!isFullDateRange) return
+
+        setState { copy(filterDateRangeSelectionUi = FilterDateRangeSelectionUi()) }
+        interactor.updateDateFilterById(
+            filterGroupId = TransactionFilterIds.FILTER_BY_TRANSACTION_DATE_GROUP_ID,
+            filterId = TransactionFilterIds.FILTER_BY_TRANSACTION_DATE_RANGE,
+            lowerLimitDate = LocalDate.MIN.toLocalDateTime(),
+            upperLimitDate = LocalDate.MAX.toLocalDateTime(),
+        )
     }
 
     private fun collectSearchAndFilterStateChanges() {

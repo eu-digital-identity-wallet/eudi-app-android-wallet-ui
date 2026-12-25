@@ -49,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.any
 import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
@@ -530,6 +531,69 @@ class TestTransactionsViewModel {
         }
 
     @Test
+    fun `Given the dates of the whole history applied, When later entries arrive, Then the dates are removed before the filters apply`() =
+        coroutineRule.runTest {
+            // Given
+            handle(Event.OnResume)
+            openFilters()
+            handle(Event.OnStartDateSelected(localDateToUtcMillis(FIRST_DATE)))
+            handle(Event.OnFiltersApply)
+            handle(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+            whenever(interactor.getTransactions()).thenReturn(
+                loaded(
+                    FIRST_DATE,
+                    LATER_DATE
+                ).toFlow()
+            )
+
+            // When
+            handle(Event.OnResume)
+            emit(applyResult(allDefaultFiltersAreSelected = true))
+
+            // Then
+            inOrder(interactor) {
+                verify(interactor).updateDateFilterById(
+                    filterGroupId = TransactionFilterIds.FILTER_BY_TRANSACTION_DATE_GROUP_ID,
+                    filterId = TransactionFilterIds.FILTER_BY_TRANSACTION_DATE_RANGE,
+                    lowerLimitDate = LocalDate.MIN.atStartOfDay(),
+                    upperLimitDate = LocalDate.MAX.atStartOfDay(),
+                )
+                verify(interactor).applyFilters()
+            }
+            assertTrue(viewModel.viewState.value.filterDateRangeSelectionUi.isEmpty)
+            assertFalse(viewModel.viewState.value.isFilteringActive)
+        }
+
+    @Test
+    fun `Given some dates of the history applied, When later entries arrive, Then the dates are kept`() =
+        coroutineRule.runTest {
+            // Given
+            handle(Event.OnResume)
+            openFilters()
+            handle(Event.OnStartDateSelected(localDateToUtcMillis(START_DATE)))
+            handle(Event.OnFiltersApply)
+            handle(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+            whenever(interactor.getTransactions()).thenReturn(
+                loaded(
+                    FIRST_DATE,
+                    LATER_DATE
+                ).toFlow()
+            )
+
+            // When
+            handle(Event.OnResume)
+            emit(applyResult(allDefaultFiltersAreSelected = true))
+
+            // Then
+            verify(interactor, times(1)).updateDateFilterById(any(), any(), any(), any())
+            assertEquals(
+                FilterDateRangeSelectionUi(startDate = START_DATE, endDate = LAST_DATE),
+                viewModel.viewState.value.filterDateRangeSelectionUi
+            )
+            assertTrue(viewModel.viewState.value.isFilteringActive)
+        }
+
+    @Test
     fun `Given a chosen date, When the sheet closes without Apply, Then the date is forgotten`() =
         coroutineRule.runTest {
             // Given
@@ -565,10 +629,10 @@ class TestTransactionsViewModel {
             assertEquals(listOf<Effect>(Effect.CloseBottomSheet), effects)
         }
 
-    private fun loaded(startDate: LocalDate) =
+    private fun loaded(startDate: LocalDate, endDate: LocalDate = LAST_DATE) =
         TransactionInteractorGetTransactionsPartialState.Success(
             allTransactions = mockedTransactions,
-            availableDates = startDate to LAST_DATE,
+            availableDates = startDate to endDate,
         )
 
     private fun openFilters() {
@@ -632,5 +696,6 @@ class TestTransactionsViewModel {
         val START_DATE: LocalDate = LocalDate.of(2026, 11, 5)
         val END_DATE: LocalDate = LocalDate.of(2026, 11, 20)
         val LAST_DATE: LocalDate = LocalDate.of(2026, 11, 30)
+        val LATER_DATE: LocalDate = LocalDate.of(2026, 12, 1)
     }
 }
