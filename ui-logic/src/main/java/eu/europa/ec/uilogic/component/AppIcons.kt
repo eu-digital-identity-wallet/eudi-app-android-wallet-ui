@@ -165,7 +165,7 @@ enum class AppIconKey(
     ),
     Sign(
         resourceId = R.drawable.ic_sign_document,
-        contentDescriptionId = R.string.content_description_edit_icon,
+        contentDescriptionId = R.string.content_description_sign_icon,
     ),
     QrScanner(
         resourceId = R.drawable.ic_qr_scanner,

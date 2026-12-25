@@ -51,9 +51,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Tests that [WrapExpandableListItem] brings a card the user opened into view, and that [WrapExpandableCard] reports
- * each opening once it has finished. Also tests that an open group of radio rows is reported to
- * accessibility services as a list, and that other groups are not.
+ * Tests that [WrapExpandableListItem] brings a card the user opened into view, and that
+ * [WrapExpandableCard] reports each opening once it has finished. Also tests that an open group of
+ * radio rows is reported to accessibility services as a list, and that other groups are not, and
+ * that a header the user can open and close tells them which of the two it is.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w400dp-h800dp")
@@ -219,6 +220,76 @@ class TestWrapExpandableListItem {
         assertNull(itemInfo)
     }
 
+    /**
+     * The header of a closed card says "Collapsed" to TalkBack.
+     */
+    @Test
+    fun `Given a closed card, When accessibility services read its header, Then it reads Collapsed`() {
+        // Given
+        showCard(onExpandedChange = {})
+
+        // When
+        val state = createRowNodeInfo("header").stateDescription
+
+        // Then
+        assertEquals("Collapsed", state?.toString())
+    }
+
+    /**
+     * Once the user has opened the card, its header says "Expanded".
+     */
+    @Test
+    fun `Given a closed card, When it opens, Then accessibility services read Expanded on its header`() {
+        // Given
+        showCard(onExpandedChange = {})
+
+        // When
+        openCard()
+        val state = createRowNodeInfo("header").stateDescription
+
+        // Then
+        assertEquals("Expanded", state?.toString())
+    }
+
+    /**
+     * A header that takes no clicks, as the card of a document without requested data, has nothing
+     * to open, so it reports no state.
+     */
+    @Test
+    fun `Given a header that takes no clicks, When accessibility services read it, Then it reports no state`() {
+        // Given
+        showCard(onExpandedChange = null)
+
+        // Then
+        composeRule.onNodeWithText("header").assertExists()
+        composeRule.onNode(hasState).assertDoesNotExist()
+    }
+
+    /**
+     * A group inside an open card reports its own state, not that of the card.
+     */
+    @Test
+    fun `Given a closed group in an open card, When accessibility services read it, Then it reads Collapsed`() {
+        // Given
+        isExpanded = true
+        showCard(
+            data = listOf(
+                ExpandableListItemUi.NestedListItem(
+                    header = listItem(id = "group"),
+                    nestedItems = listOf(ExpandableListItemUi.SingleListItem(listItem(id = "row"))),
+                    isExpanded = false,
+                )
+            ),
+            onExpandedChange = {},
+        )
+
+        // When
+        val state = createRowNodeInfo("group").stateDescription
+
+        // Then
+        assertEquals("Collapsed", state?.toString())
+    }
+
     /** The expanded state the tests set, as the view model does on the request screen. */
     private var isExpanded by mutableStateOf(false)
 
@@ -270,6 +341,29 @@ class TestWrapExpandableListItem {
         composeRule.waitForIdle()
     }
 
+    /** Shows a card with [data] whose header runs [onExpandedChange]. */
+    private fun showCard(
+        data: List<ExpandableListItemUi> = listOf(
+            ExpandableListItemUi.SingleListItem(listItem(id = "row"))
+        ),
+        onExpandedChange: ((ListItemDataUi) -> Unit)?,
+    ) {
+        composeRule.setContent {
+            MaterialTheme {
+                WrapExpandableListItem(
+                    modifier = Modifier.fillMaxWidth(),
+                    header = listItem(id = "header"),
+                    data = data,
+                    onItemClick = null,
+                    isItemClickable = { false },
+                    isExpanded = isExpanded,
+                    onExpandedChange = onExpandedChange,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
     /** Shows an open card whose rows are [rows]. */
     private fun showOpenGroup(rows: List<ListItemDataUi>) {
         composeRule.setContent {
@@ -290,6 +384,9 @@ class TestWrapExpandableListItem {
 
     /** Matches the one semantics node that reports a list. */
     private val isList = SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionInfo)
+
+    /** Matches a semantics node that reports a state. */
+    private val hasState = SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription)
 
     /** The accessibility node info of the row showing [text]. */
     private fun createRowNodeInfo(text: String): AccessibilityNodeInfoCompat =

@@ -480,7 +480,8 @@ private fun TransactionsSheetContent(
                                                     mainContentTextStyle = MaterialTheme.typography.bodyLarge.copy(
                                                         fontWeight = FontWeight.Bold,
                                                         color = MaterialTheme.colorScheme.onSurface
-                                                    )
+                                                    ),
+                                                    isExpanded = filter.isExpanded,
                                                 )
                                             },
                                             cardExpandedContent = {

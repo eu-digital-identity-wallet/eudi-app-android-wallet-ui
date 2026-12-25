@@ -63,7 +63,8 @@ sealed class ExpandableListItemUi {
 }
 
 /**
- * An expandable card that lists [data], with nested groups that expand in turn.
+ * An expandable card that lists [data], with nested groups that expand in turn. A header that takes
+ * clicks tells accessibility services whether its card is open.
  *
  * When [data] holds two or more rows and every one ends in a radio button, the open card reports
  * them to accessibility services as one list with each row's position, so that TalkBack reads
@@ -124,6 +125,7 @@ fun WrapExpandableListItem(
             ExpandableListItemHeader(
                 modifier = Modifier.fillMaxWidth(),
                 item = header,
+                isExpanded = isExpanded,
                 onExpandedChange = onExpandedChange,
                 throttleClicks = throttleClicks,
                 mainContentVerticalPadding = collapsedMainContentVerticalPadding,
@@ -193,6 +195,7 @@ private fun isRadioButtonGroup(items: List<ExpandableListItemUi>): Boolean =
 private fun ExpandableListItemHeader(
     modifier: Modifier,
     item: ListItemDataUi,
+    isExpanded: Boolean,
     onExpandedChange: ((ListItemDataUi) -> Unit)?,
     throttleClicks: Boolean,
     mainContentVerticalPadding: Dp?,
@@ -213,6 +216,7 @@ private fun ExpandableListItemHeader(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         ),
+        isExpanded = isExpanded,
     )
 }
 

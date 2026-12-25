@@ -33,8 +33,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import eu.europa.ec.resourceslogic.R
 import eu.europa.ec.uilogic.component.preview.PreviewTheme
 import eu.europa.ec.uilogic.component.preview.ThemeModePreviews
 import eu.europa.ec.uilogic.component.utils.SIZE_SMALL
@@ -42,6 +46,12 @@ import eu.europa.ec.uilogic.component.utils.SPACING_SMALL
 import eu.europa.ec.uilogic.component.wrap.WrapIcon
 import eu.europa.ec.uilogic.component.wrap.WrapIconButton
 
+/**
+ * The search field of a list with the button that opens its filters.
+ *
+ * @param isFilteringActive Whether a filter differs from its default; the button then has a dot,
+ * which accessibility services read as "Active".
+ */
 @Composable
 fun FiltersSearchBar(
     text: String,
@@ -52,6 +62,7 @@ fun FiltersSearchBar(
     isFilteringActive: Boolean = false,
 ) {
     val focusManager = LocalFocusManager.current
+    val activeFiltersDescription = stringResource(R.string.content_description_filters_active)
     Row(
         modifier = Modifier
             .fillMaxWidth(),
@@ -101,6 +112,11 @@ fun FiltersSearchBar(
 
         Box {
             WrapIconButton(
+                modifier = if (isFilteringActive) {
+                    Modifier.semantics { stateDescription = activeFiltersDescription }
+                } else {
+                    Modifier
+                },
                 iconData = AppIcons.Filters,
                 customTint = MaterialTheme.colorScheme.onSurfaceVariant
             ) {

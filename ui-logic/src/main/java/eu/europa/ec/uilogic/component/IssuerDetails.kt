@@ -295,6 +295,7 @@ fun IssuerDetailsCard(
                             color = data.issuerVerificationTextColorKey.toColor()
                         )
                     },
+                    isExpanded = data.isExpanded,
                 )
             },
             cardExpandedContent = {
