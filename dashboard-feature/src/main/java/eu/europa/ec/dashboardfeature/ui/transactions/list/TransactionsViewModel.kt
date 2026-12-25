@@ -152,6 +152,7 @@ class TransactionsViewModel(
             }
 
             is Event.OnResume -> {
+                setState { copy(isFromOnPause = false) }
                 getTransactions(event)
             }
 
@@ -161,7 +162,7 @@ class TransactionsViewModel(
             }
 
             is Event.OnDayChanged -> {
-                if (!viewState.value.isFromOnPause || fetchTransactionsJob?.isActive == true) {
+                if (!viewState.value.isFromOnPause) {
                     getTransactions(Event.OnResume)
                 }
             }
@@ -455,7 +456,6 @@ class TransactionsViewModel(
                             copy(
                                 isLoading = false,
                                 error = null,
-                                isFromOnPause = false,
                                 datePickerLimits = FilterDateRangeSelectionUi(
                                     startDate = response.availableDates?.first,
                                     endDate = response.availableDates?.second,

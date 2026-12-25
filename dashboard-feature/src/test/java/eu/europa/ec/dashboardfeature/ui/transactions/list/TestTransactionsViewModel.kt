@@ -170,6 +170,24 @@ class TestTransactionsViewModel {
             verify(interactor, times(2)).getTransactions()
         }
 
+    @Test
+    fun `Given a history that could not be read again, When the day changes, Then it is read once more`() =
+        coroutineRule.runTest {
+            // Given
+            handle(Event.OnResume)
+            handle(Event.OnPause)
+            whenever(interactor.getTransactions()).thenReturn(
+                TransactionInteractorGetTransactionsPartialState.Failure("Database").toFlow()
+            )
+            handle(Event.OnResume)
+
+            // When
+            handle(Event.OnDayChanged)
+
+            // Then
+            verify(interactor, times(3)).getTransactions()
+        }
+
     /** It is read again anyway when the screen resumes. */
     @Test
     fun `Given a paused screen, When the day changes, Then the history is not read`() =
