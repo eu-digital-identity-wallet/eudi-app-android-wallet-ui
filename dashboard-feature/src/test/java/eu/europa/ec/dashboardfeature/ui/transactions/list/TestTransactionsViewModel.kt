@@ -49,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
+import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -179,9 +180,9 @@ class TestTransactionsViewModel {
             verify(interactor, times(2)).getTransactions()
         }
 
-    /** It is read again when the screen resumes, and an open Filters draft must not change. */
+    /** It is read again anyway when the screen resumes. */
     @Test
-    fun `Given a paused screen or open Filters, When the day changes, Then the history is not read`() =
+    fun `Given a paused screen, When the day changes, Then the history is not read`() =
         coroutineRule.runTest {
             // Given
             handle(Event.OnResume)
@@ -192,16 +193,132 @@ class TestTransactionsViewModel {
 
             // Then
             verify(interactor, times(1)).getTransactions()
+        }
 
+    /**
+     * 1. The user chooses filters and leaves the app before the choice is applied.
+     * 2. The user returns, and the day changes.
+     * 3. The user closes the sheet without Apply.
+     *
+     * Expected result:
+     * The history is read again once, after the choice was taken back.
+     */
+    @Test
+    fun `Given filters chosen but not applied, When the screen resumes and the day changes, Then the history waits for the sheet to close`() =
+        coroutineRule.runTest {
             // Given
+            handle(Event.OnResume)
+            emit(applyResult())
+            openFilters()
+            handle(Event.OnFilterSelectionChanged(filterId = "filterId", groupId = GROUP_ID))
+
+            // When
+            handle(Event.OnPause)
+            handle(Event.OnResume)
+            handle(Event.OnDayChanged)
+
+            // Then
+            verify(interactor, times(1)).getTransactions()
+            verify(interactor, times(1)).applyFilters()
+
+            // When
+            handle(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+
+            // Then
+            inOrder(interactor) {
+                verify(interactor).revertFilters()
+                verify(interactor).getTransactions()
+                verify(interactor).applyFilters()
+            }
+            verify(interactor, times(2)).getTransactions()
+
+            // When
+            handle(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+
+            // Then
+            verify(interactor, times(2)).getTransactions()
+        }
+
+    @Test
+    fun `Given a history that waits for the sheet, When the user confirms or resets the filters, Then it is read after that`() =
+        coroutineRule.runTest {
+            val closings = mapOf<Event, (TransactionsInteractor) -> Unit>(
+                Event.OnFiltersApply to { it.applyFilters() },
+                Event.OnFiltersReset to { it.resetFilters() },
+            )
+            closings.forEach { (event, confirmation) ->
+                // Given
+                handle(Event.OnResume)
+                emit(applyResult())
+                openFilters()
+                handle(Event.OnPause)
+                handle(Event.OnResume)
+                clearInvocations(interactor)
+
+                // When
+                handle(event)
+                handle(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+
+                // Then
+                inOrder(interactor) {
+                    confirmation(verify(interactor))
+                    verify(interactor).getTransactions()
+                    verify(interactor).applyFilters()
+                }
+                verify(interactor, times(1)).getTransactions()
+            }
+        }
+
+    @Test
+    fun `Given a load still running, When the user opens Filters, Then its history waits for the sheet to close`() =
+        coroutineRule.runTest {
+            // Given
+            val load = MutableSharedFlow<TransactionInteractorGetTransactionsPartialState>()
+            whenever(interactor.getTransactions()).thenReturn(load)
+            emit(applyResult())
             handle(Event.OnResume)
             openFilters()
 
             // When
-            handle(Event.OnDayChanged)
+            load.emit(loaded(FIRST_DATE))
+            runCurrent()
+
+            // Then
+            verify(interactor, never()).applyFilters()
+
+            // When
+            handle(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+            load.emit(loaded(FIRST_DATE))
+            runCurrent()
 
             // Then
             verify(interactor, times(2)).getTransactions()
+            verify(interactor).applyFilters()
+            assertFalse(viewModel.viewState.value.isLoading)
+        }
+
+    @Test
+    fun `Given Filters opened before the first history, When it arrives, Then it fills the open sheet`() =
+        coroutineRule.runTest {
+            // Given
+            val load = MutableSharedFlow<TransactionInteractorGetTransactionsPartialState>()
+            whenever(interactor.getTransactions()).thenReturn(load)
+            handle(Event.OnResume)
+            openFilters()
+
+            // When
+            load.emit(loaded(FIRST_DATE))
+            runCurrent()
+
+            // Then
+            verify(interactor).initializeFilters(mockedTransactions)
+            verify(interactor).applyFilters()
+
+            // When
+            handle(Event.BottomSheet.UpdateBottomSheetState(isOpen = false))
+
+            // Then
+            verify(interactor, times(1)).getTransactions()
         }
 
     /**

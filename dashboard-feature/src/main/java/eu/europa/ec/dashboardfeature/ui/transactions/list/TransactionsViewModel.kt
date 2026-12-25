@@ -44,6 +44,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+/**
+ * @property isRefreshPending Coalesces loads delayed by Filters into one, once the sheet is closed.
+ */
 data class State(
     val isLoading: Boolean,
     val error: ContentErrorConfig? = null,
@@ -53,6 +56,7 @@ data class State(
     val isFilteringActive: Boolean,
     val showNoResultsFound: Boolean = false,
     val isBottomSheetOpen: Boolean = false,
+    val isRefreshPending: Boolean = false,
     val sheetContent: TransactionsBottomSheetContent = TransactionsBottomSheetContent.Filters(
         filters = emptyList()
     ),
@@ -71,7 +75,12 @@ data class State(
     val snapshotFilterDateRangeSelectionUi: FilterDateRangeSelectionUi = FilterDateRangeSelectionUi(),
     // Bounds from the current transaction list; selected dates remain independently stored.
     val datePickerLimits: FilterDateRangeSelectionUi = FilterDateRangeSelectionUi(),
-) : ViewState
+) : ViewState {
+
+    /** Not before the first history has brought the filters: it then fills the open sheet. */
+    val isChoosingFilters: Boolean
+        get() = isBottomSheetOpen && filtersUi.isNotEmpty()
+}
 
 sealed class Event : ViewEvent {
     data object Init : Event()
@@ -152,8 +161,7 @@ class TransactionsViewModel(
             }
 
             is Event.OnDayChanged -> {
-                val isShown = !viewState.value.isFromOnPause || fetchTransactionsJob?.isActive == true
-                if (isShown && !viewState.value.isBottomSheetOpen) {
+                if (!viewState.value.isFromOnPause || fetchTransactionsJob?.isActive == true) {
                     getTransactions(Event.OnResume)
                 }
             }
@@ -193,6 +201,9 @@ class TransactionsViewModel(
 
             is Event.BottomSheet.UpdateBottomSheetState -> {
                 revertFilters(event.isOpen)
+                if (!event.isOpen && viewState.value.isRefreshPending) {
+                    getTransactions(Event.OnResume)
+                }
             }
 
             is Event.BottomSheet.Close -> {
@@ -408,11 +419,21 @@ class TransactionsViewModel(
         }
     }
 
-    /** Stops a load still running, so that its older list does not replace the newer one. */
+    /**
+     * Stops a load that is still running, so that its older list does not replace the newer one.
+     *
+     * A load applies the filters, also those the user has only chosen in the open sheet. It
+     * therefore waits until the sheet is closed.
+     */
     private fun getTransactions(event: Event) {
+        if (viewState.value.isChoosingFilters) {
+            setState { copy(isRefreshPending = true) }
+            return
+        }
         stopFetchTransactions()
         setState {
             copy(
+                isRefreshPending = false,
                 isLoading = transactionsUi.isEmpty(),
                 error = null
             )
@@ -420,6 +441,10 @@ class TransactionsViewModel(
 
         fetchTransactionsJob = viewModelScope.launch {
             interactor.getTransactions().collect { response ->
+                if (viewState.value.isChoosingFilters) {
+                    setState { copy(isRefreshPending = true) }
+                    return@collect
+                }
                 when (response) {
                     is TransactionInteractorGetTransactionsPartialState.Success -> {
 
