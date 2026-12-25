@@ -34,6 +34,7 @@
     <string name="generic_default_issuer_name">Issuer</string>
     <string name="generic_view_details">View details</string>
     <string name="generic_hide_details">Hide details</string>
+    <string name="generic_no_details_requested">No details requested</string>
     <string name="generic_deferred_success_text">In progress!</string>
     <string name="generic_bottom_sheet_delete_title">Remove document?</string>
     <string name="generic_bottom_sheet_delete_subtitle">This document will be removed from your wallet and may affect access to services.</string>
@@ -79,7 +80,7 @@
     <string name="content_description_error_filled_icon">Error</string>
     <string name="content_description_delete_icon">Delete</string>
     <string name="content_description_delete_filled_icon">Delete</string>
-    <string name="content_description_touch_id_icon">Touch id</string>
+    <string name="content_description_touch_id_icon">Biometrics</string>
     <string name="content_description_qr_icon">QR</string>
     <string name="content_description_qr_scanner_icon">QR Scanner</string>
     <string name="content_description_nfc_icon">NFC</string>
@@ -106,6 +107,8 @@
     <string name="content_description_present_document_cross_device_icon">Present document online</string>
     <string name="content_description_add_document_from_list_icon">Add document from list</string>
     <string name="content_description_add_document_from_qr_icon">Add document from QR</string>
+    <string name="content_description_sign_document_from_device_icon">Sign document from device</string>
+    <string name="content_description_sign_document_from_qr_icon">Sign document from QR</string>
 
     <string name="content_description_bookmark_icon">Bookmark</string>
     <string name="content_description_bookmark_filled_icon">Bookmark filled</string>
@@ -120,7 +123,7 @@
     <string name="content_description_wallet_activated_icon">Wallet activated</string>
     <string name="content_description_wallet_secured_icon">Wallet secured</string>
     <string name="content_description_info_icon">Info</string>
-    <string name="content_description_issuer_icon">Issuer</string>
+    <string name="content_description_id_cards_icon">ID cards</string>
     <string name="content_description_issuer_logo_icon">Issuer logo</string>
     <string name="content_description_menu_icon">Menu</string>
     <string name="content_description_signature_icon">Signature</string>
@@ -154,6 +157,7 @@
     <string name="document_success_header_description_when_error">You successfully shared the information with</string>
     <string name="document_success_relying_party_default_name">@string/generic_default_relying_party_name</string>
     <string name="document_success_collapsed_supporting_text">@string/generic_view_details</string>
+    <string name="document_success_no_claims_supporting_text">@string/generic_no_details_requested</string>
     <string name="document_success_sticky_button_text">@string/generic_close</string>
     <!--endregion-->
 
@@ -208,6 +212,7 @@
     <string name="request_registration_acknowledge_text">I understand the risks and agree to share my data</string>
     <string name="request_claim_not_registered_supporting_text">Not registered data</string>
     <string name="request_collapsed_supporting_text">@string/generic_view_details</string>
+    <string name="request_no_claims_supporting_text">@string/generic_no_details_requested</string>
     <string name="request_transaction_section_title">Data to be signed</string>
     <string name="request_transaction_details_title">Signature details</string>
     <string name="request_transaction_trust_framework">Trust framework</string>

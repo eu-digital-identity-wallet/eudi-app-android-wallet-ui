@@ -54,7 +54,9 @@ object RequestTransformer {
 
     /**
      * Projects the domain combinations into request-screen cards.
-     * [claimsAreSelectable] = checkbox vs read-only leaves.
+     * [claimsAreSelectable] = checkbox vs read-only leaves. A match that asks for no claims is
+     * shown only when claims are read-only: its document is then shared without data. Where the
+     * user selects claims, it would leave nothing to select or to share.
      * [overaskedClaims] = the request's claims not covered by the relying party's registration;
      * their rows get the "not registered" mark.
      * [userImageClaimKeys] = the claims that hold a picture of the holder
@@ -73,14 +75,16 @@ object RequestTransformer {
             val locale = resourceProvider.getLocale()
             combinationsDomain.mapIndexed { combinationIndex, combinationDomain ->
                 // Equal match identities can still have different claim coverage.
-                val representedMatches = combinationDomain.matches.mapNotNull { match ->
-                    transformMatchToDomainItem(
-                        storageDocuments = storageDocuments,
-                        resourceProvider = resourceProvider,
-                        presentationMatchDomain = match,
-                        locale = locale,
-                    )?.let { documentDomain -> match to documentDomain }
-                }
+                val representedMatches = combinationDomain.matches
+                    .filterNot { match -> claimsAreSelectable && match.requestedClaims.isEmpty() }
+                    .mapNotNull { match ->
+                        transformMatchToDomainItem(
+                            storageDocuments = storageDocuments,
+                            resourceProvider = resourceProvider,
+                            presentationMatchDomain = match,
+                            locale = locale,
+                        )?.let { documentDomain -> match to documentDomain }
+                    }
                 val documentsDomain =
                     representedMatches.map { (_, documentDomain) -> documentDomain }
 
@@ -124,7 +128,8 @@ object RequestTransformer {
 
     /**
      * One [DocumentPayloadDomain] per match: look up the stored document, expand its claim paths,
-     * keep the ones the verifier asked for (path matching per [ClaimPathDomain.matches]).
+     * keep the ones the verifier asked for (path matching per [ClaimPathDomain.matches]). A match
+     * whose requested claims cannot be shown is left out; one that asks for no claims is kept.
      */
     fun transformToDomainItems(
         storageDocuments: List<IssuedDocument>,
@@ -165,7 +170,9 @@ object RequestTransformer {
             resourceProvider = resourceProvider,
             locale = locale,
         )
-        if (domainClaims.isEmpty()) return null
+        if (domainClaims.isEmpty() && presentationMatchDomain.requestedClaims.isNotEmpty()) {
+            return null
+        }
 
         return DocumentPayloadDomain(
             docName = storageDocument.issuerMetadata
@@ -182,7 +189,8 @@ object RequestTransformer {
     /**
      * Builds the request-screen rows.
      * [claimsAreSelectable] = selectable (checkbox) vs read-only
-     * leaves; the document headers are the same either way.
+     * leaves; the document headers are the same either way. A document without claims has nothing
+     * to open: its header has no arrow and says that no details are requested.
      * [userImageClaimKeys] = the claims rendered as images; their row ids fill
      * [RequestDocumentItemUi.userImageItemIds].
      */
@@ -194,6 +202,7 @@ object RequestTransformer {
         locale: Locale,
     ): List<RequestDocumentItemUi> {
         return documentsDomain.map { documentDomain ->
+            val hasClaims = documentDomain.docClaimsDomain.isNotEmpty()
             RequestDocumentItemUi(
                 domainPayload = documentDomain,
                 headerUi = ExpandableListItemUi.NestedListItem(
@@ -206,11 +215,21 @@ object RequestTransformer {
                             text = documentDomain.docName.resolve(locale),
                         ),
                         supportingContentData = ListItemSupportingContentDataUi.Text(
-                            text = resourceProvider.getString(R.string.request_collapsed_supporting_text),
+                            text = resourceProvider.getString(
+                                if (hasClaims) {
+                                    R.string.request_collapsed_supporting_text
+                                } else {
+                                    R.string.request_no_claims_supporting_text
+                                }
+                            ),
                         ),
-                        trailingContentData = ListItemTrailingContentDataUi.Icon(
-                            iconData = AppIcons.KeyboardArrowDown
-                        )
+                        trailingContentData = if (hasClaims) {
+                            ListItemTrailingContentDataUi.Icon(
+                                iconData = AppIcons.KeyboardArrowDown
+                            )
+                        } else {
+                            null
+                        }
                     ),
                     nestedItems = documentDomain.toRequestClaimItems(
                         userImageClaimKeys = userImageClaimKeys,

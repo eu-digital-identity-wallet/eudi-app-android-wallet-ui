@@ -351,6 +351,18 @@ class TestRequestViewModel {
     }
 
     @Test
+    fun `Given a document shared without claims, When it is shown, Then Share is on`() {
+        // When
+        viewModel.show(
+            document = document(keys = emptyList(), selectable = false),
+            claimsAreSelectable = false,
+        )
+
+        // Then
+        assertTrue(viewModel.viewState.value.allowShare)
+    }
+
+    @Test
     fun `Given a warning about the requester, When the user accepts it or takes that back, Then Share follows`() {
         // Given
         viewModel.show(

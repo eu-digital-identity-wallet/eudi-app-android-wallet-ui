@@ -477,6 +477,24 @@ class TestWalletCorePresentationController {
         }
 
     @Test
+    fun `Given a request that asks for no claims, When the documents are sent, Then the document is sent without claims`() =
+        runBlocking {
+            // Given
+            val match = mockedMatch(claimNames = emptyList())
+            val request = processedRequest(matches = listOf(match))
+            approve(receiveEach(request).single())
+
+            // When
+            val sent = controller.sendRequestedDocuments()
+
+            // Then
+            assertEquals(SendRequestedDocumentsPartialState.RequestSent, sent)
+            val sentMatch = sentSelection(request).matches.single()
+            assertTrue(sentMatch.claims.isEmpty())
+            assertSame(match.source, sentMatch.source)
+        }
+
+    @Test
     fun `Given a request for two documents, When the user keeps one, Then only that document is sent`() =
         runBlocking {
             // Given

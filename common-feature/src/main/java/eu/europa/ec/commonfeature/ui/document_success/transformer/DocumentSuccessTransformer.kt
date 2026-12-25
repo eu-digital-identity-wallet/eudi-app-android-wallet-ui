@@ -45,7 +45,8 @@ object DocumentSuccessTransformer {
 
     /**
      * The card of a shared [document], with the stored claims that [selection] disclosed, or null
-     * when it disclosed none of them.
+     * when it names claims that the document does not have. A document shared without claims has a
+     * card that does not open and says that no details are requested.
      *
      * A selected path can be a wildcard or an ancestor (for example `["nationalities", null]`) that
      * equals no stored path, so every stored leaf it matches is kept ([ClaimPathDomain.matches]).
@@ -70,7 +71,8 @@ object DocumentSuccessTransformer {
             resourceProvider = resourceProvider,
             locale = locale,
         )
-        if (disclosedClaims.isEmpty()) return null
+        val hasClaims = disclosedClaims.isNotEmpty()
+        if (!hasClaims && selection.selectedClaims.isNotEmpty()) return null
 
         return ExpandableListItemUi.NestedListItem(
             header = ListItemDataUi(
@@ -83,12 +85,20 @@ object DocumentSuccessTransformer {
                 ),
                 supportingContentData = ListItemSupportingContentDataUi.Text(
                     text = resourceProvider.getString(
-                        R.string.document_success_collapsed_supporting_text
+                        if (hasClaims) {
+                            R.string.document_success_collapsed_supporting_text
+                        } else {
+                            R.string.document_success_no_claims_supporting_text
+                        }
                     ),
                 ),
-                trailingContentData = ListItemTrailingContentDataUi.Icon(
-                    iconData = AppIcons.KeyboardArrowDown
-                )
+                trailingContentData = if (hasClaims) {
+                    ListItemTrailingContentDataUi.Icon(
+                        iconData = AppIcons.KeyboardArrowDown
+                    )
+                } else {
+                    null
+                }
             ),
             nestedItems = disclosedClaims.map { disclosedClaim ->
                 disclosedClaim.toExpandableListItems(

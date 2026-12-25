@@ -99,6 +99,9 @@ object StringResourceProviderMocker {
         whenever(resourceProvider.getString(R.string.request_collapsed_supporting_text))
             .thenReturn(mockedRequestCollapsedSupportingText)
 
+        whenever(resourceProvider.getString(R.string.request_no_claims_supporting_text))
+            .thenReturn(mockedRequestNoClaimsSupportingText)
+
         whenever(resourceProvider.getLocale())
             .thenReturn(mockedDefaultLocale)
     }

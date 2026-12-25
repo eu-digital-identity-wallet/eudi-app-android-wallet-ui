@@ -281,15 +281,15 @@ enum class AppIconKey(
     ),
     IdCards(
         resourceId = R.drawable.ic_authenticate_id_cards,
-        contentDescriptionId = R.string.content_description_issuer_icon,
+        contentDescriptionId = R.string.content_description_id_cards_icon,
     ),
     SignDocumentFromDevice(
         resourceId = R.drawable.ic_sign_document_from_device,
-        contentDescriptionId = R.string.content_description_add_document_from_list_icon,
+        contentDescriptionId = R.string.content_description_sign_document_from_device_icon,
     ),
     SignDocumentFromQr(
         resourceId = R.drawable.ic_sign_document_from_qr,
-        contentDescriptionId = R.string.content_description_add_document_from_qr_icon,
+        contentDescriptionId = R.string.content_description_sign_document_from_qr_icon,
     ),
     ChangePin(
         resourceId = R.drawable.ic_change_pin,

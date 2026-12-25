@@ -178,8 +178,12 @@ fun DocumentSuccessScreen(
     }
 }
 
+/**
+ * The header and one card per document. A card without an arrow has nothing to open and takes no
+ * clicks.
+ */
 @Composable
-private fun Content(
+internal fun Content(
     state: State,
     effectFlow: Flow<Effect>,
     onEventSend: (Event) -> Unit,
@@ -283,8 +287,16 @@ private fun Content(
                         data = successItem.nestedItems,
                         onItemClick = null,
                         isItemClickable = { true },
-                        onExpandedChange = { expandedItem ->
-                            onEventSend(Event.ExpandOrCollapseSuccessDocumentItem(itemId = expandedItem.itemId))
+                        onExpandedChange = if (successItem.header.trailingContentData != null) {
+                            { expandedItem ->
+                                onEventSend(
+                                    Event.ExpandOrCollapseSuccessDocumentItem(
+                                        itemId = expandedItem.itemId
+                                    )
+                                )
+                            }
+                        } else {
+                            null
                         },
                         isExpanded = successItem.isExpanded,
                         throttleClicks = false,

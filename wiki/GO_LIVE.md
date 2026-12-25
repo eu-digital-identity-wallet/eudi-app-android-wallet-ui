@@ -1076,6 +1076,7 @@ Test cases:
 | Online | Verifier not registered, or asks for too much | A warning that the user must accept. |
 | Online | Request for a picture of the holder | A notice about biometric data that the user must confirm. |
 | Online | Verifier accepts several documents (`multiple: true`), and the wallet has two or more that fit | None is ticked, and **Share** is off until one is. Only ticked ones are sent. A revoked or suspended one is not offered. |
+| Online | Request that names only a document type | The card says "No details requested". The verifier receives only the data the issuer made always visible. |
 | Online | Transaction data that the wallet cannot show | The request is declined. |
 | Apps and websites | Request through the Digital Credentials API, with the setting on and off | Answered, or declined. |
 | In person | QR code and NFC, with Bluetooth | The reader receives the data. |

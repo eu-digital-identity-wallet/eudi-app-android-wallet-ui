@@ -25,7 +25,11 @@ import eu.europa.ec.commonfeature.ui.request.transformer.RequestTransformer
 import eu.europa.ec.corelogic.controller.TransferEventPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.controller.WalletCorePresentationController
+import eu.europa.ec.corelogic.model.ClaimItemId
+import eu.europa.ec.corelogic.model.ClaimPathDomain
+import eu.europa.ec.corelogic.model.ClaimType
 import eu.europa.ec.corelogic.model.PresentationCombinationDomain
+import eu.europa.ec.corelogic.model.PresentationSelectionDomain
 import eu.europa.ec.corelogic.model.PresentationTransactionDataDomain
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
@@ -38,9 +42,13 @@ import eu.europa.ec.testfeature.util.mockedDefaultLocale
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
+import eu.europa.ec.testfeature.util.mockedMdocMdlNameSpace
 import eu.europa.ec.testfeature.util.mockedNonSelectableClaims
+import eu.europa.ec.testfeature.util.mockedPidDocName
 import eu.europa.ec.testfeature.util.mockedPlainFailureMessage
 import eu.europa.ec.testfeature.util.mockedRelyingPartyDomain
+import eu.europa.ec.testfeature.util.mockedRequestCollapsedSupportingText
+import eu.europa.ec.testfeature.util.mockedRequestNoClaimsSupportingText
 import eu.europa.ec.testfeature.util.mockedSelectableClaims
 import eu.europa.ec.testfeature.util.mockedTransactionDataApproval
 import eu.europa.ec.testfeature.util.mockedTransactionQueryId
@@ -53,7 +61,9 @@ import eu.europa.ec.testlogic.extension.runFlowTest
 import eu.europa.ec.testlogic.extension.runTest
 import eu.europa.ec.testlogic.extension.toFlow
 import eu.europa.ec.testlogic.rule.CoroutineTestRule
+import eu.europa.ec.uilogic.component.ListItemDataUi
 import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
+import eu.europa.ec.uilogic.component.ListItemSupportingContentDataUi
 import eu.europa.ec.uilogic.config.ConfigUILogic
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flow
@@ -61,6 +71,7 @@ import kotlinx.coroutines.flow.shareIn
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -715,14 +726,61 @@ class TestPresentationRequestInteractor {
         }
 
     /**
-     * A DCQL request with two queries in one option: the PID's claims for `query_0` and an mDL for
-     * `query_1` that asks for no claims. The consent screen cannot show the mDL, so the selection
-     * would leave `query_1` out, which Wallet Core refuses on Share; the option is not offered.
+     * A DCQL request that names only the type of a document. The document is offered without data:
+     * its card says that no details are requested and does not open.
      */
     @Test
-    fun `Given a query whose only match cannot be shown, When getRequestDocuments is called, Then that option is not offered`() =
+    fun `Given a request without claims, When getRequestDocuments is called, Then the document is offered without details`() =
         coroutineRule.runTest {
             // Given
+            mockRequestAllowsClaimSelection(response = mockedNonSelectableClaims)
+            mockGetAllIssuedDocumentsCall(response = listOf(getMockedPidWithBasicFields()))
+            mockIsDocumentRevoked(isRevoked = false)
+            mockTransformToUiItemsStrings(resourceProvider = resourceProvider)
+            val match = mockedValidPidWithBasicFieldsRequestMatch.copy(
+                queryId = "query_0",
+                requestedClaims = emptyList(),
+            )
+            mockWalletCorePresentationControllerEventEmission(
+                event = TransferEventPartialState.RequestReceived(
+                    combinationsDomain = listOf(
+                        PresentationCombinationDomain(matches = listOf(match))
+                    ),
+                    relyingParty = mockedRelyingPartyDomain,
+                )
+            )
+
+            // When
+            interactor.getRequestDocuments().runFlowTest {
+                // Then
+                val result = awaitItem() as PresentationRequestInteractorPartialState.Success
+                val document = result.combinationsUi.single().documents.single()
+                assertEquals(
+                    ListItemDataUi(
+                        itemId = ClaimItemId.DocumentHeader(
+                            docId = match.documentId,
+                            queryId = "query_0",
+                        ).encode(),
+                        mainContentData = ListItemMainContentDataUi.Text(text = mockedPidDocName),
+                        supportingContentData = ListItemSupportingContentDataUi.Text(
+                            text = mockedRequestNoClaimsSupportingText,
+                        ),
+                    ),
+                    document.headerUi.header,
+                )
+                assertTrue(document.headerUi.nestedItems.isEmpty())
+            }
+        }
+
+    /**
+     * A DCQL request with two queries in one option: the PID's claims for `query_0` and only the
+     * type of an mDL for `query_1`. Both documents are offered.
+     */
+    @Test
+    fun `Given one query with claims and one without, When getRequestDocuments is called, Then both documents are offered`() =
+        coroutineRule.runTest {
+            // Given
+            mockRequestAllowsClaimSelection(response = mockedNonSelectableClaims)
             val pid = getMockedPidWithBasicFields()
             val mdl = getMockedMdlWithBasicFields()
             mockGetAllIssuedDocumentsCall(response = listOf(pid, mdl))
@@ -737,6 +795,134 @@ class TestPresentationRequestInteractor {
                                 mockedValidMdlWithBasicFieldsRequestMatch.copy(
                                     queryId = "query_1",
                                     requestedClaims = emptyList(),
+                                ),
+                            )
+                        )
+                    ),
+                    relyingParty = mockedRelyingPartyDomain,
+                )
+            )
+
+            // When
+            interactor.getRequestDocuments().runFlowTest {
+                // Then
+                val result = awaitItem() as PresentationRequestInteractorPartialState.Success
+                val documents = result.combinationsUi.single().documents
+                assertEquals(listOf(pid.id, mdl.id), documents.map { it.domainPayload.docId })
+                assertEquals(
+                    listOf(
+                        mockedRequestCollapsedSupportingText,
+                        mockedRequestNoClaimsSupportingText,
+                    ),
+                    documents.map { it.headerUi.header.supportingContentData }
+                        .filterIsInstance<ListItemSupportingContentDataUi.Text>()
+                        .map { it.text },
+                )
+            }
+        }
+
+    /**
+     * Where the user selects the claims, as on an ISO website request, a document without claims
+     * leaves nothing to select, so there is nothing to offer.
+     */
+    @Test
+    fun `Given selectable claims and a request without claims, When getRequestDocuments is called, Then NoData is returned`() =
+        coroutineRule.runTest {
+            // Given
+            mockRequestAllowsClaimSelection(response = mockedSelectableClaims)
+            mockGetAllIssuedDocumentsCall(response = listOf(getMockedPidWithBasicFields()))
+            mockIsDocumentRevoked(isRevoked = false)
+            mockTransformToUiItemsStrings(resourceProvider = resourceProvider)
+            mockWalletCorePresentationControllerEventEmission(
+                event = TransferEventPartialState.RequestReceived(
+                    combinationsDomain = listOf(
+                        PresentationCombinationDomain(
+                            matches = listOf(
+                                mockedValidPidWithBasicFieldsRequestMatch.copy(
+                                    requestedClaims = emptyList(),
+                                )
+                            )
+                        )
+                    ),
+                    relyingParty = mockedRelyingPartyDomain,
+                )
+            )
+
+            // When
+            interactor.getRequestDocuments().runFlowTest {
+                // Then
+                assertEquals(
+                    PresentationRequestInteractorPartialState.NoData(
+                        relyingParty = mockedRelyingPartyDomain,
+                    ),
+                    awaitItem(),
+                )
+            }
+        }
+
+    /**
+     * A revoked document is not offered either when the request names only its type.
+     */
+    @Test
+    fun `Given a request without claims and a revoked document, When getRequestDocuments is called, Then NoData is returned`() =
+        coroutineRule.runTest {
+            // Given
+            mockRequestAllowsClaimSelection(response = mockedNonSelectableClaims)
+            mockGetAllIssuedDocumentsCall(response = listOf(getMockedPidWithBasicFields()))
+            mockIsDocumentRevoked(isRevoked = true)
+            mockTransformToUiItemsStrings(resourceProvider = resourceProvider)
+            mockWalletCorePresentationControllerEventEmission(
+                event = TransferEventPartialState.RequestReceived(
+                    combinationsDomain = listOf(
+                        PresentationCombinationDomain(
+                            matches = listOf(
+                                mockedValidPidWithBasicFieldsRequestMatch.copy(
+                                    requestedClaims = emptyList(),
+                                )
+                            )
+                        )
+                    ),
+                    relyingParty = mockedRelyingPartyDomain,
+                )
+            )
+
+            // When
+            interactor.getRequestDocuments().runFlowTest {
+                // Then
+                assertEquals(
+                    PresentationRequestInteractorPartialState.NoData(
+                        relyingParty = mockedRelyingPartyDomain,
+                    ),
+                    awaitItem(),
+                )
+            }
+        }
+
+    /**
+     * A DCQL request with two queries in one option: the PID's claims for `query_0` and an mDL for
+     * `query_1` whose requested claim it does not have. The consent screen cannot show the mDL, so
+     * the selection would leave `query_1` out, which Wallet Core refuses on Share; the option is
+     * not offered.
+     */
+    @Test
+    fun `Given a query whose only match cannot be shown, When getRequestDocuments is called, Then that option is not offered`() =
+        coroutineRule.runTest {
+            // Given
+            mockRequestAllowsClaimSelection(response = mockedNonSelectableClaims)
+            val pid = getMockedPidWithBasicFields()
+            val mdl = getMockedMdlWithBasicFields()
+            mockGetAllIssuedDocumentsCall(response = listOf(pid, mdl))
+            mockIsDocumentRevoked(isRevoked = false)
+            mockTransformToUiItemsStrings(resourceProvider = resourceProvider)
+            mockWalletCorePresentationControllerEventEmission(
+                event = TransferEventPartialState.RequestReceived(
+                    combinationsDomain = listOf(
+                        PresentationCombinationDomain(
+                            matches = listOf(
+                                mockedValidPidWithBasicFieldsRequestMatch.copy(queryId = "query_0"),
+                                mockedValidMdlWithBasicFieldsRequestMatch.copy(
+                                    queryId = "query_1",
+                                    requestedClaims = listOf(mockedUnknownClaimPath),
                                 ),
                             )
                         )
@@ -1095,13 +1281,15 @@ class TestPresentationRequestInteractor {
         }
 
     /**
-     * The PID matches two queries; the one that asks for no claims is not shown, so the transaction
-     * data it carries would not be displayed. The check is per match, as the selection is.
+     * The PID matches two queries; the one that asks for a claim it does not have is not shown, so
+     * the transaction data it carries would not be displayed. The check is per match, as the
+     * selection is.
      */
     @Test
     fun `Given transaction data on a match that is not shown, When getRequestDocuments is called, Then the request is declined`() =
         coroutineRule.runTest {
             // Given
+            mockRequestAllowsClaimSelection(response = mockedNonSelectableClaims)
             mockTransformToUiItemsStrings(resourceProvider = resourceProvider)
             mockTransactionDataStrings(resourceProvider = resourceProvider)
             mockDeclineString()
@@ -1112,7 +1300,7 @@ class TestPresentationRequestInteractor {
                 mockedValidPidWithBasicFieldsRequestMatch,
                 mockedValidPidWithBasicFieldsRequestMatch.copy(
                     queryId = mockedTransactionQueryId,
-                    requestedClaims = emptyList(),
+                    requestedClaims = listOf(mockedUnknownClaimPath),
                     transactionData = listOf(mockedTransactionDataApproval),
                 ),
             )
@@ -1179,11 +1367,17 @@ class TestPresentationRequestInteractor {
     // 1. A match has transaction data but no requested claims.
     //
     // Case 16 Expected Result:
-    // The existing NoData result is preserved.
+    // The document is offered without details, together with its transaction data.
     @Test
     fun `Given Case 16, When getRequestDocuments is called, Then Case 16 Expected Result is returned`() =
         coroutineRule.runTest {
             // Given
+            mockRequestAllowsClaimSelection(response = mockedNonSelectableClaims)
+            mockTransformToUiItemsStrings(resourceProvider = resourceProvider)
+            mockTransactionDataStrings(resourceProvider = resourceProvider)
+            whenever(uuidProvider.provideUuid()).thenReturn(mockedUuid)
+            mockGetAllIssuedDocumentsCall(response = listOf(getMockedPidWithBasicFields()))
+            mockIsDocumentRevoked(isRevoked = false)
             val match = mockedValidPidWithBasicFieldsRequestMatch.copy(
                 requestedClaims = emptyList(),
                 transactionData = listOf(mockedTransactionDataApproval),
@@ -1198,10 +1392,13 @@ class TestPresentationRequestInteractor {
             // When
             interactor.getRequestDocuments().runFlowTest {
                 // Then
+                val result = awaitItem() as PresentationRequestInteractorPartialState.Success
+                val shown = result.combinationsUi.single()
                 assertEquals(
-                    PresentationRequestInteractorPartialState.NoData(relyingParty = mockedRelyingPartyDomain),
-                    awaitItem(),
+                    listOf(match.documentId),
+                    shown.documents.map { it.domainPayload.docId },
                 )
+                assertNotNull(shown.transactionData)
             }
         }
 
@@ -1309,6 +1506,44 @@ class TestPresentationRequestInteractor {
             verify(walletCorePresentationController, times(1))
                 .updateRequestedDocuments(disclosedDocuments = expectedSelections)
         }
+
+    /**
+     * A document offered without details is part of the selection, with no claims to disclose.
+     */
+    @Test
+    fun `Given a combination without claims, When updateRequestedDocuments is called, Then the document is selected without claims`() =
+        coroutineRule.runTest {
+            // Given
+            mockRequestAllowsClaimSelection(response = mockedNonSelectableClaims)
+            mockTransformToUiItemsStrings(resourceProvider = resourceProvider)
+            val match =
+                mockedValidPidWithBasicFieldsRequestMatch.copy(requestedClaims = emptyList())
+            val combination = RequestTransformer.transformToCombinationsUi(
+                storageDocuments = listOf(getMockedPidWithBasicFields()),
+                resourceProvider = resourceProvider,
+                uuidProvider = uuidProvider,
+                combinationsDomain = listOf(PresentationCombinationDomain(matches = listOf(match))),
+                claimsAreSelectable = mockedNonSelectableClaims,
+                overaskedClaims = emptyList(),
+                userImageClaimKeys = mockedUserImageClaimKeys,
+            ).getOrThrow().single()
+
+            // When
+            interactor.updateRequestedDocuments(selectedCombination = combination)
+
+            // Then
+            verify(walletCorePresentationController, times(1)).updateRequestedDocuments(
+                disclosedDocuments = listOf(
+                    PresentationSelectionDomain(
+                        requestId = match.requestId,
+                        documentId = match.documentId,
+                        credentialId = match.credentialId,
+                        queryId = match.queryId,
+                        selectedClaims = emptySet(),
+                    )
+                )
+            )
+        }
     //endregion
 
     //region setConfig
@@ -1408,5 +1643,9 @@ class TestPresentationRequestInteractor {
     //region mocked objects
     private val mockedInitiatorRoute = "mockedInitiatorRoute"
     private val mockedDeclineMessage = "declined"
+    private val mockedUnknownClaimPath = ClaimPathDomain.ofPlainKeys(
+        names = listOf("not_stored"),
+        type = ClaimType.MsoMdoc(namespace = mockedMdocMdlNameSpace),
+    )
     //endregion
 }

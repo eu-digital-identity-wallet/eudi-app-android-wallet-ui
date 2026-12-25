@@ -303,6 +303,7 @@ private fun MainContent(
                     modifier = Modifier.fillMaxWidth(),
                     state = state,
                     pinInputState = pinInputState,
+                    hintText = mode.textAbovePin,
                     onPinInput = { quickPin ->
                         onEventSent(Event.OnQuickPinLengthChanged(quickPin))
                     },
@@ -362,6 +363,7 @@ private fun MainContent(
                     .padding(vertical = SPACING_LARGE.dp),
                 state = state,
                 pinInputState = pinInputState,
+                hintText = stringResource(R.string.biometric_default_mode_text_above_pin_field),
                 onPinInput = { quickPin ->
                     onEventSent(Event.OnQuickPinLengthChanged(quickPin))
                 },
@@ -378,12 +380,14 @@ private fun PinFieldLayout(
     modifier: Modifier = Modifier,
     state: State,
     pinInputState: SecurePinTextFieldState,
+    hintText: String,
     onPinInput: (Int) -> Unit,
     onPinComplete: (SecurePin) -> Unit,
 ) {
     WrapSecurePinTextField(
         modifier = modifier,
         state = pinInputState,
+        hintText = hintText,
         onPinLengthChanged = onPinInput,
         onPinComplete = onPinComplete,
         hasError = !state.quickPinError.isNullOrEmpty() || state.isLockedOut,

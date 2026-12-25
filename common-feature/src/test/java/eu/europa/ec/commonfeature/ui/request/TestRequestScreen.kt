@@ -95,6 +95,20 @@ class TestRequestScreen {
     }
 
     /**
+     * Two options whose documents are shared without claims, the first selected: there is nothing
+     * to open, so neither document takes a click.
+     */
+    @Test
+    fun `Given documents without claims, When they are shown, Then they take no clicks`() {
+        // When
+        setCards(selectedIndex = 0, hasClaims = false)
+
+        // Then
+        composeRule.onNodeWithText(documentName(0)).assertHasNoClickAction()
+        composeRule.onNodeWithText(documentName(1)).assertHasNoClickAction()
+    }
+
+    /**
      * Claims the user can select, as on a proximity request, with both documents open: only the
      * selected option's claim row takes a click.
      */
@@ -213,6 +227,7 @@ class TestRequestScreen {
         claimsAreSelectable: Boolean = false,
         isExpanded: Boolean = false,
         hasTransactionData: Boolean = false,
+        hasClaims: Boolean = true,
         choices: List<Boolean?> = listOf(null),
         onDocumentChoiceToggled: (String) -> Unit = {},
     ) {
@@ -224,6 +239,7 @@ class TestRequestScreen {
                             index = index + position * 2,
                             isExpanded = isExpanded,
                             claimsAreSelectable = claimsAreSelectable,
+                            hasClaims = hasClaims,
                         ).copy(isChosen = isChosen)
                     },
                     matches = emptyList(),
@@ -253,6 +269,7 @@ class TestRequestScreen {
         index: Int,
         isExpanded: Boolean,
         claimsAreSelectable: Boolean,
+        hasClaims: Boolean,
     ): RequestDocumentItemUi =
         RequestDocumentItemUi(
             isChosen = null,
@@ -268,7 +285,7 @@ class TestRequestScreen {
                     itemId = "doc-$index",
                     mainContentData = ListItemMainContentDataUi.Text(text = documentName(index)),
                 ),
-                nestedItems = listOf(
+                nestedItems = listOfNotNull(
                     ExpandableListItemUi.SingleListItem(
                         ListItemDataUi(
                             itemId = "doc-$index-claim",
@@ -283,7 +300,7 @@ class TestRequestScreen {
                                 null
                             },
                         )
-                    )
+                    ).takeIf { hasClaims }
                 ),
                 isExpanded = isExpanded,
             ),

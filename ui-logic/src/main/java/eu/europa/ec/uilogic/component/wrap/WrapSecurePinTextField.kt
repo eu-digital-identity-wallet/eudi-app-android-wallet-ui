@@ -52,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -60,6 +61,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,6 +82,9 @@ import eu.europa.ec.uilogic.component.utils.SPACING_SMALL
 import eu.europa.ec.uilogic.extension.applyTestTag
 import eu.europa.ec.uilogic.util.TestTag
 import kotlinx.coroutines.flow.distinctUntilChanged
+
+/** What the field shows, and tells accessibility services, for each typed digit. */
+private const val TYPED_DIGIT_MASK = "\u2022"
 
 @Stable
 class SecurePinTextFieldState internal constructor(
@@ -120,10 +129,18 @@ fun rememberSecurePinTextFieldState(
     }
 }
 
+/**
+ * A field for a PIN or a code that shows one box per digit and never the digits. Accessibility
+ * services get a dot for each digit too, where [BasicSecureTextField] alone gives them the digits.
+ * Autofill services do not see the field, so a password manager cannot offer to save a PIN.
+ *
+ * @param hintText What the user types here, for screen readers. It is not shown.
+ */
 @Composable
 fun WrapSecurePinTextField(
     modifier: Modifier = Modifier,
     state: SecurePinTextFieldState,
+    hintText: String,
     onPinLengthChanged: (length: Int) -> Unit,
     onPinComplete: ((pin: SecurePin) -> Unit)? = null,
     hasError: Boolean = false,
@@ -192,7 +209,15 @@ fun WrapSecurePinTextField(
             DisableSelection {
                 BasicSecureTextField(
                     state = state.textFieldState,
-                    modifier = Modifier.focusRequester(focusRequester),
+                    modifier = Modifier
+                        .focusRequester(focusRequester)
+                        .semantics {
+                            this.hintText = hintText
+                            editableText = AnnotatedString(
+                                text = TYPED_DIGIT_MASK.repeat(state.currentLength)
+                            )
+                            contentDataType = ContentDataType.None
+                        },
                     inputTransformation = inputTransformation,
                     textStyle = LocalTextStyle.current.copy(color = Color.Transparent),
                     keyboardOptions = KeyboardOptions(
@@ -288,7 +313,7 @@ private fun RowScope.SecurePinCell(
     ) {
         if (isFilled) {
             Text(
-                text = "\u2022",
+                text = TYPED_DIGIT_MASK,
                 style = LocalTextStyle.current.copy(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -327,6 +352,7 @@ private fun WrapSecurePinTextFieldPreview() {
         WrapSecurePinTextField(
             modifier = Modifier.wrapContentSize(),
             state = pinInputState,
+            hintText = "PIN",
             onPinComplete = {},
             pinWidth = 42.dp,
             onPinLengthChanged = {}

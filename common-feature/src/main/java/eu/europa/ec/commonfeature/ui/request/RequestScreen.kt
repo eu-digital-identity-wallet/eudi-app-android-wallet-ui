@@ -689,7 +689,7 @@ private fun RequestedDocument(
         } else {
             null
         },
-        onExpandedChange = if (isInteractive) {
+        onExpandedChange = if (isInteractive && requestDocument.headerUi.nestedItems.isNotEmpty()) {
             { expandedItem -> onExpansionChange(expandedItem.itemId) }
         } else {
             null
