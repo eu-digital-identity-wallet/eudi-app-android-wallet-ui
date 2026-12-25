@@ -298,6 +298,7 @@ private fun PinFieldLayout(
     WrapSecurePinTextField(
         modifier = modifier,
         state = pinInputState,
+        hintText = state.pinInputLabel ?: state.subtitle,
         onPinLengthChanged = onPinInput,
         onPinComplete = onPinComplete,
         hasError = !state.quickPinError.isNullOrEmpty() || state.isLockedOut,

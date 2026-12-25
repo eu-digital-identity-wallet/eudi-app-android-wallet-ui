@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -120,10 +122,16 @@ fun rememberSecurePinTextFieldState(
     }
 }
 
+/**
+ * A field for a PIN or a code that shows one box per digit and never the digits.
+ *
+ * @param hintText What the user types here, for screen readers. It is not shown.
+ */
 @Composable
 fun WrapSecurePinTextField(
     modifier: Modifier = Modifier,
     state: SecurePinTextFieldState,
+    hintText: String,
     onPinLengthChanged: (length: Int) -> Unit,
     onPinComplete: ((pin: SecurePin) -> Unit)? = null,
     hasError: Boolean = false,
@@ -192,7 +200,9 @@ fun WrapSecurePinTextField(
             DisableSelection {
                 BasicSecureTextField(
                     state = state.textFieldState,
-                    modifier = Modifier.focusRequester(focusRequester),
+                    modifier = Modifier
+                        .focusRequester(focusRequester)
+                        .semantics { this.hintText = hintText },
                     inputTransformation = inputTransformation,
                     textStyle = LocalTextStyle.current.copy(color = Color.Transparent),
                     keyboardOptions = KeyboardOptions(
@@ -327,6 +337,7 @@ private fun WrapSecurePinTextFieldPreview() {
         WrapSecurePinTextField(
             modifier = Modifier.wrapContentSize(),
             state = pinInputState,
+            hintText = "PIN",
             onPinComplete = {},
             pinWidth = 42.dp,
             onPinLengthChanged = {}

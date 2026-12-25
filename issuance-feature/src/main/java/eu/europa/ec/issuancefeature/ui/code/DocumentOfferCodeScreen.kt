@@ -251,6 +251,7 @@ private fun CodeFieldLayout(
     WrapSecurePinTextField(
         modifier = modifier,
         state = pinInputState,
+        hintText = state.screenSubtitle,
         onPinLengthChanged = {},
         onPinComplete = onPinComplete,
         pinWidth = 42.dp,
