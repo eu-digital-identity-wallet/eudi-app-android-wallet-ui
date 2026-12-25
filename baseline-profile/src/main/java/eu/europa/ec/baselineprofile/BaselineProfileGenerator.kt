@@ -35,8 +35,9 @@ import org.junit.runner.RunWith
  *
  * Run it for one flavor with the Gradle task below. It starts its own emulator, runs every test of
  * this class and writes `baseline-prof.txt` and `startup-prof.txt` to
- * `app/src/demoRelease/generated/baselineProfiles`. Move both files to `app/src/main`, where they
- * serve both flavors:
+ * `app/src/demoRelease/generated/baselineProfiles`. Move both files to
+ * `app/src/main/baselineProfiles`, where they serve both flavors. The build reads the startup
+ * profile only from a folder of that name.
  * ```
  * ./gradlew :app:generateDemoReleaseBaselineProfile
  * ```
