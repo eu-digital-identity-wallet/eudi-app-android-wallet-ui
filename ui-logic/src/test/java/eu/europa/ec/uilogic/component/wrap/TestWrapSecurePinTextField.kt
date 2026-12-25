@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +61,22 @@ class TestWrapSecurePinTextField {
         field()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.HintText, hintText))
+    }
+
+    /** A secure field of Compose gives accessibility services the digits; this one gives dots. */
+    @Test
+    fun `Given some digits typed, When accessibility services read the field, Then they get a dot for each digit`() {
+        // Given
+        setField()
+        field().performTextInput("135")
+
+        // Then
+        field().assert(
+            SemanticsMatcher.expectValue(
+                key = SemanticsProperties.EditableText,
+                expectedValue = AnnotatedString(text = "\u2022\u2022\u2022")
+            )
+        )
     }
 
     private fun field() = composeRule.onNode(hasSetTextAction())
