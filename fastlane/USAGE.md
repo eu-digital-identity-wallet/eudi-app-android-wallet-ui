@@ -32,7 +32,7 @@ The lanes build with the Gradle wrapper and the project configuration described 
 | `android upload_browserstack` | Runs `check_browserstack` and stops when the upload is not configured, then uploads an APK to BrowserStack App Automate with the BrowserStack plugin and the `BROWSERSTACK_` variables: the APK given as `filePath:`, otherwise the release APK of the flavor in `APP_BUILD_TYPE` under its original name. Run it on its own to retry an upload that failed in `deploy`, passing the renamed APK as `filePath:`. |
 | `android release_apk_path` | Returns the path of the release APK of the given flavor, which `upload_browserstack` and `prepare_binary` use. |
 | `android github_release` | Creates a GitHub release and uploads the APK and optional extra attachments. |
-| `android upload_tag` | Sets the URL of the `origin` remote to the given remote and pushes a Git tag to it. The previous URL is not restored. |
+| `android upload_tag` | Pushes a Git tag to the given remote (`remoteUrl:`). It stops when no remote or no tag is given. The `origin` remote of the clone is not used or changed. |
 | `android set_version` | Writes a CalVer-style `VERSION_NAME` into `version.properties`. |
 | `android reset_versioncode` | Resets `versionCode` in `app/build.gradle.kts` to `1`. |
 | `android reset_versionName` | Resets `VERSION_NAME` in `version.properties` to `yyyy.mm.v`. |
@@ -53,8 +53,8 @@ The lanes read these values:
 | `FIREBASE_APP_ID` | Firebase upload and build-number lookup | Firebase App Distribution app ID. |
 | `FIREBASE_TOKEN` | Firebase upload and build-number lookup | Firebase CLI token or CI secret accepted by the Fastlane Firebase plugin. |
 | `FIREBASE_GROUPS` | Firebase upload | Comma-separated Firebase tester groups. |
-| `PROD_REMOTE_REPO` | Optional tag upload | Remote URL to push tags to a production mirror. `upload_tag` sets `origin` to this URL. |
-| `DEV_REMOTE_REPO` | Optional tag upload | Remote URL to push tags to a development mirror, after the production one. `upload_tag` sets `origin` to this URL. |
+| `PROD_REMOTE_REPO` | Optional tag upload | Remote URL to push tags to a production mirror. |
+| `DEV_REMOTE_REPO` | Optional tag upload | Remote URL to push tags to a development mirror, after the production one. |
 | `GITHUB_RELEASE_REPO` | Optional GitHub release | Repository name for GitHub releases, for example `owner/repo`. |
 | `GITHUB_RELEASE_TOKEN` | Optional GitHub release | Token used by Fastlane to create the release. |
 | `GITHUB_EXTRA_ATTACHMENTS` | Optional GitHub release | Comma-separated paths to additional release assets. |
@@ -126,9 +126,8 @@ name (`prepare_binary`). When BrowserStack credentials are set, it then uploads 
 BrowserStack App Automate; if that upload fails, the lane stops there: the Firebase release stays
 without a tag (the next run takes the next build number), and the renamed APK is kept, so
 `upload_browserstack` can retry it. Only then does it
-create a Git tag and push it to `PROD_REMOTE_REPO` and `DEV_REMOTE_REPO`. To push the tag,
-`upload_tag` sets the URL of the `origin` remote to each of them in turn and does not restore it, so
-after a run `origin` points at the last of them. Run the lane from a controlled CI environment.
+create a Git tag and push it to `PROD_REMOTE_REPO` and `DEV_REMOTE_REPO` (`upload_tag`). The
+`origin` remote of the clone is not used or changed. Run the lane from a controlled CI environment.
 
 If the lane fails before the reset, the version changes stay in the working tree and the next
 `deploy` stops on them; restore them with `git checkout -- version.properties app/build.gradle.kts`
