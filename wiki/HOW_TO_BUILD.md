@@ -29,8 +29,9 @@ Install or prepare:
   `compileSdkMinor = 1`. The Android Gradle Plugin installs it on the first build if the SDK
   licenses are accepted.
 * Android SDK Build Tools compatible with Android Gradle Plugin used in `gradle/libs.versions.toml`.
-* JDK 17. The build logic configures Java/Kotlin target 17. Unit tests run on JDK 21, which Gradle
-  downloads through the toolchain resolver if it is missing.
+* JDK 17 or newer to start Gradle. Gradle itself and the unit tests run on JDK 21, which Gradle
+  downloads if it is missing. `gradle/gradle-daemon-jvm.properties` sets the version for Gradle
+  itself. The build logic sets the one for the unit tests, and configures Java/Kotlin target 17.
 * Git.
 * A physical Android device or emulator running Android 10/API 29 or higher.
 
