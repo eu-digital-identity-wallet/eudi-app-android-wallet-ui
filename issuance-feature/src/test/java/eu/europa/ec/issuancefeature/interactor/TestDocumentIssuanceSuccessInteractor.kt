@@ -19,6 +19,7 @@ package eu.europa.ec.issuancefeature.interactor
 import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
+import eu.europa.ec.eudi.wallet.document.DeferredDocument
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.issuancefeature.util.mockedErrorDescription
 import eu.europa.ec.issuancefeature.util.mockedGreekMdlName
@@ -75,6 +76,7 @@ import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
@@ -758,6 +760,33 @@ class TestDocumentIssuanceSuccessInteractor {
                     awaitItem() as DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success
                 assertEquals(1, result.documentsUi.size)
                 verify(logController).e("DocumentIssuanceSuccessInteractorImpl", error)
+            }
+        }
+    }
+
+    @Test
+    fun `Given one of two documents is deferred, When getUiItems is called, Then only the issued one is shown and no failure is logged`() {
+        coroutineRule.runTest {
+            // Given
+            mockHeaderConfigDescription(isErrorCase = false)
+            mockTransformToDocumentDetailsDomainStrings(resourceProvider)
+            mockGetUiItemsStrings(
+                resourceProvider = resourceProvider,
+                supportingText = mockedDocumentSuccessCollapsedSupportingText,
+            )
+            mockGetDocumentByIdCall(response = getMockedPidWithBasicFields())
+            whenever(walletCoreDocumentsController.getDocumentById(mockedSdJwtPidId))
+                .thenReturn(mock<DeferredDocument>())
+
+            // When
+            interactor.getUiItems(
+                documentIds = listOf(mockedSdJwtPidId, mockedPidId)
+            ).runFlowTest {
+                // Then
+                val result =
+                    awaitItem() as DocumentIssuanceSuccessInteractorGetUiItemsPartialState.Success
+                assertEquals(listOf(mockedPidId), result.documentsUi.map { it.header.itemId })
+                verifyNoInteractions(logController)
             }
         }
     }
