@@ -16,12 +16,15 @@
 
 package eu.europa.ec.corelogic.config
 
+import eu.europa.ec.businesslogic.config.AppFlavor
+import eu.europa.ec.businesslogic.config.ConfigLogic
 import eu.europa.ec.corelogic.BuildConfig
 import eu.europa.ec.corelogic.model.DocumentCategory
 import eu.europa.ec.corelogic.model.DocumentIdentifier
 import eu.europa.ec.corelogic.model.toDocumentCategory
 import eu.europa.ec.corelogic.provider.RegistrationCheckProvider
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIRegisteredData
+import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings.CredentialPolicy
 import eu.europa.ec.resourceslogic.provider.ResourceProviderImpl
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -83,11 +86,49 @@ class TestWalletCoreConfig {
         assertEquals(DCAPIRegisteredData.TYPES_ONLY, registeredData)
     }
 
-    private fun buildWalletCoreConfig(): WalletCoreConfig {
+    @Test
+    fun `Given the Dev flavor, When the configuration is built, Then it names the development services`() {
+        // When
+        val walletCoreConfig = buildWalletCoreConfig(appFlavor = AppFlavor.DEV)
+
+        // Then
+        assertEquals(
+            listOf("https://ec.dev.issuer.eudiw.dev", "https://dev.issuer-backend.eudiw.dev"),
+            walletCoreConfig.issuersConfig.map { it.issuerUrl }
+        )
+        assertEquals("https://dev.wallet-provider.eudiw.dev", walletCoreConfig.walletProviderHost)
+        assertEquals(setOf(60), pidBatchSizes(walletCoreConfig))
+    }
+
+    @Test
+    fun `Given the Demo flavor, When the configuration is built, Then it names the demonstration services`() {
+        // When
+        val walletCoreConfig = buildWalletCoreConfig(appFlavor = AppFlavor.DEMO)
+
+        // Then
+        assertEquals(
+            listOf("https://issuer.eudiw.dev", "https://issuer-backend.eudiw.dev"),
+            walletCoreConfig.issuersConfig.map { it.issuerUrl }
+        )
+        assertEquals("https://wallet-provider.eudiw.dev", walletCoreConfig.walletProviderHost)
+        assertEquals(setOf(10), pidBatchSizes(walletCoreConfig))
+    }
+
+    private fun pidBatchSizes(walletCoreConfig: WalletCoreConfig): Set<Int> =
+        listOf(DocumentIdentifier.MdocPid, DocumentIdentifier.SdJwtPid)
+            .map { walletCoreConfig.documentIssuanceConfig.getPolicyForDocument(it) }
+            .map { (it as CredentialPolicy.OnceOnly).numberOfCredentials }
+            .toSet()
+
+    private fun buildWalletCoreConfig(appFlavor: AppFlavor = AppFlavor.DEV): WalletCoreConfig {
+        val configLogic: ConfigLogic = mock {
+            on { this.appFlavor } doReturn appFlavor
+        }
         val registrationCheckProvider: RegistrationCheckProvider = mock {
             on { isEnabled() } doReturn false
         }
         return WalletCoreConfigImpl(
+            configLogic = configLogic,
             registrationCheckProvider = registrationCheckProvider,
             resourceProvider = ResourceProviderImpl(RuntimeEnvironment.getApplication())
         )

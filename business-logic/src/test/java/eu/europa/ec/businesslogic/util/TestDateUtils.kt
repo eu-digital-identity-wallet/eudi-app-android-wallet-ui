@@ -19,6 +19,7 @@ package eu.europa.ec.businesslogic.util
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
 import java.util.TimeZone
 
 class TestDateUtils {
@@ -83,5 +84,31 @@ class TestDateUtils {
 
         // Then
         results.forEach { assertNull(it) }
+    }
+
+    @Test
+    fun `Given a day from a date picker, When it is read in any time zone, Then it is the picked day`() {
+        // Given
+        val picked = LocalDate.of(2026, 11, 5)
+        val defaultTimeZone = TimeZone.getDefault()
+
+        try {
+            listOf(
+                "UTC",
+                "America/Martinique",
+                "Atlantic/Azores",
+                "Pacific/Auckland"
+            ).forEach { timeZone ->
+                TimeZone.setDefault(TimeZone.getTimeZone(timeZone))
+
+                // When
+                val result = utcMillisToLocalDate(localDateToUtcMillis(picked))
+
+                // Then
+                assertEquals(picked, result)
+            }
+        } finally {
+            TimeZone.setDefault(defaultTimeZone)
+        }
     }
 }

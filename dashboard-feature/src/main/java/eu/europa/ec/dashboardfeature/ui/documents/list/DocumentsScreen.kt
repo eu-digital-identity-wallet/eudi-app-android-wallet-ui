@@ -16,7 +16,6 @@
 
 package eu.europa.ec.dashboardfeature.ui.documents.list
 
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -155,7 +154,8 @@ fun DocumentsScreen(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val canShowHighlights = lifecycleState == Lifecycle.State.RESUMED &&
             LocalWindowInfo.current.isWindowFocused && !isDashboardCovered &&
-            !state.isEditingFilters && !state.isBottomSheetOpen && !state.isLoading
+            !state.isEditingFilters && !state.isBottomSheetOpen && !state.isLoading &&
+            !state.isDeletingDocument
 
     val isBottomSheetOpen = state.isBottomSheetOpen
     val scope = rememberCoroutineScope()
@@ -179,7 +179,7 @@ fun DocumentsScreen(
     }
 
     ContentScreen(
-        isLoading = state.isLoading,
+        isLoading = state.isLoading || state.isDeletingDocument,
         navigatableAction = ScreenNavigateAction.NONE,
         onBack = { context.finish() },
         contentErrorConfig = null,
@@ -242,7 +242,7 @@ fun DocumentsScreen(
             effectFlow = viewModel.effect,
             onEventSend = { event -> viewModel.setEvent(event) },
             onNavigationRequested = { navigationEffect ->
-                handleNavigationEffect(navigationEffect, navHostController, context)
+                handleNavigationEffect(navigationEffect, navHostController)
             },
             scrollState = listScrollState,
             paddingValues = paddingValues,
@@ -323,10 +323,8 @@ private fun AddDocumentFab(
 private fun handleNavigationEffect(
     navigationEffect: Effect.Navigation,
     navController: NavController,
-    context: Context,
 ) {
     when (navigationEffect) {
-        is Effect.Navigation.Pop -> context.finish()
         is Effect.Navigation.SwitchScreen -> {
             navController.navigate(navigationEffect.screenRoute) {
                 popUpTo(navigationEffect.popUpToScreenRoute) {

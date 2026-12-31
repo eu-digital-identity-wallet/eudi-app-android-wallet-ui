@@ -40,9 +40,13 @@ import eu.europa.ec.uilogic.mvi.ViewState
 import eu.europa.ec.uilogic.navigation.DashboardScreens
 import eu.europa.ec.uilogic.navigation.helper.generateComposableArguments
 import eu.europa.ec.uilogic.navigation.helper.generateComposableNavigationLink
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+/**
+ * @property isRefreshPending Coalesces loads delayed by Filters into one, once the sheet is closed.
+ */
 data class State(
     val isLoading: Boolean,
     val error: ContentErrorConfig? = null,
@@ -52,6 +56,7 @@ data class State(
     val isFilteringActive: Boolean,
     val showNoResultsFound: Boolean = false,
     val isBottomSheetOpen: Boolean = false,
+    val isRefreshPending: Boolean = false,
     val sheetContent: TransactionsBottomSheetContent = TransactionsBottomSheetContent.Filters(
         filters = emptyList()
     ),
@@ -70,13 +75,20 @@ data class State(
     val snapshotFilterDateRangeSelectionUi: FilterDateRangeSelectionUi = FilterDateRangeSelectionUi(),
     // Bounds from the current transaction list; selected dates remain independently stored.
     val datePickerLimits: FilterDateRangeSelectionUi = FilterDateRangeSelectionUi(),
-) : ViewState
+) : ViewState {
+
+    /** Not before the first history has brought the filters: it then fills the open sheet. */
+    val isChoosingFilters: Boolean
+        get() = isBottomSheetOpen && filtersUi.isNotEmpty()
+}
 
 sealed class Event : ViewEvent {
     data object Init : Event()
     data object OnResume : Event()
     data object OnPause : Event()
-    data object Pop : Event()
+
+    /** The day may be another one now: at midnight, or after a change of the time or time zone. */
+    data object OnDayChanged : Event()
 
     data class OnSearchQueryChanged(val query: String) : Event()
     data class OnFilterSelectionChanged(val filterId: String, val groupId: String) : Event()
@@ -103,7 +115,6 @@ sealed class Event : ViewEvent {
 
 sealed class Effect : ViewSideEffect {
     sealed class Navigation : Effect() {
-        data object Pop : Navigation()
         data class SwitchScreen(
             val screenRoute: String,
             val popUpToScreenRoute: String = DashboardScreens.Dashboard.screenRoute,
@@ -124,6 +135,9 @@ sealed class TransactionsBottomSheetContent {
 class TransactionsViewModel(
     private val interactor: TransactionsInteractor,
 ) : MviViewModel<Event, State, Effect>() {
+
+    private var fetchTransactionsJob: Job? = null
+
     override fun setInitialState(): State {
         return State(
             isLoading = true,
@@ -138,11 +152,19 @@ class TransactionsViewModel(
             }
 
             is Event.OnResume -> {
+                setState { copy(isFromOnPause = false) }
                 getTransactions(event)
             }
 
             is Event.OnPause -> {
+                stopFetchTransactions()
                 setState { copy(isFromOnPause = true) }
+            }
+
+            is Event.OnDayChanged -> {
+                if (!viewState.value.isFromOnPause) {
+                    getTransactions(Event.OnResume)
+                }
             }
 
             is Event.FiltersPressed -> {
@@ -180,9 +202,11 @@ class TransactionsViewModel(
 
             is Event.BottomSheet.UpdateBottomSheetState -> {
                 revertFilters(event.isOpen)
+                if (!event.isOpen && viewState.value.isRefreshPending) {
+                    getTransactions(Event.OnResume)
+                }
             }
 
-            is Event.Pop -> setEffect { Effect.Navigation.Pop }
             is Event.BottomSheet.Close -> {
                 hideBottomSheet()
             }
@@ -396,32 +420,43 @@ class TransactionsViewModel(
         }
     }
 
+    /**
+     * Stops a load that is still running, so that its older list does not replace the newer one.
+     *
+     * A load applies the filters, also those the user has only chosen in the open sheet. It
+     * therefore waits until the sheet is closed.
+     */
     private fun getTransactions(event: Event) {
+        if (viewState.value.isChoosingFilters) {
+            setState { copy(isRefreshPending = true) }
+            return
+        }
+        stopFetchTransactions()
         setState {
             copy(
+                isRefreshPending = false,
                 isLoading = transactionsUi.isEmpty(),
                 error = null
             )
         }
 
-        viewModelScope.launch {
+        fetchTransactionsJob = viewModelScope.launch {
             interactor.getTransactions().collect { response ->
+                if (viewState.value.isChoosingFilters) {
+                    setState { copy(isRefreshPending = true) }
+                    return@collect
+                }
                 when (response) {
                     is TransactionInteractorGetTransactionsPartialState.Success -> {
 
-                        if (viewState.value.isFromOnPause) {
-                            interactor.initializeFilters(filterableList = response.allTransactions)
-                        } else {
-                            interactor.updateLists(filterableList = response.allTransactions)
-                        }
-
+                        interactor.initializeFilters(filterableList = response.allTransactions)
+                        removeFullDateRange()
                         interactor.applyFilters()
 
                         setState {
                             copy(
                                 isLoading = false,
                                 error = null,
-                                isFromOnPause = false,
                                 datePickerLimits = FilterDateRangeSelectionUi(
                                     startDate = response.availableDates?.first,
                                     endDate = response.availableDates?.second,
@@ -438,7 +473,12 @@ class TransactionsViewModel(
                                     onRetry = { setEvent(event) },
                                     errorSubTitle = response.error,
                                     onCancel = {
-                                        setState { copy(error = null) }
+                                        setState {
+                                            copy(
+                                                error = null,
+                                                showNoResultsFound = transactionsUi.isEmpty()
+                                            )
+                                        }
                                     }
                                 )
                             )
@@ -447,6 +487,29 @@ class TransactionsViewModel(
                 }
             }
         }
+    }
+
+    private fun stopFetchTransactions() {
+        fetchTransactionsJob?.cancel()
+    }
+
+    /**
+     * Dates that cover the whole history are no choice of the user. Kept as one, they would hide
+     * the entries of later days.
+     */
+    private fun removeFullDateRange() {
+        val isFullDateRange = with(viewState.value) {
+            !filterDateRangeSelectionUi.isEmpty && filterDateRangeSelectionUi == datePickerLimits
+        }
+        if (!isFullDateRange) return
+
+        setState { copy(filterDateRangeSelectionUi = FilterDateRangeSelectionUi()) }
+        interactor.updateDateFilterById(
+            filterGroupId = TransactionFilterIds.FILTER_BY_TRANSACTION_DATE_GROUP_ID,
+            filterId = TransactionFilterIds.FILTER_BY_TRANSACTION_DATE_RANGE,
+            lowerLimitDate = LocalDate.MIN.toLocalDateTime(),
+            upperLimitDate = LocalDate.MAX.toLocalDateTime(),
+        )
     }
 
     private fun collectSearchAndFilterStateChanges() {

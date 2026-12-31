@@ -20,7 +20,6 @@
     <string name="generic_error_message">Oups! Something went wrong</string>
     <string name="generic_error_description">If the issue persists, please contact customer support</string>
     <string name="generic_error_button_retry">TRY AGAIN</string>
-    <string name="generic_network_error_message">You are not connected to the internet</string>
     <string name="generic_error_retry">Please try again</string>
     <string name="generic_cancel">Cancel</string>
     <string name="generic_cancel_capitalized" tools:ignore="ButtonCase">CANCEL</string>
@@ -81,12 +80,10 @@
     <string name="content_description_delete_icon">Delete</string>
     <string name="content_description_delete_filled_icon">Delete</string>
     <string name="content_description_touch_id_icon">Biometrics</string>
-    <string name="content_description_qr_icon">QR</string>
     <string name="content_description_qr_scanner_icon">QR Scanner</string>
     <string name="content_description_nfc_icon">NFC</string>
     <string name="content_description_user_icon">User</string>
     <string name="content_description_id_icon">Id</string>
-    <string name="content_description_id_stroke_icon">Id stroke</string>
     <string name="content_description_logo_icon">Logo icon</string>
     <string name="content_description_logo_icon_and_text">Logo icon and text</string>
     <string name="content_description_arrow_up_icon">Arrow up</string>
@@ -96,7 +93,6 @@
     <string name="content_description_add_icon">Add</string>
     <string name="content_description_edit_icon">Edit</string>
     <string name="content_description_verified_icon">Verified</string>
-    <string name="content_description_message_icon">Message</string>
     <string name="content_description_success_icon">Success</string>
     <string name="content_description_clock_timer_icon">Clock timer</string>
     <string name="content_description_arrow_right_icon">Arrow right</string>
@@ -113,13 +109,10 @@
 
     <string name="content_description_bookmark_icon">Bookmark</string>
     <string name="content_description_bookmark_filled_icon">Bookmark filled</string>
-    <string name="content_description_certified_icon">Certified</string>
     <string name="content_description_documents_icon">Documents</string>
-    <string name="content_description_download_icon">Download</string>
     <string name="content_description_filters_icon">Filters</string>
     <string name="content_description_home_icon">Home</string>
     <string name="content_description_in_progress_icon">In progress</string>
-    <string name="content_description_notifications_icon">Notifications</string>
     <string name="content_description_transactions_icon">History</string>
     <string name="content_description_wallet_activated_icon">Wallet activated</string>
     <string name="content_description_wallet_secured_icon">Wallet secured</string>

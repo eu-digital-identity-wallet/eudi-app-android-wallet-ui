@@ -16,36 +16,35 @@
 
 package eu.europa.ec.baselineprofile
 
+import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.Until
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * This test class generates a basic startup baseline profile for the target package.
+ * Generates the baseline profile of the app: the code that Android compiles when it installs the
+ * app, so that these screens run smoothly from the first use.
  *
- * We recommend you start with this but add important user flows to the profile to improve their performance.
- * Refer to the [baseline profile documentation](https://d.android.com/topic/performance/baselineprofiles)
- * for more information.
- *
- * You can run the generator with the "Generate Baseline Profile" run configuration in Android Studio or
- * the equivalent `generateBaselineProfile` gradle task:
+ * Run it for one flavor with the Gradle task below. It starts its own emulator, runs every test of
+ * this class and writes `baseline-prof.txt` and `startup-prof.txt` to
+ * `app/src/demoRelease/generated/baselineProfiles`. Move both files to
+ * `app/src/main/baselineProfiles`, where they serve both flavors. The build reads the startup
+ * profile only from a folder of that name.
  * ```
- * ./gradlew :app:generateReleaseBaselineProfile
+ * ./gradlew :app:generateDemoReleaseBaselineProfile
  * ```
- * The run configuration runs the Gradle task and applies filtering to run only the generators.
  *
- * Check [documentation](https://d.android.com/topic/performance/benchmarking/macrobenchmark-instrumentation-args)
- * for more information about available instrumentation arguments.
- *
- * After you run the generator, you can verify the improvements running the [StartupBenchmarks] benchmark.
- *
- * When using this class to generate a baseline profile, only API 33+ or rooted API 28+ are supported.
- *
- * The minimum required version of androidx.benchmark to generate a baseline profile is 1.2.0.
+ * Refer to the
+ * [baseline profile documentation](https://d.android.com/topic/performance/baselineprofiles)
+ * for more information. [StartupBenchmarks] measures the effect.
  **/
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -54,31 +53,72 @@ class BaselineProfileGenerator {
     @get:Rule
     val rule = BaselineProfileRule()
 
+    /**
+     * The start of the app. Its classes are also placed together in the app, see
+     * [dex layout optimizations](https://d.android.com/topic/performance/baselineprofiles/dex-layout-optimizations).
+     */
     @Test
-    fun generate() {
-        // The application id for the running build variant is read from the instrumentation arguments.
+    fun startup() {
         rule.collect(
-            packageName = InstrumentationRegistry.getArguments().getString("targetAppId")
-                ?: throw Exception("targetAppId not passed as instrumentation runner arg"),
-
-            // See: https://d.android.com/topic/performance/baselineprofiles/dex-layout-optimizations
+            packageName = targetAppId,
             includeInStartupProfile = true
         ) {
-            // This block defines the app's critical user journey. Here we are interested in
-            // optimizing for app startup. But you can also navigate and scroll through your most important UI.
+            pressHome()
+            startActivityAndWait()
+        }
+    }
 
-            // Start default activity for your app
+    /**
+     * The first use: the user reads the welcome screen, creates the PIN, sees the home screen and
+     * the empty list of documents, and looks through the documents to add. It ends there, because a
+     * document comes only from an issuer.
+     */
+    @Test
+    fun onboarding() {
+        rule.collect(packageName = targetAppId) {
+            device.executeShellCommand("pm clear $packageName")
             pressHome()
             startActivityAndWait()
 
-            // TODO Write more interactions to optimize advanced journeys of your app.
-            // For example:
-            // 1. Wait until the content is asynchronously loaded
-            // 2. Scroll the feed content
-            // 3. Navigate to detail screen
+            waitFor(selector("trust_mark_screen_continue_button")).click()
+            repeat(2) { enterPin() }
+            waitFor(selector("success_screen_primary_button")).click()
 
-            // Check UiAutomator documentation for more information how to interact with the app.
-            // https://d.android.com/training/testing/other-components/ui-automator
+            waitFor(selector("dashboard_screen_bottom_navigation_item_documents")).click()
+            waitFor(selector("documents_screen_plus_button")).click()
+            waitFor(selector("documents_tab_bottom_sheet_button_0")).click()
+
+            waitFor(selector("add_document_screen_subtitle"), NETWORK_TIMEOUT)
+            device.wait(Until.findObject(By.scrollable(true)), TIMEOUT)?.fling(Direction.DOWN)
+            device.waitForIdle()
         }
+    }
+
+    private val targetAppId: String
+        get() = InstrumentationRegistry.getArguments().getString("targetAppId")
+            ?: throw Exception("targetAppId not passed as instrumentation runner arg")
+
+    /** The label above the field asks for the PIN, and then to enter it again. */
+    private fun MacrobenchmarkScope.enterPin() {
+        val label = waitFor(selector("pin_screen_input_label")).text
+        device.executeShellCommand("input text $PIN")
+        check(device.wait(Until.gone(selector("pin_screen_input_label").text(label)), TIMEOUT)) {
+            "The PIN was not accepted"
+        }
+    }
+
+    /** The screens show the test tags of the app as resource ids. */
+    private fun MacrobenchmarkScope.selector(testTag: String): BySelector =
+        By.res(packageName, testTag)
+
+    private fun MacrobenchmarkScope.waitFor(selector: BySelector, timeout: Long = TIMEOUT) =
+        checkNotNull(device.wait(Until.findObject(selector), timeout)) { "Not found: $selector" }
+
+    private companion object {
+        const val PIN = "135792"
+        const val TIMEOUT = 10_000L
+
+        /** The list of documents comes from the issuers. */
+        const val NETWORK_TIMEOUT = 30_000L
     }
 }

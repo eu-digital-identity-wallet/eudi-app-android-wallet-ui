@@ -18,9 +18,7 @@ package eu.europa.ec.commonfeature.util
 
 object DocumentJsonKeys {
     const val FIRST_NAME = "given_name"
-    const val LAST_NAME = "family_name"
     const val SIGNATURE = "signature_usual_mark"
-    const val EXPIRY_DATE = "expiry_date"
     const val USER_PSEUDONYM = "user_pseudonym"
     private const val GENDER = "gender"
     private const val SEX = "sex"

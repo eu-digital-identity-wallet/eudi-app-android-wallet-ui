@@ -226,6 +226,7 @@ private fun Content(
         ) {
             state.pinInputLabel?.let { safePinInputLabel ->
                 Text(
+                    modifier = Modifier.applyTestTag(TestTag.PinScreen.INPUT_LABEL),
                     text = safePinInputLabel,
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium,

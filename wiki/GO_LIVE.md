@@ -129,19 +129,27 @@ Add a flavor of its own for production, so that its values are separate and easy
 2. In `business-logic/src/main/java/eu/europa/ec/businesslogic/config/ConfigLogic.kt`, add `PROD` to
    the second `AppFlavor` enum, which the app reads at run time.
 
-3. Copy these files from the `demo` source set to `prod`, and replace their values:
+3. Copy `business-logic/src/demo/java/eu/europa/ec/businesslogic/config/ConfigLogicImpl.kt` to the
+   `prod` source set. Set `appFlavor` to `AppFlavor.PROD`, `changelogUrl` to your release notes or
+   `null`, and `forcePidActivation`.
+
+4. Replace the values of the two files that serve every flavor. The compiler stops at each
+   `when (…appFlavor)` that has no value for `PROD`:
 
    | File | Values to replace |
    |---|---|
-   | `core-logic/src/prod/java/eu/europa/ec/corelogic/config/WalletCoreConfigImpl.kt` | Everything in [Step 3](#step-3-trust), [Step 4](#step-4-issuers-wallet-provider-and-keys) and [Step 5](#step-5-presentation-and-entry-points) |
-   | `business-logic/src/prod/java/eu/europa/ec/businesslogic/config/ConfigLogicImpl.kt` | `appFlavor` to `AppFlavor.PROD`, `changelogUrl` to your release notes or `null`, and `forcePidActivation` |
-   | `business-logic/src/prod/java/eu/europa/ec/businesslogic/config/RQESConfigImpl.kt` | Everything in [Step 6](#rqes-configuration) |
+   | `core-logic/src/main/java/eu/europa/ec/corelogic/config/WalletCoreConfigImpl.kt` | Everything in [Step 3](#step-3-trust), [Step 4](#step-4-issuers-wallet-provider-and-keys) and [Step 5](#step-5-presentation-and-entry-points) |
+   | `business-logic/src/main/java/eu/europa/ec/businesslogic/config/RQESConfigImpl.kt` | Everything in [Step 6](#rqes-configuration) |
 
-4. Add the launcher icons `ic_launcher` and `ic_launcher_round` under
+   A file in `src/main` is part of every app, so an address that you keep for `DEV` or `DEMO` can be
+   found in the production app too. Point these two flavors to test services of your own whose
+   addresses may be known, or remove them from the code you release.
+
+5. Add the launcher icons `ic_launcher` and `ic_launcher_round` under
    `resources-logic/src/prod/res/mipmap-*`. They exist only in the `dev` and `demo` source sets, so
    the build fails without them.
 
-5. Decide whether the wallet may be used before it holds a PID. If not, set `forcePidActivation` to
+6. Decide whether the wallet may be used before it holds a PID. If not, set `forcePidActivation` to
    true (see [First document requirement](CONFIGURATION.md#first-document-requirement)).
 
 Check: `./gradlew :app:assembleProdDebug` builds, and the three apps install side by side.
@@ -242,7 +250,7 @@ Check: `apksigner verify --print-certs` shows your certificate.
 
 ## Step 3: Trust
 
-All values are in `WalletCoreConfigImpl.kt` of your flavor. [Trust](CONFIGURATION.md#trust) describes
+All values are in `WalletCoreConfigImpl.kt`. [Trust](CONFIGURATION.md#trust) describes
 each setting, with a sample.
 
 ### ETSI Trusted Lists (LoTE)
@@ -347,7 +355,7 @@ Settings. A production wallet must turn it on for everyone.
    [Registration certificates](CONFIGURATION.md#registration-certificates)). Without them the wallet cannot
    issue anything once the check is on.
 
-2. In your `WalletCoreConfigImpl`, make `isRegistrationCheckEnabled` return `true`.
+2. In `WalletCoreConfigImpl`, make `isRegistrationCheckEnabled` return `true`.
    `configureIssuerRegistrationPolicy` and `configureWrpRegistrationPolicy` follow this value, and so
    do the wallet's own checks. Do not set the two policies directly.
 
@@ -655,7 +663,7 @@ close one, repeat it in the app's manifest with `android:exported="false"` and
 
 ### RQES Configuration
 
-Set the values of your signing service in `RQESConfigImpl.kt` of your flavor (see
+Set the values of your signing service in `RQESConfigImpl.kt` (see
 [Remote signing (RQES)](CONFIGURATION.md#remote-signing-rqes)):
 
 * `name`, `endpoint` and `tsaUrl` from the service, over `https`.
@@ -675,7 +683,7 @@ in the app.
 
 ### Trust Mark Deployment
 
-Override `trustMarkSource` in your `WalletCoreConfigImpl` (see
+Override `trustMarkSource` in `WalletCoreConfigImpl` (see
 [Trust Mark](CONFIGURATION.md#trust-mark)). The default points to a sample file on
 `gist.githubusercontent.com` and to a page with the placeholder `WALLET_SOLUTION_ID`.
 
@@ -1105,8 +1113,8 @@ Test cases:
 
 Add these to your pipeline.
 
-**In the source of the production build.** Search only `src/main` and `src/prod`, because the other flavors
-contain demonstration values on purpose. The search must find nothing:
+**In the source of the production build.** Search only `src/main` and `src/prod`, because the source sets of
+the other flavors contain demonstration values on purpose. The search must find nothing:
 
 ```shell
 git grep -nE 'eudiw\.dev|eudiw-abca|wallet-client|somesecret|pidissuerca02|localhost|10\.0\.2\.2' \
@@ -1121,7 +1129,7 @@ git grep -nE 'relaxCertificateProfiles|relaxPkixRevocation|PkixRevocationPolicy\
 git grep -nE 'fallbackToDestructiveMigration|NoValidation' \
   -- '*/src/prod/*' '*/src/main/*.kt'
 
-git grep -n 'DO_NOT_ENFORCE' -- '*/src/prod/*'
+git grep -n 'DO_NOT_ENFORCE' -- '*/src/prod/*' '*/config/WalletCoreConfigImpl.kt'
 
 git grep -nE 'cleartextTrafficPermitted="true"|android:debuggable="true"' \
   -- '*/src/prod/*' '*/src/main/*.xml'
@@ -1135,7 +1143,7 @@ show `true`:
 
 ```shell
 git grep -nE 'userAuthentication = KeyProtectionPolicy\.Disabled|default\(TrustPolicy\.Action\.INFORM\)' \
-  -- '*/src/prod/*'
+  -- '*/src/prod/*' '*/src/main/*.kt'
 git grep -n -A1 'override val shouldPreventScreenCapture' -- 'ui-logic/src/main/*.kt'
 ```
 

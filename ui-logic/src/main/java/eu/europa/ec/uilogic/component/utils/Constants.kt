@@ -22,12 +22,7 @@ package eu.europa.ec.uilogic.component.utils
 const val Z_LOADING = 20f
 
 /**
- * Z index of snackbar.
- */
-const val Z_SNACKBAR = 10f
-
-/**
- * Z index of sticky composable. Mostly same as [Z_SNACKBAR].
+ * Z index of sticky composable.
  */
 const val Z_STICKY = 10f
 
@@ -79,14 +74,8 @@ const val SIZE_MEDIUM = 16
 /** Size 24 */
 const val SIZE_LARGE = 24
 
-/** Size 32 */
-const val SIZE_EXTRA_LARGE = 32
-
 /** Size 48 */
 const val SIZE_XX_LARGE = 48
-
-/** Size 62 */
-const val SIZE_XXX_LARGE = 62
 
 /** Size 97 */
 const val DEFAULT_ACTION_CARD_HEIGHT = 97

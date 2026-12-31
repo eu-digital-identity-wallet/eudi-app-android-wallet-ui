@@ -38,7 +38,6 @@ import eu.europa.ec.businesslogic.validator.model.SortOrder
 import eu.europa.ec.corelogic.controller.DeleteDocumentPartialState
 import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.extension.getExpiryDate
-import eu.europa.ec.corelogic.extension.isExpired
 import eu.europa.ec.corelogic.extension.localizedIssuerName
 import eu.europa.ec.corelogic.extension.localizedName
 import eu.europa.ec.corelogic.model.DocumentCategory
@@ -84,7 +83,6 @@ sealed class DocumentInteractorFilterPartialState {
 sealed class DocumentInteractorGetDocumentsPartialState {
     data class Success(
         val allDocuments: FilterableList,
-        val shouldAllowUserInteraction: Boolean,
     ) : DocumentInteractorGetDocumentsPartialState()
 
     data class Failure(val error: String) : DocumentInteractorGetDocumentsPartialState()
@@ -254,8 +252,10 @@ class DocumentsInteractorImpl(
      */
     override fun getDocuments(): Flow<DocumentInteractorGetDocumentsPartialState> =
         flow<DocumentInteractorGetDocumentsPartialState> {
-            val shouldAllowUserInteraction =
-                walletCoreDocumentsController.getMainPidDocument() != null
+            val documents = walletCoreDocumentsController.getAllDocuments()
+
+            val revokedDocuments = walletCoreDocumentsController.getRevokedDocuments()
+                .associateBy { revokedDocument -> revokedDocument.documentId }
 
             val documentCategories = walletCoreDocumentsController.getAllDocumentCategories()
 
@@ -268,12 +268,11 @@ class DocumentsInteractorImpl(
             val failedDeferredIds = deferredIssuanceScheduler.getFailedDocumentIds()
 
             val allDocuments = FilterableList(
-                items = walletCoreDocumentsController.getAllDocuments().map { document ->
+                items = documents.map { document ->
 
-                    val documentIsRevoked =
-                        walletCoreDocumentsController.isDocumentRevoked(document.id)
-                    val documentIsSuspended = documentIsRevoked &&
-                            walletCoreDocumentsController.isDocumentSuspended(document.id)
+                    val revokedDocument = revokedDocuments[document.id]
+                    val documentIsRevoked = revokedDocument != null
+                    val documentIsSuspended = revokedDocument?.isSuspended == true
 
                     val issuerId = document.issuerMetadata?.credentialIssuerIdentifier
                         ?.takeIf { identifier -> identifier.isNotBlank() }
@@ -300,7 +299,7 @@ class DocumentsInteractorImpl(
                             }
 
                             val documentExpirationDate = document.getExpiryDate()
-                            val documentHasExpired = document.isExpired()
+                            val documentHasExpired = documentExpirationDate?.isExpired() == true
 
                             val documentIssuanceState = when {
                                 documentIsRevoked -> DocumentIssuanceStateUi.Revoked
@@ -355,7 +354,10 @@ class DocumentsInteractorImpl(
                                 )
 
                                 val documentLowOnCredentials = walletCoreDocumentsController
-                                    .isDocumentLowOnCredentials(document)
+                                    .isDocumentLowOnCredentials(
+                                        document = document,
+                                        availableCredentials = documentAvailableCredentials,
+                                    )
 
                                 createDocumentTrailingContentData(
                                     documentCredentialsInfoUi = documentCredentialsInfoUi,
@@ -476,7 +478,6 @@ class DocumentsInteractorImpl(
             emit(
                 DocumentInteractorGetDocumentsPartialState.Success(
                     allDocuments = allDocuments,
-                    shouldAllowUserInteraction = shouldAllowUserInteraction,
                 )
             )
         }.safeAsync {

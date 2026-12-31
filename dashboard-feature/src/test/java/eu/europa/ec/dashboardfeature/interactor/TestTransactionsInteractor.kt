@@ -91,6 +91,7 @@ import org.junit.Test
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -99,6 +100,9 @@ import org.mockito.kotlin.whenever
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
 
 class TestTransactionsInteractor {
 
@@ -129,6 +133,9 @@ class TestTransactionsInteractor {
         )
 
         whenever(resourceProvider.genericErrorMessage()).thenReturn(mockedGenericErrorMessage)
+        whenever(resourceProvider.getLocale()).thenReturn(Locale.ENGLISH)
+        whenever(walletCoreTransactionLogController.getTransactionLogRevision())
+            .thenReturn("revision-1")
         mockGetFiltersStrings()
         mockPartyFilterNameCall()
     }
@@ -146,20 +153,6 @@ class TestTransactionsInteractor {
 
         // Then
         verify(filterValidator, times(1)).revertFilters()
-    }
-    //endregion
-
-    //region updateLists
-    @Test
-    fun `Given a filterable list, When updateLists is called, Then filterValidator#updateLists is invoked with the same list`() {
-        // Given
-        val list = FilterableList(items = emptyList())
-
-        // When
-        interactor.updateLists(filterableList = list)
-
-        // Then
-        verify(filterValidator, times(1)).updateLists(list)
     }
     //endregion
 
@@ -906,6 +899,123 @@ class TestTransactionsInteractor {
                     awaitItem()
                 )
             }
+        }
+    }
+
+    @Test
+    fun `Given an unchanged history, When it is shown again, Then it is not decoded again and its rows are built again`() {
+        coroutineRule.runTest {
+            // Given
+            mockTransactionRowStrings()
+            mockGetTransactionLogsCall(response = listOf(mockedPresentationLogDomain))
+            shownTransactionIds()
+            whenever(resourceProvider.getString(R.string.transactions_filter_item_status_completed))
+                .thenReturn("Done")
+
+            // When
+            val rows = shownTransactions().items.map { it.payload as TransactionUi }
+
+            // Then
+            assertEquals(
+                listOf(mockedPresentationLogDomain.id),
+                rows.map { it.uiData.header.itemId }
+            )
+            assertEquals(listOf("Done"), rows.map { it.uiData.header.overlineText })
+            verify(walletCoreTransactionLogController, times(1)).getTransactionLogs()
+        }
+    }
+
+    @Test
+    fun `Given a history that changed, When it is shown again, Then the current entries are shown`() {
+        coroutineRule.runTest {
+            // Given
+            mockTransactionRowStrings()
+            mockGetTransactionLogsCall(response = listOf(mockedPresentationLogDomain))
+            shownTransactionIds()
+            mockGetTransactionLogsCall(response = listOf(mockedSigningLogDomain))
+
+            // When
+            val ids = shownTransactionIds()
+
+            // Then
+            assertEquals(listOf(mockedSigningLogDomain.id), ids)
+        }
+    }
+
+    /** An entry holds texts in the language of the user and the local time of the event. */
+    @Test
+    fun `Given another language or time zone, When the history is shown again, Then it is decoded again`() {
+        coroutineRule.runTest {
+            // Given
+            val timeZone = TimeZone.getDefault()
+            mockTransactionRowStrings()
+            mockGetTransactionLogsCall(response = listOf(mockedPresentationLogDomain))
+            shownTransactionIds()
+
+            try {
+                // When
+                whenever(resourceProvider.getLocale()).thenReturn(Locale.FRENCH)
+                shownTransactionIds()
+
+                // Then
+                verify(walletCoreTransactionLogController, times(2)).getTransactionLogs()
+
+                // When
+                TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+                shownTransactionIds()
+
+                // Then
+                verify(walletCoreTransactionLogController, times(3)).getTransactionLogs()
+            } finally {
+                TimeZone.setDefault(timeZone)
+            }
+        }
+    }
+
+    /**
+     * 1. The history is read.
+     * 2. Another entry is written before the read ends, so the list may lack it.
+     *
+     * Expected result:
+     * The next visit reads the history again.
+     */
+    @Test
+    fun `Given a write during the read, When the history is shown again, Then the new entry is shown`() {
+        coroutineRule.runTest {
+            // Given
+            mockTransactionRowStrings()
+            whenever(walletCoreTransactionLogController.getTransactionLogs())
+                .doSuspendableAnswer {
+                    whenever(walletCoreTransactionLogController.getTransactionLogRevision())
+                        .thenReturn("revision-2")
+                    listOf(mockedPresentationLogDomain)
+                }
+                .thenReturn(listOf(mockedPresentationLogDomain, mockedSigningLogDomain))
+            shownTransactionIds()
+
+            // When
+            val ids = shownTransactionIds()
+
+            // Then
+            assertEquals(listOf(mockedPresentationLogDomain.id, mockedSigningLogDomain.id), ids)
+        }
+    }
+
+    @Test
+    fun `Given a read that failed, When the history is shown again, Then it is read again`() {
+        coroutineRule.runTest {
+            // Given
+            mockTransactionRowStrings()
+            whenever(walletCoreTransactionLogController.getTransactionLogs())
+                .thenThrow(mockedExceptionWithMessage)
+                .thenReturn(listOf(mockedPresentationLogDomain))
+            interactor.getTransactions().first()
+
+            // When
+            val ids = shownTransactionIds()
+
+            // Then
+            assertEquals(listOf(mockedPresentationLogDomain.id), ids)
         }
     }
 
@@ -2057,6 +2167,13 @@ class TestTransactionsInteractor {
     //endregion
 
     //region helper functions
+    private suspend fun shownTransactions(): FilterableList {
+        val state = interactor.getTransactions().first()
+        return (state as TransactionInteractorGetTransactionsPartialState.Success).allTransactions
+    }
+
+    private suspend fun shownTransactionIds(): List<String> = shownTransactions().transactionIds()
+
     private fun FilterableList.transactionIds(): List<String> =
         items.map { item -> (item.payload as TransactionUi).uiData.header.itemId }
 
@@ -2065,7 +2182,10 @@ class TestTransactionsInteractor {
             group.id == TransactionFilterIds.FILTER_BY_PARTY_GROUP_ID
         }.filters.map { filter -> filter.id }
 
+    /** The stored history has a new revision after every change. */
     private suspend fun mockGetTransactionLogsCall(response: List<TransactionLogDomain>) {
+        whenever(walletCoreTransactionLogController.getTransactionLogRevision())
+            .thenReturn(UUID.randomUUID().toString())
         whenever(walletCoreTransactionLogController.getTransactionLogs()).thenReturn(response)
     }
 

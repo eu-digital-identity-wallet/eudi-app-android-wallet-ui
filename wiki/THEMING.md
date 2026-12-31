@@ -102,7 +102,7 @@ The minimum set of files to change for a full rebrand. Each row links to its det
 | Brand strings (product name in UI) | [`res/values/strings.xml`](../resources-logic/src/main/res/values/strings.xml) (and any `values-<lang>` you add)                                                                                                                     | Search for `EUDI`/`Wallet`. See [Brand strings](#brand-strings).                                 |
 | System bars (status/navigation)    | [`MainActivity.kt`](../assembly-logic/src/main/java/eu/europa/ec/assemblylogic/ui/MainActivity.kt) (`enableEdgeToEdge`)                                                                                                   | Edge-to-edge — **not** the XML theme. See [Window chrome](#window-chrome-and-system-bars).       |
 | Host XML theme                     | [`res/values/themes.xml`](../resources-logic/src/main/res/values/themes.xml) (`Theme.EUDIWallet`)                                                                                                                         | Cold-start window background, and `?colorOnSurface` for the logo text (Compose app, no action bar). |
-| RQES signing UI                    | Optional `themeManager` override in [`RQESConfigImpl`](../business-logic/src/demo/java/eu/europa/ec/businesslogic/config/RQESConfigImpl.kt) (+ `dev`)                                                                     | Separate SDK theme; **not** overridden by default. See [Sub-SDK theming](#sub-sdk-theming-rqes). |
+| RQES signing UI                    | Optional `themeManager` override in [`RQESConfigImpl`](../business-logic/src/main/java/eu/europa/ec/businesslogic/config/RQESConfigImpl.kt)                                                                             | Separate SDK theme; **not** overridden by default. See [Sub-SDK theming](#sub-sdk-theming-rqes). |
 
 ## Colors
 
@@ -390,7 +390,7 @@ flow is **not** rethemed by the wallet. Note the consequences:
   does not restyle the RQES screens** — they keep the SDK default look.
 
 If you want the signing flow to match your brand, override `themeManager` (and, if needed,
-`translations`) in both `RQESConfigImpl` variants with values that mirror your wallet theme. The SDK
+`translations`) in `RQESConfigImpl` with values that mirror your wallet theme. The SDK
 exposes its own `ThemeManager.Builder` (colors + typography) under
 `eu.europa.ec.eudi.rqesui.infrastructure.theme`. This is optional and is intentionally left out of
 the reference app.

@@ -52,6 +52,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
+ * @property isDeletingDocument Keeps the spinner while a document is deleted, also when a refresh
+ * of the list ends in the meantime.
  * @property isEditingFilters Protects the editable draft from the opening request through actual
  * closure.
  * @property isRefreshPending Coalesces document changes delayed by Filters into one reload.
@@ -60,6 +62,7 @@ import kotlinx.coroutines.launch
  */
 data class State(
     val isLoading: Boolean,
+    val isDeletingDocument: Boolean = false,
     val error: ContentErrorConfig? = null,
     val isBottomSheetOpen: Boolean = false,
     val sheetContent: DocumentsBottomSheetContent = Filters,
@@ -68,7 +71,6 @@ data class State(
     val unseenDeferredIssuanceIds: Set<String> = emptySet(),
     val showNoResultsFound: Boolean = false,
     val searchText: String = "",
-    val allowUserInteraction: Boolean = true,
     val shouldRevertFilterChanges: Boolean = true,
     val isEditingFilters: Boolean = false,
     val isRefreshPending: Boolean = false,
@@ -87,7 +89,6 @@ sealed class Event : ViewEvent {
     data class DeferredIssuanceHighlightShown(val documentId: String) : Event()
     data class DeferredDocumentStatusChanged(val documentId: String) : Event()
 
-    data object Pop : Event()
     data class GoToDocumentDetails(val docId: DocumentId) : Event()
     data class OnSearchQueryChanged(val query: String) : Event()
 
@@ -131,7 +132,6 @@ sealed class Event : ViewEvent {
 
 sealed class Effect : ViewSideEffect {
     sealed class Navigation : Effect() {
-        data object Pop : Navigation()
         data class SwitchScreen(
             val screenRoute: String,
             val popUpToScreenRoute: String = DashboardScreens.Dashboard.screenRoute,
@@ -184,11 +184,11 @@ class DocumentsViewModel(
             }
 
             is Event.GetDocuments,
-            is Event.DeferredDocumentStatusChanged -> getDocuments(Event.GetDocuments)
+            is Event.DeferredDocumentStatusChanged -> getDocuments()
 
             is Event.DeferredDocumentIssued -> {
                 closeRemovalSheetIfOpenFor(issuedDocumentId = event.documentId)
-                getDocuments(Event.GetDocuments)
+                getDocuments()
             }
 
             is Event.DeferredIssuanceHighlightShown ->
@@ -200,8 +200,6 @@ class DocumentsViewModel(
                 stopFetchDocuments()
                 finishFiltering(refresh = false)
             }
-
-            is Event.Pop -> setEffect { Effect.Navigation.Pop }
 
             is Event.GoToDocumentDetails -> {
                 goToDocumentDetails(event.docId)
@@ -258,7 +256,7 @@ class DocumentsViewModel(
 
             is Event.BottomSheet.DeferredDocument.DeferredNotReadyYet.DocumentSelected -> {
                 if (event.documentId in viewState.value.unseenDeferredIssuanceIds) {
-                    getDocuments(Event.GetDocuments)
+                    getDocuments()
                     return
                 }
                 showBottomSheet(
@@ -269,7 +267,8 @@ class DocumentsViewModel(
             }
 
             is Event.BottomSheet.DeferredDocument.DeferredNotReadyYet.PrimaryButtonPressed -> {
-                if (event.documentId == documentIdToIgnoreRemoveTapsFor ||
+                if (viewState.value.isDeletingDocument ||
+                    event.documentId == documentIdToIgnoreRemoveTapsFor ||
                     event.documentId in viewState.value.unseenDeferredIssuanceIds
                 ) return
                 hideBottomSheet()
@@ -326,9 +325,7 @@ class DocumentsViewModel(
      * refresh as pending. A successful load rebuilds the dynamic filter options while keeping
      * valid applied selections.
      */
-    private fun getDocuments(
-        event: Event,
-    ) {
+    private fun getDocuments() {
         if (viewState.value.isEditingFilters) {
             setState { copy(isRefreshPending = true) }
             return
@@ -353,11 +350,15 @@ class DocumentsViewModel(
                                 copy(
                                     isLoading = false,
                                     error = ContentErrorConfig(
-                                        onRetry = { setEvent(event) },
+                                        onRetry = { setEvent(Event.GetDocuments) },
                                         errorSubTitle = response.error,
                                         onCancel = {
-                                            setState { copy(error = null) }
-                                            setEvent(Event.Pop)
+                                            setState {
+                                                copy(
+                                                    error = null,
+                                                    showNoResultsFound = documentsUi.isEmpty()
+                                                )
+                                            }
                                         }
                                     )
                                 )
@@ -369,7 +370,6 @@ class DocumentsViewModel(
                                 copy(
                                     isLoading = false,
                                     error = null,
-                                    allowUserInteraction = response.shouldAllowUserInteraction,
                                     isApplyingDocumentFilters = true,
                                 )
                             }
@@ -384,7 +384,7 @@ class DocumentsViewModel(
     private fun deleteDocument(event: Event, documentId: DocumentId) {
         setState {
             copy(
-                isLoading = true,
+                isDeletingDocument = true,
                 error = null
             )
         }
@@ -397,7 +397,7 @@ class DocumentsViewModel(
                     is DocumentInteractorDeleteDocumentPartialState.AllDocumentsDeleted -> {
                         setState {
                             copy(
-                                isLoading = false,
+                                isDeletingDocument = false,
                                 error = null
                             )
                         }
@@ -412,15 +412,14 @@ class DocumentsViewModel(
                     }
 
                     is DocumentInteractorDeleteDocumentPartialState.SingleDocumentDeleted -> {
-                        getDocuments(
-                            event = event,
-                        )
+                        setState { copy(isDeletingDocument = false) }
+                        getDocuments()
                     }
 
                     is DocumentInteractorDeleteDocumentPartialState.Failure -> {
                         setState {
                             copy(
-                                isLoading = false,
+                                isDeletingDocument = false,
                                 error = ContentErrorConfig(
                                     onRetry = { setEvent(event) },
                                     errorSubTitle = response.errorMessage,
@@ -605,7 +604,7 @@ class DocumentsViewModel(
                 shouldRevertFilterChanges = true,
             )
         }
-        if (refresh && needsRefresh) getDocuments(Event.GetDocuments)
+        if (refresh && needsRefresh) getDocuments()
     }
 
     private fun stopFetchDocuments() {

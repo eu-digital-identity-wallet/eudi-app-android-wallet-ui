@@ -37,6 +37,7 @@ import eu.europa.ec.corelogic.controller.WalletCoreDocumentsController
 import eu.europa.ec.corelogic.model.DocumentCategories
 import eu.europa.ec.corelogic.model.DocumentCategory
 import eu.europa.ec.corelogic.model.DocumentIdentifier
+import eu.europa.ec.corelogic.model.RevokedDocumentDomain
 import eu.europa.ec.corelogic.worker.DeferredIssuanceScheduler
 import eu.europa.ec.dashboardfeature.ui.documents.detail.model.DocumentIssuanceStateUi
 import eu.europa.ec.dashboardfeature.ui.documents.list.model.DocumentFilterIds
@@ -54,6 +55,7 @@ import eu.europa.ec.testfeature.util.getMockedFullDocuments
 import eu.europa.ec.testfeature.util.getMockedFullPid
 import eu.europa.ec.testfeature.util.getMockedPidWithLocalizedMetadata
 import eu.europa.ec.testfeature.util.mockedDefaultLocale
+import eu.europa.ec.testfeature.util.mockedDocumentAvailableCredentials
 import eu.europa.ec.testfeature.util.mockedExceptionWithMessage
 import eu.europa.ec.testfeature.util.mockedExceptionWithNoMessage
 import eu.europa.ec.testfeature.util.mockedGenericErrorMessage
@@ -308,7 +310,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentsBaseCalls(
                 documents = mockedFullDocuments,
-                mainPid = mockedFullDocuments[0],
             )
             mockGetDocumentsResourceStrings()
 
@@ -317,7 +318,6 @@ class TestDocumentsInteractor {
                 // Then
                 val state = awaitItem()
                 assertTrue(state is DocumentInteractorGetDocumentsPartialState.Success)
-                assertEquals(true, state.shouldAllowUserInteraction)
                 assertEquals(mockedFullDocuments.size, state.allDocuments.items.size)
             }
         }
@@ -330,7 +330,7 @@ class TestDocumentsInteractor {
             val issued = getMockedPidWithLocalizedMetadata()
             val pending = mockDeferredDocument(id = "pending", metadata = issued.issuerMetadata)
             mockShowBatchIssuanceCounterPreference(response = false)
-            mockGetDocumentsBaseCalls(documents = listOf(issued, pending), mainPid = issued)
+            mockGetDocumentsBaseCalls(documents = listOf(issued, pending))
             mockGetDocumentsResourceStrings()
             whenever(resourceProvider.getLocale()).thenReturn(Locale.forLanguageTag("el-GR"))
 
@@ -364,12 +364,16 @@ class TestDocumentsInteractor {
     fun `Given a suspended document, When getDocuments is called, Then it is labelled suspended and stays blocked`() {
         coroutineRule.runTest {
             // Given
+            val mockedFullDocuments = getMockedFullDocuments()
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentsBaseCalls(
-                documents = getMockedFullDocuments(),
-                mainPid = getMockedFullDocuments()[0],
-                documentIsRevoked = true,
-                documentIsSuspended = true,
+                documents = mockedFullDocuments,
+                revokedDocuments = listOf(
+                    RevokedDocumentDomain(
+                        documentId = mockedFullDocuments.first().id,
+                        isSuspended = true,
+                    )
+                ),
             )
             mockGetDocumentsResourceStrings()
             whenever(resourceProvider.getString(R.string.dashboard_document_suspended)).thenReturn("Suspended")
@@ -397,8 +401,12 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentsBaseCalls(
                 documents = mockedFullDocuments,
-                mainPid = mockedFullDocuments[0],
-                documentIsRevoked = true,
+                revokedDocuments = listOf(
+                    RevokedDocumentDomain(
+                        documentId = mockedFullDocuments.first().id,
+                        isSuspended = false,
+                    )
+                ),
             )
             mockGetDocumentsResourceStrings()
 
@@ -410,7 +418,93 @@ class TestDocumentsInteractor {
                 val firstItem = state.allDocuments.items.first()
                 val payload = firstItem.payload as DocumentUi
                 assertEquals(DocumentIssuanceStateUi.Revoked, payload.documentIssuanceState)
+                val lastItem = state.allDocuments.items.last()
+                assertEquals(
+                    DocumentIssuanceStateUi.Issued,
+                    (lastItem.payload as DocumentUi).documentIssuanceState
+                )
             }
+        }
+    }
+
+    @Test
+    fun `Given several documents, When getDocuments is called, Then the documents and the revoked ones are read once`() {
+        coroutineRule.runTest {
+            // Given
+            mockShowBatchIssuanceCounterPreference(response = true)
+            mockGetDocumentsBaseCalls(documents = getMockedFullDocuments())
+            mockGetDocumentsResourceStrings()
+
+            // When
+            interactor.getDocuments().single()
+
+            // Then
+            verify(walletCoreDocumentsController).getAllDocuments()
+            verify(walletCoreDocumentsController).getRevokedDocuments()
+        }
+    }
+
+    /**
+     * The wallet changes between the loads that the screen asks for: a check suspends the document,
+     * then revokes it, then clears it, and at last the document is deleted and another one waits
+     * for its issuer.
+     *
+     * Expected result:
+     * Every load shows the documents and their state as they are then.
+     */
+    @Test
+    fun `Given a wallet that changes, When getDocuments is called again, Then each load shows its present state`() {
+        coroutineRule.runTest {
+            // Given
+            val document = getMockedFullDocuments().first()
+            val pending = mockDeferredDocument(id = "pending", metadata = document.issuerMetadata)
+            mockShowBatchIssuanceCounterPreference(response = false)
+            mockGetDocumentsBaseCalls(documents = emptyList())
+            mockGetDocumentsResourceStrings()
+            whenever(resourceProvider.getString(R.string.dashboard_document_suspended))
+                .thenReturn("Suspended")
+            whenever(resourceProvider.getString(R.string.dashboard_document_revoked))
+                .thenReturn("Revoked")
+            val suspended = RevokedDocumentDomain(documentId = document.id, isSuspended = true)
+            whenever(walletCoreDocumentsController.getAllDocuments()).thenReturn(
+                listOf(document),
+                listOf(document),
+                listOf(document),
+                listOf(pending),
+            )
+            whenever(walletCoreDocumentsController.getRevokedDocuments()).thenReturn(
+                listOf(suspended),
+                listOf(suspended.copy(isSuspended = false)),
+                emptyList(),
+                emptyList(),
+            )
+
+            // When
+            val loads = List(4) { interactor.getDocuments().single() }.map { state ->
+                val success = state as DocumentInteractorGetDocumentsPartialState.Success
+                success.allDocuments.items.single().payload as DocumentUi
+            }
+
+            // Then
+            assertEquals(
+                listOf(document.id, document.id, document.id, pending.id),
+                loads.map { load -> load.uiData.itemId },
+            )
+            assertEquals(
+                listOf(
+                    DocumentIssuanceStateUi.Revoked,
+                    DocumentIssuanceStateUi.Revoked,
+                    DocumentIssuanceStateUi.Issued,
+                    DocumentIssuanceStateUi.Pending,
+                ),
+                loads.map { load -> load.documentIssuanceState },
+            )
+            assertEquals(
+                listOf("Suspended", "Revoked"),
+                loads.take(2).map { load ->
+                    (load.uiData.supportingContentData as ListItemSupportingContentDataUi.Text).text
+                },
+            )
         }
     }
 
@@ -422,7 +516,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = true)
             mockGetDocumentsBaseCalls(
                 documents = mockedFullDocuments,
-                mainPid = mockedFullDocuments[0],
                 documentLowOnCredentials = true,
             )
             mockGetDocumentsResourceStrings()
@@ -435,6 +528,10 @@ class TestDocumentsInteractor {
                 val firstItem = state.allDocuments.items.first()
                 val payload = firstItem.payload as DocumentUi
                 assertTrue(payload.uiData.trailingContentData is ListItemTrailingContentDataUi.TextWithIcon)
+                verify(walletCoreDocumentsController).isDocumentLowOnCredentials(
+                    document = mockedFullDocuments.first(),
+                    availableCredentials = mockedDocumentAvailableCredentials,
+                )
             }
         }
     }
@@ -447,7 +544,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = false)
             mockGetDocumentsBaseCalls(
                 documents = mockedFullDocuments,
-                mainPid = mockedFullDocuments[0],
             )
             mockGetDocumentsResourceStrings()
 
@@ -464,12 +560,12 @@ class TestDocumentsInteractor {
     }
 
     @Test
-    fun `Given no main PID document, When getDocuments is called, Then shouldAllowUserInteraction is false`() {
+    fun `Given no documents, When getDocuments is called, Then an empty list is returned`() {
         coroutineRule.runTest {
             // Given
             mockShowBatchIssuanceCounterPreference(response = true)
-            whenever(walletCoreDocumentsController.getMainPidDocument()).thenReturn(null)
             whenever(walletCoreDocumentsController.getAllDocuments()).thenReturn(emptyList())
+            whenever(walletCoreDocumentsController.getRevokedDocuments()).thenReturn(emptyList())
             whenever(walletCoreDocumentsController.getAllDocumentCategories())
                 .thenReturn(DocumentCategories(value = emptyMap()))
             whenever(resourceProvider.getLocale())
@@ -480,7 +576,6 @@ class TestDocumentsInteractor {
                 // Then
                 val state = awaitItem()
                 assertTrue(state is DocumentInteractorGetDocumentsPartialState.Success)
-                assertEquals(false, state.shouldAllowUserInteraction)
                 assertEquals(0, state.allDocuments.items.size)
             }
         }
@@ -491,7 +586,6 @@ class TestDocumentsInteractor {
         coroutineRule.runTest {
             // Given
             mockShowBatchIssuanceCounterPreference(response = true)
-            whenever(walletCoreDocumentsController.getMainPidDocument()).thenReturn(null)
             whenever(walletCoreDocumentsController.getAllDocuments())
                 .thenThrow(mockedExceptionWithMessage)
             whenever(walletCoreDocumentsController.getAllDocumentCategories())
@@ -512,12 +606,35 @@ class TestDocumentsInteractor {
         }
     }
 
+    /** Without the revoked documents, a blocked one would be shown as valid. */
+    @Test
+    fun `Given getRevokedDocuments throws, When getDocuments is called, Then Failure is emitted`() {
+        coroutineRule.runTest {
+            // Given
+            mockShowBatchIssuanceCounterPreference(response = true)
+            mockGetDocumentsBaseCalls(documents = getMockedFullDocuments())
+            whenever(walletCoreDocumentsController.getRevokedDocuments())
+                .thenThrow(mockedExceptionWithMessage)
+            mockGetDocumentsResourceStrings()
+
+            // When
+            interactor.getDocuments().runFlowTest {
+                // Then
+                assertEquals(
+                    DocumentInteractorGetDocumentsPartialState.Failure(
+                        error = mockedExceptionWithMessage.localizedMessage!!
+                    ),
+                    awaitItem()
+                )
+            }
+        }
+    }
+
     @Test
     fun `Given getAllDocuments throws no message, When getDocuments is called, Then Failure with generic message is emitted`() {
         coroutineRule.runTest {
             // Given
             mockShowBatchIssuanceCounterPreference(response = true)
-            whenever(walletCoreDocumentsController.getMainPidDocument()).thenReturn(null)
             whenever(walletCoreDocumentsController.getAllDocuments())
                 .thenThrow(mockedExceptionWithNoMessage)
             whenever(walletCoreDocumentsController.getAllDocumentCategories())
@@ -786,7 +903,7 @@ class TestDocumentsInteractor {
                 ),
             )
             mockShowBatchIssuanceCounterPreference(response = false)
-            mockGetDocumentsBaseCalls(documents = listOf(issued, pending), mainPid = issued)
+            mockGetDocumentsBaseCalls(documents = listOf(issued, pending))
             mockGetDocumentsResourceStrings()
             val englishNames = mapOf(mockedIssuerIdentifier to "Issuer", otherIssuerId to "Other")
 
@@ -866,7 +983,7 @@ class TestDocumentsInteractor {
             whenever(pending.name).thenReturn("Pending")
             whenever(pending.format).thenReturn(mockedMdocPidFormat)
             mockShowBatchIssuanceCounterPreference(false)
-            mockGetDocumentsBaseCalls(listOf(failed, pending), mainPid = null)
+            mockGetDocumentsBaseCalls(listOf(failed, pending))
             mockGetDocumentsResourceStrings()
             whenever(deferredIssuanceScheduler.getFailedDocumentIds()).thenReturn(setOf(failedId))
 
@@ -897,15 +1014,13 @@ class TestDocumentsInteractor {
             whenever(unsignedDoc.format).thenReturn(mockedMdocPidFormat)
             whenever(unsignedDoc.issuerMetadata).thenReturn(null)
 
-            whenever(walletCoreDocumentsController.getMainPidDocument())
-                .thenReturn(mockedFullDocuments[0])
             @Suppress("UNCHECKED_CAST")
             whenever(walletCoreDocumentsController.getAllDocuments())
                 .thenReturn(mockedFullDocuments + listOf(unsignedDoc) as List<Document>)
             whenever(walletCoreDocumentsController.getAllDocumentCategories())
                 .thenReturn(DocumentCategories(value = emptyMap()))
-            whenever(walletCoreDocumentsController.isDocumentRevoked(anyString())).thenReturn(false)
-            whenever(walletCoreDocumentsController.isDocumentLowOnCredentials(any()))
+            whenever(walletCoreDocumentsController.getRevokedDocuments()).thenReturn(emptyList())
+            whenever(walletCoreDocumentsController.isDocumentLowOnCredentials(any(), any()))
                 .thenReturn(false)
             whenever(resourceProvider.getLocale())
                 .thenReturn(mockedDefaultLocale)
@@ -952,7 +1067,6 @@ class TestDocumentsInteractor {
             )
             mockGetDocumentsBaseCalls(
                 documents = listOf(expiredPid),
-                mainPid = expiredPid,
             )
             mockGetDocumentsResourceStrings()
 
@@ -1223,7 +1337,6 @@ class TestDocumentsInteractor {
             mockShowBatchIssuanceCounterPreference(response = false)
             mockGetDocumentsBaseCalls(
                 documents = listOf(blank, missing, unnamed),
-                mainPid = unnamed
             )
             mockGetDocumentsResourceStrings()
             whenever(resourceProvider.getString(R.string.documents_screen_filters_unknown_issuer))
@@ -1476,22 +1589,16 @@ class TestDocumentsInteractor {
 
     private suspend fun mockGetDocumentsBaseCalls(
         documents: List<Document>,
-        mainPid: IssuedDocument?,
-        documentIsRevoked: Boolean = false,
+        revokedDocuments: List<RevokedDocumentDomain> = emptyList(),
         documentLowOnCredentials: Boolean = false,
-        documentIsSuspended: Boolean = false,
     ) {
-        whenever(walletCoreDocumentsController.getMainPidDocument())
-            .thenReturn(mainPid)
         whenever(walletCoreDocumentsController.getAllDocuments())
             .thenReturn(documents)
         whenever(walletCoreDocumentsController.getAllDocumentCategories())
             .thenReturn(DocumentCategories(value = emptyMap()))
-        whenever(walletCoreDocumentsController.isDocumentRevoked(anyString()))
-            .thenReturn(documentIsRevoked)
-        whenever(walletCoreDocumentsController.isDocumentSuspended(anyString()))
-            .thenReturn(documentIsSuspended)
-        whenever(walletCoreDocumentsController.isDocumentLowOnCredentials(any()))
+        whenever(walletCoreDocumentsController.getRevokedDocuments())
+            .thenReturn(revokedDocuments)
+        whenever(walletCoreDocumentsController.isDocumentLowOnCredentials(any(), any()))
             .thenReturn(documentLowOnCredentials)
     }
 

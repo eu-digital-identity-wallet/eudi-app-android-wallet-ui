@@ -136,7 +136,7 @@ If your keystore has a password of its own, change the signing config first. For
 ## Running with remote services
 
 Each flavor is configured to use the hosted reference services: `dev` the development services, and
-`demo` the demonstration services. The addresses are in the flavor's `WalletCoreConfigImpl.kt`; see
+`demo` the demonstration services. The addresses are in `WalletCoreConfigImpl.kt`; see
 [Issuers](CONFIGURATION.md#issuers) and
 [Wallet Provider attestation](CONFIGURATION.md#wallet-provider-attestation). They are for testing only.
 
@@ -156,7 +156,7 @@ To test against services running on your own workstation, start the required ser
 * [Web Verifier Endpoint](https://github.com/eu-digital-identity-wallet/eudi-srv-web-verifier-endpoint-23220-4-kt)
 * a wallet-provider service, or keep the hosted `walletProviderHost`
 
-Then change these two values in the `WalletCoreConfigImpl.kt` of the flavor you build, and keep the
+Then change these two values in `WalletCoreConfigImpl.kt` for the flavor you build, and keep the
 others. [Issuers](CONFIGURATION.md#issuers) describes the complete entry.
 
 | Value | Emulator | Physical device |

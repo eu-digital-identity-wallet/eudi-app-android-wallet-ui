@@ -38,6 +38,7 @@ import eu.europa.ec.businesslogic.validator.model.FilterableList
 import eu.europa.ec.businesslogic.validator.model.Filters
 import eu.europa.ec.businesslogic.validator.model.SortOrder
 import eu.europa.ec.corelogic.controller.WalletCoreTransactionLogController
+import eu.europa.ec.corelogic.model.TransactionLogDomain
 import eu.europa.ec.dashboardfeature.ui.transactions.list.model.TransactionCategoryUi
 import eu.europa.ec.dashboardfeature.ui.transactions.list.model.TransactionFilterIds
 import eu.europa.ec.dashboardfeature.ui.transactions.list.model.TransactionUi
@@ -67,6 +68,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Locale
 
 sealed class TransactionInteractorFilterPartialState {
     data class FilterApplyResult(
@@ -126,7 +129,6 @@ interface TransactionsInteractor {
     fun onFilterStateChange(): Flow<TransactionInteractorFilterPartialState>
     fun updateSort(filterId: String)
     fun revertFilters()
-    fun updateLists(filterableList: FilterableList)
 }
 
 class TransactionsInteractorImpl(
@@ -138,10 +140,10 @@ class TransactionsInteractorImpl(
     private val genericErrorMsg
         get() = resourceProvider.genericErrorMessage()
 
-    override fun revertFilters() = filterValidator.revertFilters()
-    override fun updateLists(filterableList: FilterableList) =
-        filterValidator.updateLists(filterableList)
+    @Volatile
+    private var lastRead: TransactionLogsRead? = null
 
+    override fun revertFilters() = filterValidator.revertFilters()
     override fun initializeFilters(
         filterableList: FilterableList,
     ) = filterValidator.initializeValidator(
@@ -232,7 +234,7 @@ class TransactionsInteractorImpl(
 
     override fun getTransactions(): Flow<TransactionInteractorGetTransactionsPartialState> =
         flow {
-            val transactions = walletCoreTransactionLogController.getTransactionLogs()
+            val transactions = getTransactionLogs()
                 .filter { transaction -> transaction.isVisibleInTransactionList() }
             val filterableItems = transactions.map { transaction ->
 
@@ -291,6 +293,30 @@ class TransactionsInteractorImpl(
                 error = it.localizedMessage ?: genericErrorMsg
             )
         }
+
+    /**
+     * Decodes the entries again only when the history, the language or the time zone has changed
+     * since the last read. The rows are not kept: their times and headings depend on the moment
+     * they are shown.
+     */
+    private suspend fun getTransactionLogs(): List<TransactionLogDomain> {
+        val revision = walletCoreTransactionLogController.getTransactionLogRevision()
+        val locale = resourceProvider.getLocale()
+        val timeZone = ZoneId.systemDefault()
+
+        lastRead?.takeIf {
+            it.revision == revision && it.locale == locale && it.timeZone == timeZone
+        }?.let { return it.transactions }
+
+        return walletCoreTransactionLogController.getTransactionLogs().also { transactions ->
+            lastRead = TransactionLogsRead(
+                revision = revision,
+                locale = locale,
+                timeZone = timeZone,
+                transactions = transactions,
+            )
+        }
+    }
 
     override fun getTransactionCategory(dateTime: LocalDateTime): TransactionCategoryUi {
         val transactionCategoryUi = when {
@@ -577,4 +603,12 @@ class TransactionsInteractorImpl(
             true
         }
     }
+
+    /** The decoded entries, and what they were decoded with. */
+    private data class TransactionLogsRead(
+        val revision: String,
+        val locale: Locale,
+        val timeZone: ZoneId,
+        val transactions: List<TransactionLogDomain>,
+    )
 }

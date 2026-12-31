@@ -40,6 +40,13 @@ import eu.europa.ec.eudi.wallet.document.format.SdJwtVcClaim
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcData
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
 import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
+import eu.europa.ec.uilogic.component.AppIconAndTextDataUi
+import eu.europa.ec.uilogic.component.AppIcons
+import eu.europa.ec.uilogic.component.ListItemDataUi
+import eu.europa.ec.uilogic.component.ListItemMainContentDataUi
+import eu.europa.ec.uilogic.component.ListItemTrailingContentDataUi
+import eu.europa.ec.uilogic.component.content.ContentHeaderConfig
+import eu.europa.ec.uilogic.component.wrap.ExpandableListItemUi
 import org.mockito.Mockito.mock
 import org.mockito.kotlin.whenever
 import org.multipaz.credential.SecureAreaBoundCredential
@@ -98,6 +105,22 @@ const val mockedUriPath2 = "eudi-wallet://example.com/path2"
 const val mockedUuid = "00000000-0000-0000-0000-000000000000"
 const val mockedIssuerLogo = "https://issuer.eudiw.dev/ic-logo.png"
 const val mockedIssuerIdentifier = "https://issuer.eudiw.dev"
+
+val mockedDocumentSuccessItemUi = ExpandableListItemUi.NestedListItem(
+    header = ListItemDataUi(
+        itemId = mockedPidId,
+        mainContentData = ListItemMainContentDataUi.Text(text = mockedPidDocName),
+        trailingContentData = ListItemTrailingContentDataUi.Icon(
+            iconData = AppIcons.KeyboardArrowDown,
+        ),
+    ),
+    nestedItems = emptyList(),
+    isExpanded = false,
+)
+val mockedDocumentSuccessHeaderConfig = ContentHeaderConfig(
+    appIconAndTextData = AppIconAndTextDataUi(),
+    description = mockedDocumentSuccessBannerText,
+)
 
 private val mockedMdocPidFields: Map<String, ByteArray> = mapOf(
     "family_name" to byteArrayOf(105, 65, 78, 68, 69, 82, 83, 83, 79, 78),

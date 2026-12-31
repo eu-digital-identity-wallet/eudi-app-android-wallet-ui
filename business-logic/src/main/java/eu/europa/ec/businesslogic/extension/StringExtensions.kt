@@ -18,7 +18,6 @@ package eu.europa.ec.businesslogic.extension
 
 import android.net.Uri
 import android.util.Base64
-import java.net.URLEncoder
 import kotlin.math.min
 
 /**
@@ -57,24 +56,6 @@ fun String.decodeFromBase64(flags: Int = Base64.NO_WRAP or Base64.NO_PADDING or 
         this,
         flags
     )
-
-/**
- * Encodes a string into a URL-safe format using UTF-8 encoding.
- *
- * This function takes a string as input and returns its URL-encoded version.  URL encoding
- * replaces unsafe characters (e.g., spaces, special characters) with a "%" followed by
- * their hexadecimal representation.  UTF-8 encoding is used to ensure proper handling
- * of Unicode characters.
- *
- * @return The URL-encoded string.
- *
- * Example:
- * ```
- * val input = "Hello, world!"
- * val encoded = input.urlEncode() // encoded will be "Hello%2C+world%21"
- * ```
- */
-fun String.urlEncode(): String = URLEncoder.encode(this, "UTF-8")
 
 /**
  * Converts a string to a [Uri].

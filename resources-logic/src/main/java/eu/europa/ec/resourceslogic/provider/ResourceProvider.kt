@@ -16,10 +16,8 @@
 
 package eu.europa.ec.resourceslogic.provider
 
-import android.content.ContentResolver
 import android.content.Context
 import androidx.annotation.PluralsRes
-import androidx.annotation.RawRes
 import androidx.annotation.StringRes
 import eu.europa.ec.resourceslogic.R
 import java.util.Locale
@@ -27,13 +25,10 @@ import java.util.Locale
 interface ResourceProvider {
 
     fun provideContext(): Context
-    fun provideContentResolver(): ContentResolver
     fun getString(@StringRes resId: Int): String
-    fun getStringFromRaw(@RawRes resId: Int): String
     fun getQuantityString(@PluralsRes resId: Int, quantity: Int, vararg formatArgs: Any): String
     fun getString(@StringRes resId: Int, vararg formatArgs: Any): String
     fun genericErrorMessage(): String
-    fun genericNetworkErrorMessage(): String
     fun getLocale(): Locale
 }
 
@@ -43,25 +38,12 @@ class ResourceProviderImpl(
 
     override fun provideContext() = context
 
-    override fun provideContentResolver(): ContentResolver = context.contentResolver
-
     override fun genericErrorMessage() =
         context.getString(R.string.generic_error_description)
-
-    override fun genericNetworkErrorMessage() =
-        context.getString(R.string.generic_network_error_message)
-
 
     override fun getString(@StringRes resId: Int): String =
         try {
             context.getString(resId)
-        } catch (_: Exception) {
-            ""
-        }
-
-    override fun getStringFromRaw(@RawRes resId: Int): String =
-        try {
-            context.resources.openRawResource(resId).bufferedReader().use { it.readText() }
         } catch (_: Exception) {
             ""
         }

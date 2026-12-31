@@ -22,6 +22,7 @@ import eu.europa.ec.businesslogic.controller.log.LogController
 import eu.europa.ec.businesslogic.controller.storage.PrefKeys
 import eu.europa.ec.corelogic.config.ReaderAuthenticationEnforcement
 import eu.europa.ec.corelogic.config.WalletCoreConfig
+import eu.europa.ec.corelogic.di.WalletCoreScope
 import eu.europa.ec.corelogic.model.ClaimPathDomain
 import eu.europa.ec.corelogic.model.ClaimPathSegment
 import eu.europa.ec.corelogic.model.PresentationSelectionDomain
@@ -54,6 +55,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
@@ -66,6 +70,7 @@ import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.timeout
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.multipaz.claim.MdocClaim
@@ -139,23 +144,12 @@ class TestWalletCorePresentationController {
     @Before
     fun before() {
         closeable = MockitoAnnotations.openMocks(this)
-        runBlocking {
-            whenever(prefKeys.getSessionId()).thenReturn("session")
-        }
         whenever(resourceProvider.genericErrorMessage()).thenReturn("error")
         whenever(resourceProvider.getLocale()).thenReturn(Locale.US)
         whenever(walletCoreConfig.readerAuthenticationEnforcement)
             .thenReturn(ReaderAuthenticationEnforcement.ENFORCE_IF_PRESENT)
         remotePresentationStatus = RemotePresentationStatus()
-        controller = WalletCorePresentationControllerImpl(
-            resourceProvider = resourceProvider,
-            prefKeys = prefKeys,
-            walletCoreConfig = walletCoreConfig,
-            logController = logController,
-            remotePresentationStatus = remotePresentationStatus,
-            dispatcher = Dispatchers.Default,
-            walletCore = eudiWallet,
-        )
+        controller = createController(walletCore = eudiWallet)
         controller.setConfig(PresentationControllerConfig.Ble(initiator = "initiator"))
         Security.addProvider(androidKeyStoreProvider)
     }
@@ -165,6 +159,53 @@ class TestWalletCorePresentationController {
         Security.removeProvider(androidKeyStoreProvider.name)
         controller.stopPresentation()
         closeable.close()
+    }
+
+    private fun createController(walletCore: EudiWallet?): WalletCorePresentationController =
+        WalletCorePresentationControllerImpl(
+            resourceProvider = resourceProvider,
+            prefKeys = prefKeys,
+            walletCoreConfig = walletCoreConfig,
+            logController = logController,
+            remotePresentationStatus = remotePresentationStatus,
+            dispatcher = Dispatchers.Default,
+            walletCore = walletCore,
+        )
+
+    /**
+     * 1. The app has no session yet, so the wallet cannot be opened.
+     * 2. The session exists. The QR code is started twice more.
+     *
+     * Expected result:
+     * The first start fails. The second one reads the session and opens the wallet, which is then
+     * kept.
+     */
+    @Test
+    fun `Given a wallet that is not open, When it opens and is used again, Then the session is not read again`() {
+        // Given
+        runBlocking {
+            whenever(prefKeys.getSessionId()).thenReturn("", "session")
+        }
+        startKoin {
+            modules(module { scope<WalletCoreScope> { scoped { eudiWallet } } })
+        }
+
+        try {
+            val controller = createController(walletCore = null)
+
+            // When
+            val failure = runCatching { controller.startQrEngagement() }.exceptionOrNull()
+            repeat(2) { controller.startQrEngagement() }
+
+            // Then
+            assertEquals("Missing SessionId", failure?.message)
+            verify(eudiWallet, times(2)).startProximityPresentation()
+            runBlocking {
+                verify(prefKeys, times(2)).getSessionId()
+            }
+        } finally {
+            stopKoin()
+        }
     }
 
     @Test

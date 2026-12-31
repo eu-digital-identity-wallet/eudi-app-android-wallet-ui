@@ -72,7 +72,6 @@ interface FilterValidator {
         filterableList: FilterableList,
     )
 
-    fun updateLists(filterableList: FilterableList)
     fun applyFilters()
 
     /** Trims outer whitespace; blank queries clear only the search constraint. */
@@ -160,10 +159,6 @@ class FilterValidatorImpl(
                 )
             }
         )
-        this.initialList = filterableList
-    }
-
-    override fun updateLists(filterableList: FilterableList) = mutate {
         this.initialList = filterableList
     }
 
@@ -315,8 +310,10 @@ class FilterValidatorImpl(
         applyFiltersNow()
     }
 
+    /** Sends nothing without a choice, or it would replace a list that is still on its way. */
     override fun revertFilters() {
         mutate {
+            if (snapshotFilters.isEmpty) return@mutate
             snapshotFilters = Filters.emptyFilters()
             emissionMutableFlow.emit(
                 FilterValidatorPartialState.FilterUpdateResult(

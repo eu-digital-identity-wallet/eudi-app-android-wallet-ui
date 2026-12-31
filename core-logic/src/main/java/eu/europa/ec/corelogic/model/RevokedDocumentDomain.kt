@@ -14,12 +14,17 @@
  * governing permissions and limitations under the Licence.
  */
 
-package eu.europa.ec.businesslogic.extension
+package eu.europa.ec.corelogic.model
 
-fun <T> MutableList<T>.addOrReplace(value: T, replaceCondition: (T) -> Boolean) {
-    for (i in indices) {
-        if (replaceCondition(this[i])) {
-            this[i] = value
-        }
-    }
-}
+import eu.europa.ec.eudi.wallet.document.DocumentId
+
+/**
+ * A revocation or suspension recorded for a document, which must not be presented meanwhile.
+ *
+ * @property documentId The id of the document.
+ * @property isSuspended Whether its issuer suspended it, which can be lifted, unlike a revocation.
+ */
+data class RevokedDocumentDomain(
+    val documentId: DocumentId,
+    val isSuspended: Boolean,
+)

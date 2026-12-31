@@ -27,6 +27,7 @@ import eu.europa.ec.corelogic.extension.toClaimPaths
 import eu.europa.ec.corelogic.extension.toIssuerVerificationTextResId
 import eu.europa.ec.corelogic.model.IssuerTrustVerdictDomain
 import eu.europa.ec.corelogic.model.LocalizedLabel
+import eu.europa.ec.eudi.wallet.document.DeferredDocument
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.resourceslogic.R
@@ -62,7 +63,8 @@ sealed class DocumentIssuanceSuccessInteractorGetUiItemsPartialState {
 interface DocumentIssuanceSuccessInteractor {
     /**
      * The success screen for the issued [documentIds]. When [notIssuedDocuments] is not empty, the
-     * screen also warns that those documents were not issued.
+     * screen also warns that those documents were not issued. A deferred document is left out: the
+     * documents list shows it as pending.
      */
     fun getUiItems(
         documentIds: List<DocumentId>,
@@ -97,8 +99,10 @@ class DocumentIssuanceSuccessInteractorImpl(
 
             documentIds.forEach { documentId ->
                 try {
-                    val document =
-                        walletCoreDocumentsController.getDocumentById(documentId = documentId) as IssuedDocument
+                    val storedDocument =
+                        walletCoreDocumentsController.getDocumentById(documentId = documentId)
+                    if (storedDocument is DeferredDocument) return@forEach
+                    val document = storedDocument as IssuedDocument
 
                     val issuerTrustVerdict = getIssuerTrustVerdict(documentId)
                     val documentIssuerIsTrusted =

@@ -73,7 +73,7 @@ The wallet checks issuers and verifiers in two steps. An access certificate prov
 ### Minimum device requirements
 
 - Android 10 (API level 29) or later
-- A camera and Bluetooth Low Energy
+- A camera and Bluetooth Low Energy. NFC is optional: with it, a reader can connect by a tap instead of the QR code.
 
 ### Prerequisites
 
@@ -105,6 +105,8 @@ The next time, log in with the PIN. To use a biometric, turn on "Authenticate wi
 5. On the success screen, tap "Close".
 
 The wallet accepts offers only from the [issuers in its configuration](wiki/CONFIGURATION.md#issuers).
+
+A document can come in several copies. A copy for one-time use is shared only once, so that two verifiers cannot link their data by it. The "Documents" tab and the document's details show how many copies are left; to hide the number, turn off "Batch issuance counter" in Settings. [Issuance and renewal](wiki/CONFIGURATION.md#issuance-and-renewal) describes how many are issued and when the wallet asks for new ones.
 
 ### Presentation (Online authentication/Same device) flow
 
@@ -174,7 +176,21 @@ When a warning shows on a request, "Share" works only after you accept the risk.
 
 ## How to build - Quick start guide
 
-[HOW_TO_BUILD.md](wiki/HOW_TO_BUILD.md) describes how to build the app and run it with remote or local services.
+1. Install Android Studio and JDK 17. The build finds the Android SDK through `ANDROID_HOME`, or through `sdk.dir` in `local.properties`, which Android Studio writes when it opens the project.
+2. Clone the repository:
+
+   ```shell
+   git clone https://github.com/eu-digital-identity-wallet/eudi-app-android-wallet-ui.git
+   cd eudi-app-android-wallet-ui
+   ```
+
+3. Connect a device or start an emulator, and install the `dev` version:
+
+   ```shell
+   ./gradlew :app:installDevDebug
+   ```
+
+[HOW_TO_BUILD.md](wiki/HOW_TO_BUILD.md) describes the requirements, the build variants, the tests, and how to use local services.
 
 ## Application configuration
 

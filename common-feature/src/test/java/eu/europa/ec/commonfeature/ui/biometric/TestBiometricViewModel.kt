@@ -503,36 +503,6 @@ class TestBiometricViewModel {
         }
 
     @Test
-    fun `Given a back navigation that indicates cancellation, When back is pressed, Then the flow is reported as cancelled`() =
-        coroutineRule.runTest {
-            // Given
-            val backable = newViewModel(
-                "backable",
-                config(
-                    onBackNavigation = ConfigNavigation(
-                        navigationType = NavigationType.PopTo(DashboardScreens.Dashboard),
-                        indicateFlowCompletion = FlowCompletion.CANCEL
-                    )
-                )
-            )
-
-            backable.effect.runFlowTest {
-                // When
-                backable.handleEvents(Event.OnNavigateBack)
-
-                // Then
-                assertEquals(
-                    Effect.Navigation.PopBackStackUpTo(
-                        screenRoute = DashboardScreens.Dashboard.screenRoute,
-                        inclusive = false,
-                        indicateFlowCompletion = FlowCompletion.CANCEL
-                    ),
-                    awaitItem()
-                )
-            }
-        }
-
-    @Test
     fun `Given a back navigation that indicates success, When back is pressed, Then no success completion is reported`() =
         coroutineRule.runTest {
             // Given
@@ -574,6 +544,28 @@ class TestBiometricViewModel {
                 assertNull(viewModel.viewState.value.error)
                 expectNoEvents()
             }
+        }
+
+    @Test
+    fun `Given a lockout, When a biometric check succeeds, Then its countdown ends`() =
+        coroutineRule.runTest {
+            // Given
+            lockViewModelOut()
+            viewModel.handleEvents(click)
+
+            // When
+            completeAuthentication(BiometricsAuthenticate.Success)
+            coroutineRule.testScope.runCurrent()
+
+            // Then
+            assertFalse(viewModel.viewState.value.isLockedOut)
+
+            // When
+            coroutineRule.testScope.advanceUntilIdle()
+
+            // Then
+            assertNull(viewModel.viewState.value.lockoutMessage)
+            verify(interactor, times(1)).getPinLockoutState()
         }
 
     @Test
@@ -774,23 +766,6 @@ class TestBiometricViewModel {
                 screenRoute = DashboardScreens.Dashboard.screenRoute,
                 inclusive = false,
                 indicateFlowCompletion = FlowCompletion.SUCCESS
-            )
-        )
-    }
-
-    @Test
-    fun `Given a pop-to route that indicates cancellation, When the authentication succeeds, Then no cancellation is reported`() {
-        // Then
-        assertSuccessNavigation(
-            key = "popToCancel",
-            navigation = ConfigNavigation(
-                navigationType = NavigationType.PopTo(DashboardScreens.Dashboard),
-                indicateFlowCompletion = FlowCompletion.CANCEL
-            ),
-            expected = Effect.Navigation.PopBackStackUpTo(
-                screenRoute = DashboardScreens.Dashboard.screenRoute,
-                inclusive = false,
-                indicateFlowCompletion = FlowCompletion.NONE
             )
         )
     }
